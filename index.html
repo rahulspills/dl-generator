@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="DL Generator creates short descriptive lines from your provided content."
+    />
+    <title>DL Generator</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand">
+          <span class="brand-icon">DL</span>
+          <span>DL Generator</span>
+        </div>
+
+        <div class="header-note">No API key • No login • Free</div>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="hero card">
+        <div class="badge">Simple DL Maker</div>
+
+        <h1>Create short descriptive lines</h1>
+
+        <p>
+          Paste your content below. This app will create short DLs using only
+          the words and ideas from your provided content and optional header.
+        </p>
+
+        <div class="rules">
+          <span>60–67 characters</span>
+          <span>Starts with We or Our</span>
+          <span>No invented facts</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <form id="generator-form" novalidate>
+          <div class="form-group">
+            <label for="header-input">Optional header</label>
+            <input
+              id="header-input"
+              class="input"
+              type="text"
+              maxlength="300"
+              placeholder="Example: Online Teaching Courses with Certificates"
+              autocomplete="off"
+            />
+            <p class="hint">
+              If you enter a header, the DLs will be more focused on it.
+            </p>
+          </div>
+
+          <div class="form-group">
+            <label for="content-input">Content</label>
+            <textarea
+              id="content-input"
+              class="textarea"
+              maxlength="10000"
+              placeholder="Paste your content here..."
+              required
+            ></textarea>
+            <p class="hint">
+              Use clear content. Very short content may not create valid DLs.
+            </p>
+          </div>
+
+          <div class="form-group">
+            <label for="dl-count">Number of DLs</label>
+            <select id="dl-count" class="input">
+              <option value="2">2 lines</option>
+              <option value="3" selected>3 lines</option>
+              <option value="5">5 lines</option>
+            </select>
+          </div>
+
+          <div class="button-row">
+            <button id="create-button" class="button button-primary" type="submit">
+              Create DLs
+            </button>
+
+            <button
+              id="more-button"
+              class="button button-secondary"
+              type="button"
+              hidden
+            >
+              Create More DLs
+            </button>
+          </div>
+
+          <div id="message" class="message" hidden></div>
+        </form>
+      </section>
+
+      <section id="results-section" class="card results-card" hidden>
+        <div class="results-head">
+          <div>
+            <h2>Generated DLs</h2>
+            <p id="results-summary" class="muted small"></p>
+          </div>
+        </div>
+
+        <div id="results-list" class="results-list"></div>
+      </section>
+
+      <section class="card info-card">
+        <h2>Rules used</h2>
+        <ul class="info-list">
+          <li>Each DL starts with <strong>We</strong> or <strong>Our</strong>.</li>
+          <li>Each DL is between <strong>60 and 67 characters</strong>.</li>
+          <li>No numbering, bullets, quotes, or markdown.</li>
+          <li>No invented claims, benefits, numbers, or certificates.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      DL Generator — built with plain HTML, CSS, JavaScript, and Vercel.
+    </footer>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
