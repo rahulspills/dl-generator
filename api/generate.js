@@ -1,13 +1,27 @@
 // DL Generator backend using Groq AI.
 // API key is read only from Vercel Environment Variables: GROQ_API_KEY
-// The frontend never sees the API key.
+// The model is auto-detected from the models available to your Groq key.
 
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
-const MODEL_NAME = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+const GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models";
 
 const MIN_DL_LENGTH = 60;
 const MAX_DL_LENGTH = 67;
 const MAX_ATTEMPTS = 5;
+
+const ENV_MODEL = String(process.env.GROQ_MODEL || "").trim();
+
+const PREFERRED_MODELS = [
+  ENV_MODEL,
+  "llama-3.3-70b-versatile",
+  "llama-3.1-8b-instant",
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b",
+  "gemma2-9b-it",
+  "mixtral-8x7b-32768"
+].filter(Boolean);
+
+let cachedModelId = "";
 
 const BANNED_WORDS = new Set([
   "best",
@@ -178,7 +192,102 @@ Do not invent facts, benefits, claims, numbers, qualities, certificates, or prom
 Do not use these words: best, most, top, #1, leading, ultimate, world-class, guaranteed, fastest, newest, perfect.`;
 }
 
+function isTextModel(modelId) {
+  return !/whisper|tts|playai|guard|embed|moderation/i.test(modelId);
+}
+
+async function getAvailableGroqModels(apiKey) {
+  const response = await fetch(GROQ_MODELS_URL, {
+    headers: {
+      Authorization: `Bearer ${apiKey}`
+    }
+  });
+
+  if (!response.ok) {
+    let detail = "";
+
+    try {
+      const errorData = await response.json();
+      detail = errorData?.error?.message || JSON.stringify(errorData);
+    } catch (error) {
+      detail = await response.text().catch(() => "");
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      throw Object.assign(
+        new Error("Groq API key is invalid or not allowed."),
+        { status: response.status }
+      );
+    }
+
+    if (response.status === 429) {
+      throw Object.assign(
+        new Error("Groq rate limit reached. Please wait a minute and try again."),
+        { status: 429 }
+      );
+    }
+
+    throw Object.assign(
+      new Error(`Groq models API error (${response.status}). ${detail}`),
+      { status: response.status }
+    );
+  }
+
+  let data;
+
+  try {
+    data = await response.json();
+  } catch (error) {
+    throw new Error("Groq models API returned an invalid response.");
+  }
+
+  const ids = Array.isArray(data?.data)
+    ? data.data
+        .map((item) => (typeof item === "string" ? item : item?.id))
+        .filter(Boolean)
+        .map((id) => String(id).trim())
+    : [];
+
+  return [...new Set(ids)].filter(Boolean);
+}
+
+async function resolveGroqModel(apiKey) {
+  if (cachedModelId) {
+    return cachedModelId;
+  }
+
+  const models = (await getAvailableGroqModels(apiKey)).filter(isTextModel);
+
+  if (!models.length) {
+    throw new Error("Groq returned no available text models for this API key.");
+  }
+
+  const lowerModels = models.map((model) => ({
+    original: model,
+    lower: model.toLowerCase()
+  }));
+
+  for (const preferred of PREFERRED_MODELS) {
+    const wanted = preferred.toLowerCase();
+    const found = lowerModels.find((model) => model.lower === wanted);
+
+    if (found) {
+      cachedModelId = found.original;
+      return cachedModelId;
+    }
+  }
+
+  const preferredFallback = lowerModels.find((model) =>
+    /llama|gpt-oss|gemma|mistral|mixtral/i.test(model.lower)
+  );
+
+  cachedModelId = preferredFallback ? preferredFallback.original : models[0];
+
+  return cachedModelId;
+}
+
 async function callGroq({ apiKey, header, content, count, previous, feedback, attempt }) {
+  const model = await resolveGroqModel(apiKey);
   const temperature = Math.min(0.8, 0.45 + attempt * 0.06);
 
   const response = await fetch(GROQ_API_URL, {
@@ -188,7 +297,7 @@ async function callGroq({ apiKey, header, content, count, previous, feedback, at
       Authorization: `Bearer ${apiKey}`
     },
     body: JSON.stringify({
-      model: MODEL_NAME,
+      model,
       messages: [
         {
           role: "system",
@@ -237,7 +346,7 @@ async function callGroq({ apiKey, header, content, count, previous, feedback, at
     }
 
     throw Object.assign(
-      new Error(`Groq API error (${response.status}). ${detail}`),
+      new Error(`Groq API error (${response.status}) for model ${model}. ${detail}`),
       { status: response.status }
     );
   }
