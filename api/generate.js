@@ -1,27 +1,37 @@
-// DL Generator backend using Groq AI.
-// API key is read only from Vercel Environment Variables: GROQ_API_KEY
-// The model is auto-detected from the models available to your Groq key.
+// DL Generator backend using Apinex OpenAI-compatible API.
+// API key is read only from Vercel Environment Variables.
+// Supported variables:
+// APINEX_API_KEY
+// APINEX_BASE_URL
+// APINEX_MODEL optional
 
-const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
-const GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models";
+const DEFAULT_BASE_URL = "https://api.apinex.bond/v1";
 
 const MIN_DL_LENGTH = 60;
 const MAX_DL_LENGTH = 67;
-const MAX_ATTEMPTS = 5;
 
-const ENV_MODEL = String(process.env.GROQ_MODEL || "").trim();
+const MAX_MODELS_TO_TRY = 6;
+const ATTEMPTS_PER_MODEL = 2;
+const REQUEST_TIMEOUT_MS = 12000;
+const MODELS_TIMEOUT_MS = 8000;
 
-const PREFERRED_MODELS = [
-  ENV_MODEL,
+const ENV_MODEL = String(process.env.APINEX_MODEL || "").trim();
+
+const FALLBACK_MODELS = [
+  "gpt-4o-mini",
+  "gpt-4o",
+  "gpt-4.1-mini",
+  "gpt-4.1",
+  "gpt-3.5-turbo",
+  "deepseek-chat",
+  "qwen-plus",
+  "qwen-turbo",
   "llama-3.3-70b-versatile",
-  "llama-3.1-8b-instant",
-  "openai/gpt-oss-120b",
-  "openai/gpt-oss-20b",
-  "gemma2-9b-it",
-  "mixtral-8x7b-32768"
-].filter(Boolean);
+  "llama-3.1-8b-instant"
+];
 
-let cachedModelId = "";
+let cachedModels = [];
+let cachedWorkingModel = "";
 
 const BANNED_WORDS = new Set([
   "best",
@@ -43,6 +53,29 @@ function cleanText(value) {
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/[ \t\r\n]+/g, " ")
     .trim();
+}
+
+function getApiKey() {
+  return String(process.env.APINEX_API_KEY || "").trim();
+}
+
+function getBaseUrl() {
+  let base = String(process.env.APINEX_BASE_URL || DEFAULT_BASE_URL).trim();
+
+  if (!base) {
+    base = DEFAULT_BASE_URL;
+  }
+
+  base = base.replace(/\/+$/, "");
+
+  if (!/^https?:\/\//i.test(base)) {
+    base = `https://${base}`;
+  }
+
+  base = base.replace(/\/chat\/completions$/i, "");
+  base = base.replace(/\/models$/i, "");
+
+  return base;
 }
 
 function tokenize(value) {
@@ -69,6 +102,36 @@ function hasBannedWord(text) {
   return false;
 }
 
+function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  return fetch(url, {
+    ...options,
+    signal: controller.signal
+  }).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
+async function readErrorDetail(response) {
+  try {
+    const data = await response.json();
+    return data?.error?.message || JSON.stringify(data);
+  } catch (error) {
+    return response.text().catch(() => "");
+  }
+}
+
+function cleanGeneratedLine(line) {
+  return cleanText(line)
+    .replace(/^\s*>\s?/, "")
+    .replace(/^(?:dl\s*)?\d+\s*[.):-]\s*/i, "")
+    .replace(/^\s*(?:[-*•])\s+/, "")
+    .replace(/^["'`]+|["'`]+$/g, "")
+    .trim();
+}
+
 function parseGeneratedText(raw) {
   const text = String(raw || "")
     .replace(/```[a-z]*/gi, "")
@@ -77,7 +140,7 @@ function parseGeneratedText(raw) {
 
   return text
     .split(/\r?\n/)
-    .map((line) => line.trim())
+    .map(cleanGeneratedLine)
     .filter(Boolean);
 }
 
@@ -98,7 +161,7 @@ function validateSet(lines, expectedCount, previousLines) {
   );
 
   for (const line of lines) {
-    if (typeof line !== "string" || !line.trim()) {
+    if (!line) {
       return "A generated line was empty.";
     }
 
@@ -108,10 +171,6 @@ function validateSet(lines, expectedCount, previousLines) {
 
     if (line.length < MIN_DL_LENGTH || line.length > MAX_DL_LENGTH) {
       return `A generated line had ${line.length} characters. Each DL must be ${MIN_DL_LENGTH} to ${MAX_DL_LENGTH} characters.`;
-    }
-
-    if (/^\s*(?:[-*•]|\d+[.)])\s/.test(line)) {
-      return "A generated line contained numbering or a bullet.";
     }
 
     if (/["`]|^\s*>/.test(line)) {
@@ -193,44 +252,113 @@ Do not use these words: best, most, top, #1, leading, ultimate, world-class, gua
 }
 
 function isTextModel(modelId) {
-  return !/whisper|tts|playai|guard|embed|moderation/i.test(modelId);
+  return !/whisper|tts|playai|guard|embed|moderation|image|vision|audio|realtime/i.test(
+    modelId
+  );
 }
 
-async function getAvailableGroqModels(apiKey) {
-  const response = await fetch(GROQ_MODELS_URL, {
-    headers: {
-      Authorization: `Bearer ${apiKey}`
-    }
+function addUnique(list, value) {
+  const text = cleanText(value);
+
+  if (!text) {
+    return;
+  }
+
+  if (!list.some((item) => item.toLowerCase() === text.toLowerCase())) {
+    list.push(text);
+  }
+}
+
+function modelScore(modelId) {
+  const id = String(modelId || "").toLowerCase();
+
+  if (cachedWorkingModel && cachedWorkingModel.toLowerCase() === id) {
+    return 1000;
+  }
+
+  if (ENV_MODEL && ENV_MODEL.toLowerCase() === id) {
+    return 900;
+  }
+
+  if (id.includes("gpt-4o-mini")) {
+    return 180;
+  }
+
+  if (id.includes("gpt-4.1-mini")) {
+    return 175;
+  }
+
+  if (id.includes("gpt-4o")) {
+    return 170;
+  }
+
+  if (id.includes("gpt-4.1")) {
+    return 165;
+  }
+
+  if (id.includes("gpt-3.5")) {
+    return 150;
+  }
+
+  if (id.includes("deepseek")) {
+    return 140;
+  }
+
+  if (id.includes("qwen")) {
+    return 130;
+  }
+
+  if (id.includes("llama")) {
+    return 120;
+  }
+
+  if (id.includes("mistral") || id.includes("mixtral")) {
+    return 110;
+  }
+
+  if (id.includes("gemma")) {
+    return 100;
+  }
+
+  return 50;
+}
+
+function sortModels(models) {
+  return [...models].sort((a, b) => {
+    const diff = modelScore(b) - modelScore(a);
+    return diff || a.localeCompare(b);
   });
+}
+
+async function getAvailableModels(apiKey, baseUrl) {
+  const response = await fetchWithTimeout(
+    `${baseUrl}/models`,
+    {
+      headers: {
+        Authorization: `Bearer ${apiKey}`
+      }
+    },
+    MODELS_TIMEOUT_MS
+  );
 
   if (!response.ok) {
-    let detail = "";
-
-    try {
-      const errorData = await response.json();
-      detail = errorData?.error?.message || JSON.stringify(errorData);
-    } catch (error) {
-      detail = await response.text().catch(() => "");
-    }
+    const detail = await readErrorDetail(response);
 
     if (response.status === 401 || response.status === 403) {
       throw Object.assign(
-        new Error("Groq API key is invalid or not allowed."),
+        new Error("Apinex API key is invalid or not allowed."),
         { status: response.status }
       );
     }
 
     if (response.status === 429) {
       throw Object.assign(
-        new Error("Groq rate limit reached. Please wait a minute and try again."),
+        new Error("Apinex rate limit reached. Please wait and try again."),
         { status: 429 }
       );
     }
 
-    throw Object.assign(
-      new Error(`Groq models API error (${response.status}). ${detail}`),
-      { status: response.status }
-    );
+    return [];
   }
 
   let data;
@@ -238,7 +366,7 @@ async function getAvailableGroqModels(apiKey) {
   try {
     data = await response.json();
   } catch (error) {
-    throw new Error("Groq models API returned an invalid response.");
+    return [];
   }
 
   const ids = Array.isArray(data?.data)
@@ -248,105 +376,98 @@ async function getAvailableGroqModels(apiKey) {
         .map((id) => String(id).trim())
     : [];
 
-  return [...new Set(ids)].filter(Boolean);
+  return [...new Set(ids)].filter(Boolean).filter(isTextModel);
 }
 
-async function resolveGroqModel(apiKey) {
-  if (cachedModelId) {
-    return cachedModelId;
+async function resolveModels(apiKey, baseUrl) {
+  const candidates = [];
+
+  addUnique(candidates, ENV_MODEL);
+
+  for (const model of cachedModels) {
+    addUnique(candidates, model);
   }
 
-  const models = (await getAvailableGroqModels(apiKey)).filter(isTextModel);
+  let discovered = [];
 
-  if (!models.length) {
-    throw new Error("Groq returned no available text models for this API key.");
+  try {
+    discovered = await getAvailableModels(apiKey, baseUrl);
+    cachedModels = discovered;
+
+    for (const model of discovered) {
+      addUnique(candidates, model);
+    }
+  } catch (error) {
+    throw error;
   }
 
-  const lowerModels = models.map((model) => ({
-    original: model,
-    lower: model.toLowerCase()
-  }));
-
-  for (const preferred of PREFERRED_MODELS) {
-    const wanted = preferred.toLowerCase();
-    const found = lowerModels.find((model) => model.lower === wanted);
-
-    if (found) {
-      cachedModelId = found.original;
-      return cachedModelId;
+  if (!discovered.length) {
+    for (const model of FALLBACK_MODELS) {
+      addUnique(candidates, model);
     }
   }
 
-  const preferredFallback = lowerModels.find((model) =>
-    /llama|gpt-oss|gemma|mistral|mixtral/i.test(model.lower)
+  return sortModels(candidates).slice(0, MAX_MODELS_TO_TRY);
+}
+
+async function callChat({ apiKey, baseUrl, model, prompt, attempt }) {
+  const temperature = Math.min(0.85, 0.35 + attempt * 0.08);
+
+  const response = await fetchWithTimeout(
+    `${baseUrl}/chat/completions`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are a precise DL writer. You follow character-count and formatting rules exactly. You never add facts that are not in the supplied content."
+          },
+          {
+            role: "user",
+            content: prompt
+          }
+        ],
+        temperature,
+        top_p: 0.9,
+        max_tokens: 1000
+      })
+    },
+    REQUEST_TIMEOUT_MS
   );
 
-  cachedModelId = preferredFallback ? preferredFallback.original : models[0];
-
-  return cachedModelId;
-}
-
-async function callGroq({ apiKey, header, content, count, previous, feedback, attempt }) {
-  const model = await resolveGroqModel(apiKey);
-  const temperature = Math.min(0.8, 0.45 + attempt * 0.06);
-
-  const response = await fetch(GROQ_API_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`
-    },
-    body: JSON.stringify({
-      model,
-      messages: [
-        {
-          role: "system",
-          content:
-            "You are a precise DL writer. You follow character-count and formatting rules exactly. You never add facts that are not in the supplied content."
-        },
-        {
-          role: "user",
-          content: buildUserPrompt({
-            header,
-            content,
-            count,
-            previous,
-            feedback
-          })
-        }
-      ],
-      temperature,
-      top_p: 0.9,
-      max_tokens: 800
-    })
-  });
-
   if (!response.ok) {
-    let detail = "";
-
-    try {
-      const errorData = await response.json();
-      detail = errorData?.error?.message || JSON.stringify(errorData);
-    } catch (error) {
-      detail = await response.text().catch(() => "");
-    }
+    const detail = await readErrorDetail(response);
 
     if (response.status === 401 || response.status === 403) {
       throw Object.assign(
-        new Error("Groq API key is invalid or not allowed."),
+        new Error("Apinex API key is invalid or not allowed."),
         { status: response.status }
       );
     }
 
     if (response.status === 429) {
       throw Object.assign(
-        new Error("Groq rate limit reached. Please wait a minute and try again."),
+        new Error("Apinex rate limit reached. Please wait and try again."),
         { status: 429 }
       );
     }
 
+    if (response.status === 404) {
+      throw Object.assign(
+        new Error(`Model ${model} is not available.`),
+        { status: 404, modelUnavailable: true }
+      );
+    }
+
     throw Object.assign(
-      new Error(`Groq API error (${response.status}) for model ${model}. ${detail}`),
+      new Error(`Apinex API error (${response.status}) for model ${model}. ${detail}`),
       { status: response.status }
     );
   }
@@ -356,13 +477,13 @@ async function callGroq({ apiKey, header, content, count, previous, feedback, at
   try {
     data = await response.json();
   } catch (error) {
-    throw new Error("Groq returned an invalid response.");
+    throw new Error("Apinex returned an invalid response.");
   }
 
   const rawText = data?.choices?.[0]?.message?.content;
 
   if (typeof rawText !== "string") {
-    throw new Error("Groq did not return text.");
+    throw new Error("Apinex did not return text.");
   }
 
   return rawText;
@@ -458,14 +579,16 @@ module.exports = async function handler(req, res) {
         .json({ error: "Please choose 2, 3, or 5 DLs." });
     }
 
-    const apiKey = process.env.GROQ_API_KEY;
+    const apiKey = getApiKey();
 
     if (!apiKey) {
       return res.status(500).json({
         error:
-          "GROQ_API_KEY is missing. Add it in Vercel Environment Variables and redeploy."
+          "APINEX_API_KEY is missing. Add it in Vercel Environment Variables and redeploy."
       });
     }
+
+    const baseUrl = getBaseUrl();
 
     const previous = Array.isArray(body.previous)
       ? body.previous
@@ -474,44 +597,85 @@ module.exports = async function handler(req, res) {
           .filter(Boolean)
       : [];
 
+    let models;
+
+    try {
+      models = await resolveModels(apiKey, baseUrl);
+    } catch (error) {
+      const status = error.status || 500;
+      return res.status(status).json({
+        error: error.message || "Could not read Apinex models."
+      });
+    }
+
+    if (!models.length) {
+      return res.status(422).json({
+        error: "No usable AI model was found for this Apinex key."
+      });
+    }
+
     let lastError = "Could not generate valid DLs.";
-    let feedback = "";
+    const tried = [];
 
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
-      try {
-        const rawText = await callGroq({
-          apiKey,
-          header,
-          content,
-          count,
-          previous,
-          feedback,
-          attempt
-        });
+    for (const model of models) {
+      tried.push(model);
+      let feedback = "";
 
-        const lines = parseGeneratedText(rawText);
-        const validationError = validateSet(lines, count, previous);
+      for (let attempt = 0; attempt < ATTEMPTS_PER_MODEL; attempt += 1) {
+        try {
+          const prompt = buildUserPrompt({
+            header,
+            content,
+            count,
+            previous,
+            feedback
+          });
 
-        if (!validationError) {
-          return res.status(200).json({ dls: lines });
+          const rawText = await callChat({
+            apiKey,
+            baseUrl,
+            model,
+            prompt,
+            attempt
+          });
+
+          const lines = parseGeneratedText(rawText);
+          const validationError = validateSet(lines, count, previous);
+
+          if (!validationError) {
+            cachedWorkingModel = model;
+            return res.status(200).json({ dls: lines });
+          }
+
+          lastError = `${model}: ${validationError}`;
+          feedback = validationError;
+        } catch (error) {
+          const status = error.status || 500;
+          const message = error.message || "Apinex request failed.";
+
+          if (status === 401 || status === 403 || status === 429) {
+            return res.status(status).json({ error: message });
+          }
+
+          if (error.name === "AbortError") {
+            lastError = `${model}: request timed out.`;
+            break;
+          }
+
+          if (error.modelUnavailable) {
+            lastError = `${model}: model unavailable.`;
+            break;
+          }
+
+          lastError = `${model}: ${message}`;
+          break;
         }
-
-        lastError = validationError;
-        feedback = validationError;
-      } catch (error) {
-        const status = error.status || 500;
-        const message = error.message || "Groq request failed.";
-
-        if (status === 401 || status === 403 || status === 429) {
-          return res.status(status).json({ error: message });
-        }
-
-        lastError = message;
-        feedback = message;
       }
     }
 
-    return res.status(422).json({ error: lastError });
+    return res.status(422).json({
+      error: `${lastError} Tried models: ${tried.join(", ")}`
+    });
   } catch (error) {
     return res.status(500).json({
       error: error.message || "Something went wrong on the server."
