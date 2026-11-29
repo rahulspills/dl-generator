@@ -1,14 +1,14 @@
-// DL Generator backend with auto AI provider detection.
-// You only need one Vercel Environment Variable: UNIVERSAL_API_KEY
-// The backend tries common OpenAI-compatible providers and detects available models.
+// DL Generator backend with improved universal API detection.
+// Add your API key only in Vercel Environment Variables:
+// UNIVERSAL_API_KEY
 
 const MIN_DL_LENGTH = 60;
 const MAX_DL_LENGTH = 67;
 
-const MAX_MODELS_TO_TRY = 6;
+const MAX_MODELS_TO_TRY = 5;
 const ATTEMPTS_PER_MODEL = 2;
-const REQUEST_TIMEOUT_MS = 15000;
-const MODELS_TIMEOUT_MS = 7000;
+const REQUEST_TIMEOUT_MS = 12000;
+const MODELS_TIMEOUT_MS = 5000;
 
 const PROVIDERS = [
   {
@@ -73,8 +73,7 @@ const PROVIDERS = [
     fallbackModels: [
       "gemini-2.0-flash",
       "gemini-2.0-flash-lite",
-      "gemini-1.5-flash",
-      "gemini-1.5-pro"
+      "gemini-1.5-flash"
     ]
   },
   {
@@ -84,9 +83,8 @@ const PROVIDERS = [
   }
 ];
 
-let discoveryCache = new Map();
+const cachedModelsByProvider = new Map();
 let cachedWorking = {
-  keyName: "",
   provider: "",
   model: ""
 };
@@ -138,18 +136,10 @@ function hasBannedWord(text) {
 }
 
 function getApiKeys() {
-  const universal = String(
-    process.env.UNIVERSAL_API_KEY || process.env.AI_API_KEY || ""
-  ).trim();
-
-  if (universal) {
-    return [{ name: "UNIVERSAL_API_KEY", value: universal }];
-  }
-
   const names = [
+    "UNIVERSAL_API_KEY",
+    "AI_API_KEY",
     "OPENAI_API_KEY",
-    "GEMINI_API_KEY",
-    "GOOGLE_API_KEY",
     "OPENROUTER_API_KEY",
     "GROQ_API_KEY",
     "CEREBRAS_API_KEY",
@@ -157,6 +147,8 @@ function getApiKeys() {
     "MISTRAL_API_KEY",
     "DEEPSEEK_API_KEY",
     "APINEX_API_KEY",
+    "GOOGLE_API_KEY",
+    "GEMINI_API_KEY",
     "XAI_API_KEY"
   ];
 
@@ -177,8 +169,8 @@ function getApiKeys() {
   return keys;
 }
 
-function normalizeBaseUrl(value) {
-  let base = String(value || "").trim();
+function getOptionalBaseUrl() {
+  let base = String(process.env.UNIVERSAL_BASE_URL || process.env.AI_BASE_URL || "").trim();
 
   if (!base) {
     return "";
@@ -195,14 +187,66 @@ function normalizeBaseUrl(value) {
   return base.replace(/\/+$/, "");
 }
 
-function getOptionalBaseUrl() {
-  return normalizeBaseUrl(
-    process.env.UNIVERSAL_BASE_URL || process.env.AI_BASE_URL || ""
-  );
-}
-
 function getOptionalModel() {
   return cleanText(process.env.UNIVERSAL_MODEL || process.env.AI_MODEL || "");
+}
+
+function getProvidersByNames(names) {
+  return names
+    .map((name) => PROVIDERS.find((provider) => provider.name === name))
+    .filter(Boolean);
+}
+
+function getProviderOrder(apiKey) {
+  const key = apiKey.toLowerCase();
+
+  if (key.startsWith("sk-or")) {
+    return getProvidersByNames(["OpenRouter"]);
+  }
+
+  if (key.startsWith("gsk_")) {
+    return getProvidersByNames(["Groq"]);
+  }
+
+  if (key.startsWith("sk-apx")) {
+    return getProvidersByNames(["Apinex"]);
+  }
+
+  if (key.startsWith("csk-")) {
+    return getProvidersByNames(["Cerebras"]);
+  }
+
+  if (key.startsWith("aiza")) {
+    return getProvidersByNames(["Gemini OpenAI Compatible"]);
+  }
+
+  if (key.startsWith("sk-proj-")) {
+    return getProvidersByNames(["OpenAI"]);
+  }
+
+  if (key.startsWith("sk-")) {
+    return getProvidersByNames([
+      "OpenAI",
+      "DeepSeek",
+      "Mistral",
+      "Together",
+      "Apinex",
+      "OpenRouter"
+    ]);
+  }
+
+  return getProvidersByNames([
+    "OpenAI",
+    "OpenRouter",
+    "Groq",
+    "Cerebras",
+    "Together",
+    "Mistral",
+    "DeepSeek",
+    "Apinex",
+    "Gemini OpenAI Compatible",
+    "xAI"
+  ]);
 }
 
 function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
@@ -372,14 +416,19 @@ function addUnique(list, value) {
   }
 }
 
-function modelScore(modelId) {
+function modelScore(modelId, optionalModel) {
   const id = String(modelId || "").toLowerCase();
 
-  if (
-    cachedWorking.model &&
-    cachedWorking.model.toLowerCase() === id
-  ) {
+  if (optionalModel && optionalModel.toLowerCase() === id) {
     return 1000;
+  }
+
+  if (cachedWorking.model && cachedWorking.model.toLowerCase() === id) {
+    return 900;
+  }
+
+  if (id.startsWith("free/") || id.includes(":free")) {
+    return 10;
   }
 
   if (id.includes("gpt-4o-mini")) {
@@ -394,20 +443,16 @@ function modelScore(modelId) {
     return 180;
   }
 
-  if (id.includes("deepseek-v4-flash")) {
+  if (id.includes("llama-3.1-8b")) {
     return 175;
   }
 
-  if (id.includes("llama-3.1-8b")) {
+  if (id.includes("gpt-4o")) {
     return 170;
   }
 
-  if (id.includes("gpt-4o")) {
-    return 165;
-  }
-
   if (id.includes("gpt-4.1")) {
-    return 160;
+    return 165;
   }
 
   if (id.includes("deepseek")) {
@@ -415,100 +460,86 @@ function modelScore(modelId) {
   }
 
   if (id.includes("qwen")) {
-    return 145;
-  }
-
-  if (id.includes("llama")) {
     return 140;
   }
 
-  if (id.includes("gemma")) {
+  if (id.includes("llama")) {
     return 130;
   }
 
-  if (id.includes("mistral") || id.includes("mixtral")) {
+  if (id.includes("gemma")) {
     return 120;
   }
 
-  if (id.startsWith("free/") || id.includes(":free")) {
-    return 10;
+  if (id.includes("mistral") || id.includes("mixtral")) {
+    return 110;
   }
 
   return 50;
 }
 
-function sortModels(models) {
+function sortModels(models, optionalModel) {
   return [...models].sort((a, b) => {
-    const diff = modelScore(b) - modelScore(a);
+    const diff = modelScore(b, optionalModel) - modelScore(a, optionalModel);
     return diff || a.localeCompare(b);
   });
 }
 
-async function checkProvider(provider, apiKey) {
-  try {
-    const response = await fetchWithTimeout(
-      `${provider.base}/models`,
-      {
-        headers: {
-          Authorization: `Bearer ${apiKey}`
-        }
-      },
-      MODELS_TIMEOUT_MS
-    );
+async function getAvailableModels(provider, apiKey) {
+  const cacheKey = `${provider.name}::${apiKey}`;
 
-    if (!response.ok) {
-      const detail = await readErrorDetail(response);
-
-      return {
-        provider,
-        ok: false,
-        status: response.status,
-        detail
-      };
-    }
-
-    let data;
-
-    try {
-      data = await response.json();
-    } catch (error) {
-      return {
-        provider,
-        ok: false,
-        status: 0,
-        detail: "Invalid models response."
-      };
-    }
-
-    const ids = Array.isArray(data?.data)
-      ? data.data
-          .map((item) => (typeof item === "string" ? item : item?.id))
-          .filter(Boolean)
-          .map((id) => String(id).trim())
-      : [];
-
-    const models = [...new Set(ids)].filter(Boolean).filter(isTextModel);
-
-    return {
-      provider,
-      ok: true,
-      status: 200,
-      models
-    };
-  } catch (error) {
-    return {
-      provider,
-      ok: false,
-      status: 0,
-      detail: error.name === "AbortError" ? "Timed out." : error.message
-    };
+  if (cachedModelsByProvider.has(cacheKey)) {
+    return cachedModelsByProvider.get(cacheKey);
   }
+
+  const response = await fetchWithTimeout(
+    `${provider.base}/models`,
+    {
+      headers: {
+        Authorization: `Bearer ${apiKey}`
+      }
+    },
+    MODELS_TIMEOUT_MS
+  );
+
+  if (!response.ok) {
+    const detail = await readErrorDetail(response);
+    throw Object.assign(
+      new Error(detail || `HTTP ${response.status}`),
+      { status: response.status }
+    );
+  }
+
+  let data;
+
+  try {
+    data = await response.json();
+  } catch (error) {
+    throw new Error("Invalid models response.");
+  }
+
+  const ids = Array.isArray(data?.data)
+    ? data.data
+        .map((item) => (typeof item === "string" ? item : item?.id))
+        .filter(Boolean)
+        .map((id) => String(id).trim())
+    : [];
+
+  const models = [...new Set(ids)].filter(Boolean).filter(isTextModel);
+
+  cachedModelsByProvider.set(cacheKey, models);
+
+  return models;
 }
 
 function buildModelList(provider, discoveredModels, optionalModel) {
   const list = [];
 
   addUnique(list, optionalModel);
+
+  if (cachedWorking.provider === provider.name) {
+    addUnique(list, cachedWorking.model);
+  }
 
   for (const model of discoveredModels || []) {
     addUnique(list, model);
@@ -518,75 +549,7 @@ function buildModelList(provider, discoveredModels, optionalModel) {
     addUnique(list, model);
   }
 
-  return sortModels(list).slice(0, MAX_MODELS_TO_TRY);
-}
-
-async function discoverOpportunities(keyObj) {
-  const optionalBase = getOptionalBaseUrl();
-  const optionalModel = getOptionalModel();
-
-  const cacheKey = `${keyObj.value}::${optionalBase}::${optionalModel}`;
-
-  if (discoveryCache.has(cacheKey)) {
-    return discoveryCache.get(cacheKey);
-  }
-
-  let providers = PROVIDERS;
-
-  if (optionalBase) {
-    providers = [
-      {
-        name: "Custom",
-        base: optionalBase,
-        fallbackModels: []
-      }
-    ];
-  }
-
-  const results = await Promise.all(
-    providers.map((provider) => checkProvider(provider, keyObj.value))
-  );
-
-  const opportunities = [];
-  const notes = [];
-
-  for (const result of results) {
-    if (result.ok) {
-      const models = buildModelList(
-        result.provider,
-        result.models,
-        optionalModel
-      );
-
-      if (models.length) {
-        opportunities.push({
-          provider: result.provider,
-          models
-        });
-      }
-
-      continue;
-    }
-
-    notes.push(`${result.provider.name}: ${result.status || "error"} ${result.detail || ""}`.trim());
-  }
-
-  if (!opportunities.length && optionalBase && optionalModel) {
-    opportunities.push({
-      provider: {
-        name: "Custom",
-        base: optionalBase,
-        fallbackModels: []
-      },
-      models: [optionalModel]
-    });
-  }
-
-  const result = { opportunities, notes };
-
-  discoveryCache.set(cacheKey, result);
-
-  return result;
+  return sortModels(list, optionalModel).slice(0, MAX_MODELS_TO_TRY);
 }
 
 async function callChat({ provider, apiKey, model, prompt, attempt }) {
@@ -633,27 +596,27 @@ async function callChat({ provider, apiKey, model, prompt, attempt }) {
 
     if (response.status === 401 || response.status === 403) {
       throw Object.assign(
-        new Error("API key is invalid or not allowed."),
+        new Error(`API key is invalid or not allowed. ${detail}`),
         { status: response.status }
       );
     }
 
     if (response.status === 429) {
       throw Object.assign(
-        new Error("Rate limit reached. Please wait and try again."),
+        new Error(`Rate limit reached. ${detail}`),
         { status: 429 }
       );
     }
 
-    if (response.status === 404) {
+    if (response.status === 404 || response.status === 400) {
       throw Object.assign(
-        new Error(`Model ${model} is not available.`),
-        { status: 404, modelUnavailable: true }
+        new Error(`Model is not available. ${detail}`),
+        { status: response.status, modelUnavailable: true }
       );
     }
 
     throw Object.assign(
-      new Error(`${provider.name} API error (${response.status}) for model ${model}. ${detail}`),
+      new Error(`${provider.name} API error (${response.status}). ${detail}`),
       { status: response.status }
     );
   }
@@ -760,9 +723,7 @@ module.exports = async function handler(req, res) {
     }
 
     if (![2, 3, 5].includes(count)) {
-      return res
-        .status(400)
-        .json({ error: "Please choose 2, 3, or 5 DLs." });
+      return res.status(400).json({ error: "Please choose 2, 3, or 5 DLs." });
     }
 
     const keys = getApiKeys();
@@ -774,6 +735,9 @@ module.exports = async function handler(req, res) {
       });
     }
 
+    const optionalBase = getOptionalBaseUrl();
+    const optionalModel = getOptionalModel();
+
     const previous = Array.isArray(body.previous)
       ? body.previous
           .filter((line) => typeof line === "string")
@@ -781,33 +745,61 @@ module.exports = async function handler(req, res) {
           .filter(Boolean)
       : [];
 
-    let lastError = "Could not generate valid DLs.";
+    let lastDetail = "No AI provider response.";
+    let sawPayment = false;
     let sawRateLimit = false;
     let sawInvalidKey = false;
     const tried = [];
 
     for (const keyObj of keys) {
-      const discovery = await discoverOpportunities(keyObj);
+      let providers;
 
-      if (!discovery.opportunities.length) {
-        const paymentNote = discovery.notes.find((note) => note.includes("402"));
-
-        if (paymentNote) {
-          return res.status(402).json({ error: paymentNote });
-        }
-
-        if (discovery.notes.some((note) => note.includes("401") || note.includes("403"))) {
-          sawInvalidKey = true;
-        }
-
-        lastError = `${keyObj.name}: no working AI provider detected. ${discovery.notes.slice(0, 3).join(" | ")}`;
-        continue;
+      if (optionalBase) {
+        providers = [
+          {
+            name: "Custom",
+            base: optionalBase,
+            fallbackModels: optionalModel ? [optionalModel] : []
+          }
+        ];
+      } else {
+        providers = getProviderOrder(keyObj.value);
       }
 
-      for (const opportunity of discovery.opportunities) {
-        const provider = opportunity.provider;
+      for (const provider of providers) {
+        let models = [];
 
-        for (const model of opportunity.models) {
+        try {
+          const discovered = await getAvailableModels(provider, keyObj.value);
+          models = buildModelList(provider, discovered, optionalModel);
+        } catch (error) {
+          const status = error.status || 500;
+          const message = error.message || "Could not read models.";
+
+          if (status === 402) {
+            sawPayment = true;
+          }
+
+          if (status === 401 || status === 403) {
+            sawInvalidKey = true;
+          }
+
+          if (status === 429) {
+            sawRateLimit = true;
+          }
+
+          lastDetail = `${keyObj.name} / ${provider.name}: model list failed (${status}). ${message}`;
+          continue;
+        }
+
+        if (!models.length) {
+          lastDetail = `${keyObj.name} / ${provider.name}: no usable text models found.`;
+          continue;
+        }
+
+        let providerFailed = false;
+
+        for (const model of models) {
           const label = `${provider.name} / ${model}`;
 
           if (!tried.includes(label)) {
@@ -839,7 +831,6 @@ module.exports = async function handler(req, res) {
 
               if (!validationError) {
                 cachedWorking = {
-                  keyName: keyObj.name,
                   provider: provider.name,
                   model
                 };
@@ -847,56 +838,65 @@ module.exports = async function handler(req, res) {
                 return res.status(200).json({ dls: lines });
               }
 
-              lastError = `${label}: ${validationError}`;
+              lastDetail = `${label}: ${validationError}`;
               feedback = validationError;
             } catch (error) {
               const status = error.status || 500;
               const message = error.message || "AI request failed.";
 
+              lastDetail = `${label}: ${message}`;
+
               if (status === 402) {
-                return res.status(402).json({ error: `${label}: ${message}` });
+                sawPayment = true;
+                providerFailed = true;
+                break;
               }
 
               if (status === 401 || status === 403) {
                 sawInvalidKey = true;
+                providerFailed = true;
                 break;
               }
 
               if (status === 429) {
                 sawRateLimit = true;
+                providerFailed = true;
                 break;
               }
 
               if (error.name === "AbortError") {
-                lastError = `${label}: request timed out.`;
+                providerFailed = true;
                 break;
               }
 
-              if (error.modelUnavailable || status === 404 || status === 400) {
-                lastError = `${label}: ${message}`;
+              if (error.modelUnavailable) {
                 break;
               }
 
-              lastError = `${label}: ${message}`;
+              providerFailed = true;
               break;
             }
+          }
+
+          if (providerFailed) {
+            break;
           }
         }
       }
     }
 
-    if (sawRateLimit) {
-      return res.status(429).json({
-        error: `Rate limit reached. ${lastError} Tried: ${tried.slice(0, 12).join(", ")}`
-      });
+    let finalStatus = 422;
+
+    if (sawPayment) {
+      finalStatus = 402;
+    } else if (sawRateLimit) {
+      finalStatus = 429;
+    } else if (sawInvalidKey && !tried.length) {
+      finalStatus = 401;
     }
 
-    if (sawInvalidKey && !tried.length) {
-      return res.status(401).json({ error: lastError });
-    }
-
-    return res.status(422).json({
-      error: `${lastError} Tried: ${tried.slice(0, 12).join(", ") || "none"}`
+    return res.status(finalStatus).json({
+      error: `${lastDetail} Tried: ${tried.slice(0, 12).join(", ") || "none"}`
     });
   } catch (error) {
     return res.status(500).json({
