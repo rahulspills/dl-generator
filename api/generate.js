@@ -1,7 +1,6 @@
 // DL Generator backend using Google AI Studio / Gemini API directly.
 // API key is read only from Vercel Environment Variables.
-// Preferred variable: GEMINI_API_KEY
-// Also supported: GOOGLE_API_KEY, UNIVERSAL_API_KEY, AI_API_KEY
+// Required variable: GEMINI_API_KEY
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
@@ -46,22 +45,7 @@ function cleanText(value) {
 }
 
 function getApiKey() {
-  const names = [
-    "GEMINI_API_KEY",
-    "GOOGLE_API_KEY",
-    "UNIVERSAL_API_KEY",
-    "AI_API_KEY"
-  ];
-
-  for (const name of names) {
-    const value = String(process.env[name] || "").trim();
-
-    if (value) {
-      return value;
-    }
-  }
-
-  return "";
+  return String(process.env.GEMINI_API_KEY || "").trim();
 }
 
 function tokenize(value) {
