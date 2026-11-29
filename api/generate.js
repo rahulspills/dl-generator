@@ -1,30 +1,20 @@
-// DL Generator backend using Google AI Studio / Gemini API directly.
+// Low-usage DL Generator backend using Google Gemini API.
 // Required Vercel Environment Variable: GEMINI_API_KEY
-// This version avoids unstable preview models and retries temporary Gemini errors.
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
+
+const PRIMARY_MODEL = "models/gemini-2.5-flash-lite";
+const FALLBACK_MODEL = "models/gemini-2.5-flash";
 
 const MIN_DL_LENGTH = 60;
 const MAX_DL_LENGTH = 67;
 
-const MAX_MODELS_TO_TRY = 6;
-const ATTEMPTS_PER_MODEL = 4;
+const MAX_TOTAL_CALLS = 3;
 const REQUEST_TIMEOUT_MS = 12000;
-const MODELS_TIMEOUT_MS = 7000;
 const RETRY_BASE_MS = 500;
 
 const TEMPORARY_STATUSES = new Set([429, 500, 502, 503, 504]);
 
-const FALLBACK_MODELS = [
-  "models/gemini-2.5-flash-lite",
-  "models/gemini-2.5-flash",
-  "models/gemini-2.0-flash-lite",
-  "models/gemini-2.0-flash",
-  "models/gemini-1.5-flash",
-  "models/gemini-1.5-pro"
-];
-
-let cachedModels = [];
 let cachedWorkingModel = "";
 
 const BANNED_WORDS = new Set([
@@ -51,6 +41,12 @@ function cleanText(value) {
 
 function getApiKey() {
   return String(process.env.GEMINI_API_KEY || "").trim();
+}
+
+function parseCount(value) {
+  const match = String(value || "").match(/\d+/);
+  const count = Number(match ? match[0] : value);
+  return [2, 3, 5].includes(count) ? count : NaN;
 }
 
 function sleep(ms) {
@@ -198,41 +194,40 @@ function buildUserPrompt({ header, content, count, previous, feedback }) {
       : "None";
 
   const feedbackBlock = feedback
-    ? `\nValidator feedback from the previous try: ${feedback}\nFix this in the next try.\n`
+    ? `\nPrevious validator feedback: ${feedback}\nFix this in the next try.\n`
     : "";
 
   return `${headerBlock}
 Content: ${content}
 
-Number of DLs needed: ${count}
+Task:
+Write exactly ${count} DLs.
 
-Previously shown DLs to avoid repeating:
+Avoid repeating these previous DLs:
 ${previousBlock}
 ${feedbackBlock}
 
-Write exactly ${count} DLs now.
+Strict rules:
+- Output only ${count} lines.
+- One DL per line.
+- Every line must start with exactly "We" or "Our".
+- Every line must be between ${MIN_DL_LENGTH} and ${MAX_DL_LENGTH} characters including spaces and punctuation.
+- Count characters carefully.
+- Every line must be natural, clear, and unique.
+- If a header is provided, every DL must relate to that header.
+- Use only information from the content and header.
+- Do not invent facts, benefits, claims, numbers, certificates, or promises.
+- Do not use these words: best, most, top, #1, leading, ultimate, world-class, guaranteed, fastest, newest, perfect.
 
-Strict output rules:
-Output only ${count} lines.
-One DL per line.
+Return only the ${count} lines.
+No intro.
 No title.
 No labels.
 No numbering.
 No bullets.
-No quotation marks.
+No quotes.
 No markdown.
-No empty lines.
-No explanation.
-
-Strict DL rules:
-Each DL must start with exactly "We" or "Our".
-Each DL must be between ${MIN_DL_LENGTH} and ${MAX_DL_LENGTH} characters including spaces and punctuation.
-Count characters carefully.
-Each DL must be descriptive, clear, and unique.
-If a header is provided, every DL must be related to that header.
-Use only information present in the content and header.
-Do not invent facts, benefits, claims, numbers, qualities, certificates, or promises.
-Do not use these words: best, most, top, #1, leading, ultimate, world-class, guaranteed, fastest, newest, perfect.`;
+No explanation.`;
 }
 
 function normalizeModelName(value) {
@@ -247,154 +242,26 @@ function normalizeModelName(value) {
   return `models/${model}`;
 }
 
-function modelKey(value) {
-  return String(value || "")
-    .replace(/^models\//, "")
-    .toLowerCase()
-    .trim();
-}
+function buildModelPlan() {
+  const plan = [];
 
-function isUsableModel(model) {
-  const name = String(model?.name || model?.id || "");
-  const lower = name.toLowerCase();
+  function add(model) {
+    const normalized = normalizeModelName(model);
 
-  const methods = Array.isArray(model?.supportedGenerationMethods)
-    ? model.supportedGenerationMethods
-    : [];
+    if (!normalized) {
+      return;
+    }
 
-  if (!lower.includes("gemini")) {
-    return false;
-  }
-
-  if (!methods.includes("generateContent")) {
-    return false;
-  }
-
-  if (/embedding|imagen|aqa|tts|audio|image/.test(lower)) {
-    return false;
-  }
-
-  // Avoid unstable/preview/newly overloaded models for this app.
-  if (/preview|experimental|exp-|gemini-3|\b3\.\d\b/.test(lower)) {
-    return false;
-  }
-
-  return true;
-}
-
-function addUnique(list, value) {
-  const model = normalizeModelName(value);
-
-  if (!model) {
-    return;
-  }
-
-  if (!list.some((item) => modelKey(item) === modelKey(model))) {
-    list.push(model);
-  }
-}
-
-function modelScore(model) {
-  const id = modelKey(model);
-
-  if (cachedWorkingModel && modelKey(cachedWorkingModel) === id) {
-    return 1000;
-  }
-
-  if (id.includes("2.5-flash-lite")) {
-    return 200;
-  }
-
-  if (id.includes("2.5-flash")) {
-    return 195;
-  }
-
-  if (id.includes("2.0-flash-lite")) {
-    return 190;
-  }
-
-  if (id.includes("2.0-flash")) {
-    return 185;
-  }
-
-  if (id.includes("1.5-flash")) {
-    return 180;
-  }
-
-  if (id.includes("flash")) {
-    return 160;
-  }
-
-  if (id.includes("pro")) {
-    return 100;
-  }
-
-  return 50;
-}
-
-function sortModels(models) {
-  return [...models].sort((a, b) => {
-    const diff = modelScore(b) - modelScore(a);
-    return diff || modelKey(a).localeCompare(modelKey(b));
-  });
-}
-
-async function getAvailableModels(apiKey) {
-  const url = `${GEMINI_BASE}/models?key=${encodeURIComponent(apiKey)}`;
-
-  const response = await fetchWithTimeout(url, {}, MODELS_TIMEOUT_MS);
-
-  if (!response.ok) {
-    const detail = await readErrorDetail(response);
-
-    throw Object.assign(
-      new Error(detail || `Gemini model list failed with HTTP ${response.status}.`),
-      { status: response.status }
-    );
-  }
-
-  let data;
-
-  try {
-    data = await response.json();
-  } catch (error) {
-    throw new Error("Gemini returned an invalid model list.");
-  }
-
-  const models = Array.isArray(data?.models) ? data.models : [];
-
-  const usable = models
-    .filter(isUsableModel)
-    .map((model) => normalizeModelName(model.name || model.id))
-    .filter(Boolean);
-
-  cachedModels = [...new Set(usable)];
-
-  return cachedModels;
-}
-
-async function resolveModels(apiKey) {
-  const candidates = [];
-
-  addUnique(candidates, cachedWorkingModel);
-
-  for (const model of cachedModels) {
-    addUnique(candidates, model);
-  }
-
-  const discovered = await getAvailableModels(apiKey);
-
-  for (const model of discovered) {
-    addUnique(candidates, model);
-  }
-
-  if (!candidates.length) {
-    for (const model of FALLBACK_MODELS) {
-      addUnique(candidates, model);
+    if (!plan.includes(normalized)) {
+      plan.push(normalized);
     }
   }
 
-  return sortModels(candidates).slice(0, MAX_MODELS_TO_TRY);
+  add(cachedWorkingModel);
+  add(PRIMARY_MODEL);
+  add(FALLBACK_MODEL);
+
+  return plan;
 }
 
 function extractText(data) {
@@ -420,7 +287,7 @@ function extractText(data) {
 }
 
 async function callGemini({ apiKey, model, prompt, attempt }) {
-  const temperature = Math.min(0.85, 0.3 + attempt * 0.08);
+  const temperature = Math.min(0.8, 0.3 + attempt * 0.08);
 
   const url = `${GEMINI_BASE}/${normalizeModelName(model)}:generateContent?key=${encodeURIComponent(
     apiKey
@@ -438,7 +305,7 @@ async function callGemini({ apiKey, model, prompt, attempt }) {
           parts: [
             {
               text:
-                "You are a precise DL writer. Follow character-count and formatting rules exactly. Never add facts that are not in the supplied content."
+                "You are a precise DL writer. Follow all formatting and character-count rules exactly. Do not add facts that are not in the supplied content."
             }
           ]
         },
@@ -455,7 +322,7 @@ async function callGemini({ apiKey, model, prompt, attempt }) {
         generationConfig: {
           temperature,
           topP: 0.9,
-          maxOutputTokens: 1000,
+          maxOutputTokens: 700,
           candidateCount: 1
         }
       })
@@ -467,10 +334,20 @@ async function callGemini({ apiKey, model, prompt, attempt }) {
     const detail = await readErrorDetail(response);
     const status = response.status;
 
+    if (
+      status === 400 &&
+      /api key|api_key|key not valid|invalid.*key/i.test(detail)
+    ) {
+      throw Object.assign(
+        new Error(`Gemini API key is not valid. ${detail}`),
+        { status, invalidKey: true }
+      );
+    }
+
     if (status === 401 || status === 403) {
       throw Object.assign(
         new Error(`Gemini API key is invalid or not allowed. ${detail}`),
-        { status }
+        { status, invalidKey: true }
       );
     }
 
@@ -488,16 +365,9 @@ async function callGemini({ apiKey, model, prompt, attempt }) {
       );
     }
 
-    if (status === 429) {
-      throw Object.assign(
-        new Error(`Gemini rate limit or high demand. ${detail}`),
-        { status, temporary: true }
-      );
-    }
-
     if (isTemporaryStatus(status)) {
       throw Object.assign(
-        new Error(`Gemini temporary server error (${status}). ${detail}`),
+        new Error(`Gemini temporary error (${status}). ${detail}`),
         { status, temporary: true }
       );
     }
@@ -597,7 +467,7 @@ module.exports = async function handler(req, res) {
 
     const header = cleanText(body.header || "");
     const content = cleanText(body.content || "");
-    const count = Number(body.count);
+    const count = parseCount(body.count);
 
     if (!content) {
       return res.status(400).json({ error: "Please provide content." });
@@ -610,9 +480,7 @@ module.exports = async function handler(req, res) {
     }
 
     if (![2, 3, 5].includes(count)) {
-      return res
-        .status(400)
-        .json({ error: "Please choose 2, 3, or 5 DLs." });
+      return res.status(400).json({ error: "Please choose 2, 3, or 5 DLs." });
     }
 
     const apiKey = getApiKey();
@@ -631,32 +499,22 @@ module.exports = async function handler(req, res) {
           .filter(Boolean)
       : [];
 
-    let models;
-
-    try {
-      models = await resolveModels(apiKey);
-    } catch (error) {
-      const status = error.status || 500;
-      const message = error.message || "Could not read Gemini models.";
-
-      return res.status(status).json({
-        error: `Gemini setup error. ${message}`
-      });
-    }
-
-    if (!models.length) {
-      return res.status(422).json({
-        error: "No usable Gemini text model was found."
-      });
-    }
+    const models = buildModelPlan();
 
     let lastDetail = "Could not generate valid DLs.";
+    let callCount = 0;
     let sawTemporary = false;
 
     for (const model of models) {
       let feedback = "";
 
-      for (let attempt = 0; attempt < ATTEMPTS_PER_MODEL; attempt += 1) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        if (callCount >= MAX_TOTAL_CALLS) {
+          break;
+        }
+
+        callCount += 1;
+
         try {
           const prompt = buildUserPrompt({
             header,
@@ -690,7 +548,7 @@ module.exports = async function handler(req, res) {
 
           lastDetail = `${model}: ${message}`;
 
-          if (status === 401 || status === 403 || status === 402) {
+          if (error.invalidKey || status === 401 || status === 403 || status === 402) {
             return res.status(status).json({ error: message });
           }
 
@@ -702,7 +560,7 @@ module.exports = async function handler(req, res) {
           if (temporary) {
             sawTemporary = true;
 
-            if (attempt < ATTEMPTS_PER_MODEL - 1) {
+            if (callCount < MAX_TOTAL_CALLS && attempt < 1) {
               await sleep(RETRY_BASE_MS * (attempt + 1));
               continue;
             }
@@ -717,16 +575,20 @@ module.exports = async function handler(req, res) {
           break;
         }
       }
+
+      if (callCount >= MAX_TOTAL_CALLS) {
+        break;
+      }
     }
 
     if (sawTemporary) {
       return res.status(503).json({
-        error: `${lastDetail} Gemini is temporarily overloaded. Please try again in a minute. Tried models: ${models.join(", ")}`
+        error: `${lastDetail} Gemini is temporarily overloaded. Please try again in a minute.`
       });
     }
 
     return res.status(422).json({
-      error: `${lastDetail} Tried models: ${models.join(", ")}`
+      error: `${lastDetail}`
     });
   } catch (error) {
     return res.status(500).json({
