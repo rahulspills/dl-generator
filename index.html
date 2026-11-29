@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DL Generator - Pro Workbench</title>
+  <title>DL Generator - Liquid Pro Workbench</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
     <section class="panel controls-panel">
       <header class="topbar">
         <div>
-          <p class="eyebrow">AI DL Assistant</p>
+          <p class="eyebrow">Liquid Pro Workbench</p>
           <h1>DL Generator</h1>
         </div>
         <span class="provider-pill">Llama → Gemini</span>
@@ -37,7 +37,7 @@
           ></textarea>
         </div>
 
-        <div class="bottom-row">
+        <div class="dl-toolbar">
           <div class="count-block">
             <label>DLs</label>
             <div class="count-row">
@@ -48,13 +48,13 @@
           </div>
 
           <div class="actions">
-            <button id="generateBtn" class="primary-btn" type="button">
+            <button id="generateBtn" class="primary-btn main-action" type="button">
               Create
             </button>
-            <button id="moreBtn" class="secondary-btn" type="button" disabled>
+            <button id="moreBtn" class="secondary-btn main-action" type="button" disabled>
               More
             </button>
-            <button id="clearBtn" class="ghost-btn" type="button">
+            <button id="clearBtn" class="ghost-btn main-action" type="button">
               Clear
             </button>
           </div>
@@ -67,7 +67,7 @@
       </div>
     </section>
 
-    <!-- CENTER: OUTPUT -->
+    <!-- CENTER: OUTPUT DECK -->
     <section class="panel results-panel">
       <div class="results-head">
         <div>
@@ -90,27 +90,35 @@
       <div id="dlList" class="dl-list"></div>
 
       <div class="results-footer">
-        <span>Compact view</span>
+        <span>Liquid Workbench</span>
         <span>Latest DLs shown</span>
-        <span>Old DLs saved</span>
+        <span>Char count visible</span>
       </div>
     </section>
 
     <!-- RIGHT: TOOLS -->
     <aside class="tools-column">
-      <!-- Mini game top -->
+      <!-- MINI GAME -->
       <section class="panel side-panel game-card">
         <div class="side-head">
           <div>
             <p class="eyebrow">Mini Game</p>
-            <h2>Reaction</h2>
+            <h2>Tap Sprint</h2>
           </div>
-          <span class="mini-label">Best: <b id="bestReaction">--</b></span>
+          <span class="mini-label">Best: <b id="gameBest">0</b></span>
         </div>
 
-        <div id="gameZone" class="game-zone idle" role="button" tabindex="0">
-          <strong id="gameText">Ready?</strong>
-          <small id="gameHint">Press Play, then tap when it turns green.</small>
+        <div class="game-stats">
+          <span>Score <b id="gameScore">0</b></span>
+          <span>Time <b id="gameTime">15s</b></span>
+        </div>
+
+        <div id="gameZone" class="game-zone idle">
+          <div class="game-overlay">
+            <strong id="gameText">Ready?</strong>
+            <small id="gameHint">Press Play, then tap the moving target.</small>
+          </div>
+          <button id="targetBtn" class="target-dot" type="button" hidden></button>
         </div>
 
         <button id="gameBtn" class="primary-btn game-btn" type="button">
@@ -131,35 +139,43 @@
         </a>
       </section>
 
-      <!-- Timer middle -->
-      <section class="panel side-panel timer-card">
+      <!-- TIMER -->
+      <section id="timerCard" class="panel side-panel timer-card">
         <div class="side-head">
           <div>
             <p class="eyebrow">Work Timer</p>
             <h2>Timer</h2>
           </div>
-          <span class="mini-label">Max 12 hrs</span>
+          <span class="mini-label">Max 24 hrs</span>
         </div>
 
-        <div id="timerDisplay" class="timer-display">00:30:00</div>
+        <div id="timerDisplay" class="timer-display">00:02:10</div>
+
+        <div class="timer-progress">
+          <span id="timerProgressBar"></span>
+        </div>
 
         <div class="timer-inputs">
           <label>
             Hrs
-            <input id="timerHours" type="number" min="0" max="12" value="0" />
+            <input id="timerHours" type="number" min="0" max="24" value="0" />
           </label>
           <label>
             Min
-            <input id="timerMinutes" type="number" min="0" max="59" value="30" />
+            <input id="timerMinutes" type="number" min="0" max="59" value="2" />
+          </label>
+          <label>
+            Sec
+            <input id="timerSeconds" type="number" min="0" max="59" value="10" />
           </label>
         </div>
 
         <div class="preset-row">
-          <button type="button" data-minutes="15">15m</button>
-          <button type="button" data-minutes="30">30m</button>
-          <button type="button" data-minutes="60">1h</button>
-          <button type="button" data-minutes="240">4h</button>
-          <button type="button" data-minutes="720">12h</button>
+          <button type="button" data-seconds="130">2m10s</button>
+          <button type="button" data-seconds="180">3m</button>
+          <button type="button" data-seconds="300">5m</button>
+          <button type="button" data-seconds="43200">12h</button>
+          <button type="button" data-seconds="86400">24h</button>
         </div>
 
         <div class="timer-actions">
@@ -175,7 +191,7 @@
         </div>
       </section>
 
-      <!-- IST clock bottom -->
+      <!-- IST CLOCK -->
       <section class="panel side-panel clock-card">
         <p class="eyebrow">Current Time</p>
         <div id="clockTime" class="clock-time">--:--:--</div>
