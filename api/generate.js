@@ -1,93 +1,27 @@
-// DL Generator backend with improved universal API detection.
-// Add your API key only in Vercel Environment Variables:
-// UNIVERSAL_API_KEY
+// DL Generator backend using Google AI Studio / Gemini API directly.
+// API key is read only from Vercel Environment Variables.
+// Preferred variable: GEMINI_API_KEY
+// Also supported: GOOGLE_API_KEY, UNIVERSAL_API_KEY, AI_API_KEY
+
+const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
 const MIN_DL_LENGTH = 60;
 const MAX_DL_LENGTH = 67;
 
-const MAX_MODELS_TO_TRY = 5;
-const ATTEMPTS_PER_MODEL = 2;
-const REQUEST_TIMEOUT_MS = 12000;
-const MODELS_TIMEOUT_MS = 5000;
+const MAX_MODELS_TO_TRY = 4;
+const ATTEMPTS_PER_MODEL = 3;
+const REQUEST_TIMEOUT_MS = 10000;
+const MODELS_TIMEOUT_MS = 7000;
 
-const PROVIDERS = [
-  {
-    name: "OpenAI",
-    base: "https://api.openai.com/v1",
-    fallbackModels: ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4o", "gpt-3.5-turbo"]
-  },
-  {
-    name: "OpenRouter",
-    base: "https://openrouter.ai/api/v1",
-    fallbackModels: [
-      "openai/gpt-4o-mini",
-      "deepseek/deepseek-chat",
-      "meta-llama/llama-3.3-70b-instruct"
-    ]
-  },
-  {
-    name: "Groq",
-    base: "https://api.groq.com/openai/v1",
-    fallbackModels: [
-      "llama-3.3-70b-versatile",
-      "llama-3.1-8b-instant",
-      "openai/gpt-oss-120b",
-      "gemma2-9b-it"
-    ]
-  },
-  {
-    name: "Cerebras",
-    base: "https://api.cerebras.ai/v1",
-    fallbackModels: ["llama-3.3-70b", "llama3.1-8b"]
-  },
-  {
-    name: "Together",
-    base: "https://api.together.xyz/v1",
-    fallbackModels: [
-      "meta-llama/Llama-3.3-70B-Instruct-Turbo",
-      "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"
-    ]
-  },
-  {
-    name: "Mistral",
-    base: "https://api.mistral.ai/v1",
-    fallbackModels: ["mistral-small-latest", "mistral-large-latest"]
-  },
-  {
-    name: "DeepSeek",
-    base: "https://api.deepseek.com/v1",
-    fallbackModels: ["deepseek-chat", "deepseek-reasoner"]
-  },
-  {
-    name: "Apinex",
-    base: "https://api.apinex.bond/v1",
-    fallbackModels: [
-      "deepseek-v4-flash",
-      "deepseek-v4-pro",
-      "deepseek-v4.1-flash"
-    ]
-  },
-  {
-    name: "Gemini OpenAI Compatible",
-    base: "https://generativelanguage.googleapis.com/v1beta/openai",
-    fallbackModels: [
-      "gemini-2.0-flash",
-      "gemini-2.0-flash-lite",
-      "gemini-1.5-flash"
-    ]
-  },
-  {
-    name: "xAI",
-    base: "https://api.x.ai/v1",
-    fallbackModels: ["grok-2-latest", "grok-3-mini"]
-  }
+const FALLBACK_MODELS = [
+  "models/gemini-2.5-flash",
+  "models/gemini-2.5-flash-lite",
+  "models/gemini-2.0-flash",
+  "models/gemini-1.5-flash"
 ];
 
-const cachedModelsByProvider = new Map();
-let cachedWorking = {
-  provider: "",
-  model: ""
-};
+let cachedModels = [];
+let cachedWorkingModel = "";
 
 const BANNED_WORDS = new Set([
   "best",
@@ -109,6 +43,25 @@ function cleanText(value) {
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/[ \t\r\n]+/g, " ")
     .trim();
+}
+
+function getApiKey() {
+  const names = [
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "UNIVERSAL_API_KEY",
+    "AI_API_KEY"
+  ];
+
+  for (const name of names) {
+    const value = String(process.env[name] || "").trim();
+
+    if (value) {
+      return value;
+    }
+  }
+
+  return "";
 }
 
 function tokenize(value) {
@@ -133,120 +86,6 @@ function hasBannedWord(text) {
   }
 
   return false;
-}
-
-function getApiKeys() {
-  const names = [
-    "UNIVERSAL_API_KEY",
-    "AI_API_KEY",
-    "OPENAI_API_KEY",
-    "OPENROUTER_API_KEY",
-    "GROQ_API_KEY",
-    "CEREBRAS_API_KEY",
-    "TOGETHER_API_KEY",
-    "MISTRAL_API_KEY",
-    "DEEPSEEK_API_KEY",
-    "APINEX_API_KEY",
-    "GOOGLE_API_KEY",
-    "GEMINI_API_KEY",
-    "XAI_API_KEY"
-  ];
-
-  const keys = [];
-  const seen = new Set();
-
-  for (const name of names) {
-    const value = String(process.env[name] || "").trim();
-
-    if (!value || seen.has(value)) {
-      continue;
-    }
-
-    seen.add(value);
-    keys.push({ name, value });
-  }
-
-  return keys;
-}
-
-function getOptionalBaseUrl() {
-  let base = String(process.env.UNIVERSAL_BASE_URL || process.env.AI_BASE_URL || "").trim();
-
-  if (!base) {
-    return "";
-  }
-
-  if (!/^https?:\/\//i.test(base)) {
-    base = `https://${base}`;
-  }
-
-  base = base.replace(/\/+$/, "");
-  base = base.replace(/\/chat\/completions$/i, "");
-  base = base.replace(/\/models$/i, "");
-
-  return base.replace(/\/+$/, "");
-}
-
-function getOptionalModel() {
-  return cleanText(process.env.UNIVERSAL_MODEL || process.env.AI_MODEL || "");
-}
-
-function getProvidersByNames(names) {
-  return names
-    .map((name) => PROVIDERS.find((provider) => provider.name === name))
-    .filter(Boolean);
-}
-
-function getProviderOrder(apiKey) {
-  const key = apiKey.toLowerCase();
-
-  if (key.startsWith("sk-or")) {
-    return getProvidersByNames(["OpenRouter"]);
-  }
-
-  if (key.startsWith("gsk_")) {
-    return getProvidersByNames(["Groq"]);
-  }
-
-  if (key.startsWith("sk-apx")) {
-    return getProvidersByNames(["Apinex"]);
-  }
-
-  if (key.startsWith("csk-")) {
-    return getProvidersByNames(["Cerebras"]);
-  }
-
-  if (key.startsWith("aiza")) {
-    return getProvidersByNames(["Gemini OpenAI Compatible"]);
-  }
-
-  if (key.startsWith("sk-proj-")) {
-    return getProvidersByNames(["OpenAI"]);
-  }
-
-  if (key.startsWith("sk-")) {
-    return getProvidersByNames([
-      "OpenAI",
-      "DeepSeek",
-      "Mistral",
-      "Together",
-      "Apinex",
-      "OpenRouter"
-    ]);
-  }
-
-  return getProvidersByNames([
-    "OpenAI",
-    "OpenRouter",
-    "Groq",
-    "Cerebras",
-    "Together",
-    "Mistral",
-    "DeepSeek",
-    "Apinex",
-    "Gemini OpenAI Compatible",
-    "xAI"
-  ]);
 }
 
 function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
@@ -275,7 +114,7 @@ function cleanGeneratedLine(line) {
     .replace(/^\s*>\s?/, "")
     .replace(/^(?:dl\s*)?\d+\s*[.):-]\s*/i, "")
     .replace(/^\s*(?:[-*•])\s+/, "")
-    .replace(/^["'`]+|["'`]+$/g, "")
+    .replace(/^["'`*]+|["'`*]+$/g, "")
     .trim();
 }
 
@@ -301,6 +140,7 @@ function validateSet(lines, expectedCount, previousLines) {
   }
 
   const seen = new Set();
+
   const previousNorms = new Set(
     previousLines
       .filter((line) => typeof line === "string")
@@ -398,114 +238,115 @@ Do not invent facts, benefits, claims, numbers, qualities, certificates, or prom
 Do not use these words: best, most, top, #1, leading, ultimate, world-class, guaranteed, fastest, newest, perfect.`;
 }
 
-function isTextModel(modelId) {
-  return !/whisper|tts|playai|guard|embed|moderation|image|vision|audio|realtime/i.test(
-    modelId
-  );
+function normalizeModelName(value) {
+  let model = String(value || "").trim();
+
+  if (!model) {
+    return "";
+  }
+
+  model = model.replace(/^models\//, "");
+
+  return `models/${model}`;
+}
+
+function modelKey(value) {
+  return String(value || "")
+    .replace(/^models\//, "")
+    .toLowerCase()
+    .trim();
+}
+
+function isUsableModel(model) {
+  const name = String(model?.name || model?.id || "");
+  const lower = name.toLowerCase();
+
+  const methods = Array.isArray(model?.supportedGenerationMethods)
+    ? model.supportedGenerationMethods
+    : [];
+
+  if (!lower.includes("gemini")) {
+    return false;
+  }
+
+  if (!methods.includes("generateContent")) {
+    return false;
+  }
+
+  if (/embedding|imagen|aqa|tts|audio|image/.test(lower)) {
+    return false;
+  }
+
+  return true;
 }
 
 function addUnique(list, value) {
-  const text = cleanText(value);
+  const model = normalizeModelName(value);
 
-  if (!text) {
+  if (!model) {
     return;
   }
 
-  if (!list.some((item) => item.toLowerCase() === text.toLowerCase())) {
-    list.push(text);
+  if (!list.some((item) => modelKey(item) === modelKey(model))) {
+    list.push(model);
   }
 }
 
-function modelScore(modelId, optionalModel) {
-  const id = String(modelId || "").toLowerCase();
+function modelScore(model) {
+  const id = modelKey(model);
 
-  if (optionalModel && optionalModel.toLowerCase() === id) {
+  if (cachedWorkingModel && modelKey(cachedWorkingModel) === id) {
     return 1000;
   }
 
-  if (cachedWorking.model && cachedWorking.model.toLowerCase() === id) {
-    return 900;
-  }
-
-  if (id.startsWith("free/") || id.includes(":free")) {
-    return 10;
-  }
-
-  if (id.includes("gpt-4o-mini")) {
+  if (id.includes("2.5-flash-lite")) {
     return 190;
   }
 
-  if (id.includes("gemini-2.0-flash")) {
+  if (id.includes("2.5-flash")) {
     return 185;
   }
 
-  if (id.includes("gpt-4.1-mini")) {
+  if (id.includes("2.0-flash-lite")) {
     return 180;
   }
 
-  if (id.includes("llama-3.1-8b")) {
+  if (id.includes("2.0-flash")) {
     return 175;
   }
 
-  if (id.includes("gpt-4o")) {
+  if (id.includes("1.5-flash")) {
     return 170;
   }
 
-  if (id.includes("gpt-4.1")) {
-    return 165;
+  if (id.includes("flash")) {
+    return 160;
   }
 
-  if (id.includes("deepseek")) {
-    return 150;
-  }
-
-  if (id.includes("qwen")) {
-    return 140;
-  }
-
-  if (id.includes("llama")) {
-    return 130;
-  }
-
-  if (id.includes("gemma")) {
-    return 120;
-  }
-
-  if (id.includes("mistral") || id.includes("mixtral")) {
-    return 110;
+  if (id.includes("pro")) {
+    return 100;
   }
 
   return 50;
 }
 
-function sortModels(models, optionalModel) {
+function sortModels(models) {
   return [...models].sort((a, b) => {
-    const diff = modelScore(b, optionalModel) - modelScore(a, optionalModel);
-    return diff || a.localeCompare(b);
+    const diff = modelScore(b) - modelScore(a);
+    return diff || modelKey(a).localeCompare(modelKey(b));
   });
 }
 
-async function getAvailableModels(provider, apiKey) {
-  const cacheKey = `${provider.name}::${apiKey}`;
+async function getAvailableModels(apiKey) {
+  const url = `${GEMINI_BASE}/models?key=${encodeURIComponent(apiKey)}`;
 
-  if (cachedModelsByProvider.has(cacheKey)) {
-    return cachedModelsByProvider.get(cacheKey);
-  }
-
-  const response = await fetchWithTimeout(
-    `${provider.base}/models`,
-    {
-      headers: {
-        Authorization: `Bearer ${apiKey}`
-      }
-    },
-    MODELS_TIMEOUT_MS
-  );
+  const response = await fetchWithTimeout(url, {}, MODELS_TIMEOUT_MS);
 
   if (!response.ok) {
     const detail = await readErrorDetail(response);
+
     throw Object.assign(
-      new Error(detail || `HTTP ${response.status}`),
+      new Error(detail || `Gemini model list failed with HTTP ${response.status}.`),
       { status: response.status }
     );
   }
@@ -515,70 +356,106 @@ async function getAvailableModels(provider, apiKey) {
   try {
     data = await response.json();
   } catch (error) {
-    throw new Error("Invalid models response.");
+    throw new Error("Gemini returned an invalid model list.");
   }
 
-  const ids = Array.isArray(data?.data)
-    ? data.data
-        .map((item) => (typeof item === "string" ? item : item?.id))
-        .filter(Boolean)
-        .map((id) => String(id).trim())
-    : [];
+  const models = Array.isArray(data?.models) ? data.models : [];
 
-  const models = [...new Set(ids)].filter(Boolean).filter(isTextModel);
+  const usable = models
+    .filter(isUsableModel)
+    .map((model) => normalizeModelName(model.name || model.id))
+    .filter(Boolean);
 
-  cachedModelsByProvider.set(cacheKey, models);
+  cachedModels = [...new Set(usable)];
 
-  return models;
+  return cachedModels;
 }
 
-function buildModelList(provider, discoveredModels, optionalModel) {
-  const list = [];
+async function resolveModels(apiKey) {
+  const candidates = [];
 
-  addUnique(list, optionalModel);
+  addUnique(candidates, cachedWorkingModel);
 
-  if (cachedWorking.provider === provider.name) {
-    addUnique(list, cachedWorking.model);
+  for (const model of cachedModels) {
+    addUnique(candidates, model);
   }
 
-  for (const model of discoveredModels || []) {
-    addUnique(list, model);
+  const discovered = await getAvailableModels(apiKey);
+
+  for (const model of discovered) {
+    addUnique(candidates, model);
   }
 
-  for (const model of provider.fallbackModels || []) {
-    addUnique(list, model);
+  if (!candidates.length) {
+    for (const model of FALLBACK_MODELS) {
+      addUnique(candidates, model);
+    }
   }
 
-  return sortModels(list, optionalModel).slice(0, MAX_MODELS_TO_TRY);
+  return sortModels(candidates).slice(0, MAX_MODELS_TO_TRY);
 }
 
-async function callChat({ provider, apiKey, model, prompt, attempt }) {
-  const temperature = Math.min(0.85, 0.35 + attempt * 0.08);
+function extractText(data) {
+  const candidates = Array.isArray(data?.candidates) ? data.candidates : [];
+
+  for (const candidate of candidates) {
+    const parts = Array.isArray(candidate?.content?.parts)
+      ? candidate.content.parts
+      : [];
+
+    const text = parts
+      .map((part) => (typeof part?.text === "string" ? part.text : ""))
+      .filter(Boolean)
+      .join("\n")
+      .trim();
+
+    if (text) {
+      return text;
+    }
+  }
+
+  return "";
+}
+
+async function callGemini({ apiKey, model, prompt, attempt }) {
+  const temperature = Math.min(0.85, 0.3 + attempt * 0.08);
+
+  const url = `${GEMINI_BASE}/${normalizeModelName(model)}:generateContent?key=${encodeURIComponent(
+    apiKey
+  )}`;
 
   const response = await fetchWithTimeout(
-    `${provider.base}/chat/completions`,
+    url,
     {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`
+        "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        model,
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are a precise DL writer. You follow character-count and formatting rules exactly. You never add facts that are not in the supplied content."
-          },
+        systemInstruction: {
+          parts: [
+            {
+              text:
+                "You are a precise DL writer. Follow character-count and formatting rules exactly. Never add facts that are not in the supplied content."
+            }
+          ]
+        },
+        contents: [
           {
             role: "user",
-            content: prompt
+            parts: [
+              {
+                text: prompt
+              }
+            ]
           }
         ],
-        temperature,
-        top_p: 0.9,
-        max_tokens: 1000
+        generationConfig: {
+          temperature,
+          topP: 0.9,
+          maxOutputTokens: 1000,
+          candidateCount: 1
+        }
       })
     },
     REQUEST_TIMEOUT_MS
@@ -587,36 +464,29 @@ async function callChat({ provider, apiKey, model, prompt, attempt }) {
   if (!response.ok) {
     const detail = await readErrorDetail(response);
 
-    if (response.status === 402) {
-      throw Object.assign(
-        new Error(`Payment or top-up required. ${detail}`),
-        { status: 402 }
-      );
-    }
-
     if (response.status === 401 || response.status === 403) {
       throw Object.assign(
-        new Error(`API key is invalid or not allowed. ${detail}`),
+        new Error(`Gemini API key is invalid or not allowed. ${detail}`),
         { status: response.status }
       );
     }
 
     if (response.status === 429) {
       throw Object.assign(
-        new Error(`Rate limit reached. ${detail}`),
+        new Error(`Gemini rate limit reached. ${detail}`),
         { status: 429 }
       );
     }
 
     if (response.status === 404 || response.status === 400) {
       throw Object.assign(
-        new Error(`Model is not available. ${detail}`),
+        new Error(`Gemini model is unavailable. ${detail}`),
         { status: response.status, modelUnavailable: true }
       );
     }
 
     throw Object.assign(
-      new Error(`${provider.name} API error (${response.status}). ${detail}`),
+      new Error(`Gemini API error (${response.status}). ${detail}`),
       { status: response.status }
     );
   }
@@ -626,13 +496,13 @@ async function callChat({ provider, apiKey, model, prompt, attempt }) {
   try {
     data = await response.json();
   } catch (error) {
-    throw new Error("AI provider returned an invalid response.");
+    throw new Error("Gemini returned an invalid response.");
   }
 
-  const rawText = data?.choices?.[0]?.message?.content;
+  const rawText = extractText(data);
 
-  if (typeof rawText !== "string") {
-    throw new Error("AI provider did not return text.");
+  if (!rawText) {
+    throw new Error("Gemini did not return text.");
   }
 
   return rawText;
@@ -723,20 +593,19 @@ module.exports = async function handler(req, res) {
     }
 
     if (![2, 3, 5].includes(count)) {
-      return res.status(400).json({ error: "Please choose 2, 3, or 5 DLs." });
+      return res
+        .status(400)
+        .json({ error: "Please choose 2, 3, or 5 DLs." });
     }
 
-    const keys = getApiKeys();
+    const apiKey = getApiKey();
 
-    if (!keys.length) {
+    if (!apiKey) {
       return res.status(500).json({
         error:
-          "No API key found. Add UNIVERSAL_API_KEY in Vercel Environment Variables and redeploy."
+          "GEMINI_API_KEY is missing. Add it in Vercel Environment Variables and redeploy."
       });
     }
-
-    const optionalBase = getOptionalBaseUrl();
-    const optionalModel = getOptionalModel();
 
     const previous = Array.isArray(body.previous)
       ? body.previous
@@ -745,158 +614,83 @@ module.exports = async function handler(req, res) {
           .filter(Boolean)
       : [];
 
-    let lastDetail = "No AI provider response.";
-    let sawPayment = false;
-    let sawRateLimit = false;
-    let sawInvalidKey = false;
-    const tried = [];
+    let models;
 
-    for (const keyObj of keys) {
-      let providers;
+    try {
+      models = await resolveModels(apiKey);
+    } catch (error) {
+      const status = error.status || 500;
+      const message = error.message || "Could not read Gemini models.";
 
-      if (optionalBase) {
-        providers = [
-          {
-            name: "Custom",
-            base: optionalBase,
-            fallbackModels: optionalModel ? [optionalModel] : []
-          }
-        ];
-      } else {
-        providers = getProviderOrder(keyObj.value);
-      }
+      return res.status(status).json({
+        error: `Gemini setup error. ${message}`
+      });
+    }
 
-      for (const provider of providers) {
-        let models = [];
+    if (!models.length) {
+      return res.status(422).json({
+        error: "No usable Gemini text model was found."
+      });
+    }
 
+    let lastDetail = "Could not generate valid DLs.";
+
+    for (const model of models) {
+      let feedback = "";
+
+      for (let attempt = 0; attempt < ATTEMPTS_PER_MODEL; attempt += 1) {
         try {
-          const discovered = await getAvailableModels(provider, keyObj.value);
-          models = buildModelList(provider, discovered, optionalModel);
+          const prompt = buildUserPrompt({
+            header,
+            content,
+            count,
+            previous,
+            feedback
+          });
+
+          const rawText = await callGemini({
+            apiKey,
+            model,
+            prompt,
+            attempt
+          });
+
+          const lines = parseGeneratedText(rawText);
+          const validationError = validateSet(lines, count, previous);
+
+          if (!validationError) {
+            cachedWorkingModel = model;
+
+            return res.status(200).json({ dls: lines });
+          }
+
+          lastDetail = `${model}: ${validationError}`;
+          feedback = validationError;
         } catch (error) {
           const status = error.status || 500;
-          const message = error.message || "Could not read models.";
+          const message = error.message || "Gemini request failed.";
 
-          if (status === 402) {
-            sawPayment = true;
+          lastDetail = `${model}: ${message}`;
+
+          if (status === 401 || status === 403 || status === 429) {
+            return res.status(status).json({ error: message });
           }
 
-          if (status === 401 || status === 403) {
-            sawInvalidKey = true;
-          }
-
-          if (status === 429) {
-            sawRateLimit = true;
-          }
-
-          lastDetail = `${keyObj.name} / ${provider.name}: model list failed (${status}). ${message}`;
-          continue;
-        }
-
-        if (!models.length) {
-          lastDetail = `${keyObj.name} / ${provider.name}: no usable text models found.`;
-          continue;
-        }
-
-        let providerFailed = false;
-
-        for (const model of models) {
-          const label = `${provider.name} / ${model}`;
-
-          if (!tried.includes(label)) {
-            tried.push(label);
-          }
-
-          let feedback = "";
-
-          for (let attempt = 0; attempt < ATTEMPTS_PER_MODEL; attempt += 1) {
-            try {
-              const prompt = buildUserPrompt({
-                header,
-                content,
-                count,
-                previous,
-                feedback
-              });
-
-              const rawText = await callChat({
-                provider,
-                apiKey: keyObj.value,
-                model,
-                prompt,
-                attempt
-              });
-
-              const lines = parseGeneratedText(rawText);
-              const validationError = validateSet(lines, count, previous);
-
-              if (!validationError) {
-                cachedWorking = {
-                  provider: provider.name,
-                  model
-                };
-
-                return res.status(200).json({ dls: lines });
-              }
-
-              lastDetail = `${label}: ${validationError}`;
-              feedback = validationError;
-            } catch (error) {
-              const status = error.status || 500;
-              const message = error.message || "AI request failed.";
-
-              lastDetail = `${label}: ${message}`;
-
-              if (status === 402) {
-                sawPayment = true;
-                providerFailed = true;
-                break;
-              }
-
-              if (status === 401 || status === 403) {
-                sawInvalidKey = true;
-                providerFailed = true;
-                break;
-              }
-
-              if (status === 429) {
-                sawRateLimit = true;
-                providerFailed = true;
-                break;
-              }
-
-              if (error.name === "AbortError") {
-                providerFailed = true;
-                break;
-              }
-
-              if (error.modelUnavailable) {
-                break;
-              }
-
-              providerFailed = true;
-              break;
-            }
-          }
-
-          if (providerFailed) {
+          if (error.name === "AbortError") {
             break;
           }
+
+          if (error.modelUnavailable) {
+            break;
+          }
+
+          break;
         }
       }
     }
 
-    let finalStatus = 422;
-
-    if (sawPayment) {
-      finalStatus = 402;
-    } else if (sawRateLimit) {
-      finalStatus = 429;
-    } else if (sawInvalidKey && !tried.length) {
-      finalStatus = 401;
-    }
-
-    return res.status(finalStatus).json({
-      error: `${lastDetail} Tried: ${tried.slice(0, 12).join(", ") || "none"}`
+    return res.status(422).json({
+      error: `${lastDetail} Tried models: ${models.join(", ")}`
     });
   } catch (error) {
     return res.status(500).json({
