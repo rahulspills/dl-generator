@@ -3,6 +3,9 @@
 // 1) Llama-compatible API using LLMA_API_KEY / LLAMA_API_KEY
 // 2) Gemini fallback using GEMINI_API_KEY
 //
+// Character length is now non-blocking.
+// DLs will still be visible even if length is outside the preferred range.
+//
 // Do not paste API keys into GitHub.
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
@@ -15,7 +18,7 @@ const LLAMA_MODEL_ENV = String(
 
 const GEMINI_MODEL_ENV = String(process.env.GEMINI_MODEL || "").trim();
 
-const MIN_DL_LENGTH = 58;
+const MIN_DL_LENGTH = 60;
 const MAX_DL_LENGTH = 67;
 
 const MAX_TOTAL_CALLS = 4;
@@ -180,7 +183,7 @@ function getLlamaBaseCandidates(apiKey) {
   }
 
   return [
-    "https://api.llama-api.com/v1",
+    LLAMA_DEFAULT_BASE,
     "https://api.llama-api.com"
   ];
 }
@@ -307,9 +310,10 @@ function validateSet(lines, expectedCount, previousLines) {
       return "A generated line did not start with We or Our.";
     }
 
-    if (line.length < MIN_DL_LENGTH || line.length > MAX_DL_LENGTH) {
-      return `A generated line had ${line.length} characters. Each DL must be ${MIN_DL_LENGTH} to ${MAX_DL_LENGTH} characters.`;
-    }
+    /*
+      Character length is now NON-BLOCKING.
+      DLs will be shown even if length is outside the preferred range.
+    */
 
     if (/["`]|^\s*>/.test(line)) {
       return "A generated line contained quotes or markdown.";
@@ -369,8 +373,8 @@ Strict rules:
 - Output only ${count} lines.
 - One DL per line.
 - Every line must start with exactly "We" or "Our".
-- Every line must be between ${MIN_DL_LENGTH} and ${MAX_DL_LENGTH} characters including spaces and punctuation.
-- Count characters carefully.
+- Preferred length is ${MIN_DL_LENGTH} to ${MAX_DL_LENGTH} characters including spaces and punctuation.
+- Try to count characters carefully, but natural wording is more important than exact length.
 - Every line must be natural, clear, and unique.
 - If a header is provided, every DL must relate to that header.
 - Use only information from the content and header.
@@ -462,6 +466,7 @@ async function discoverLlama(apiKey) {
 
 function buildLlamaModelPlan(discoveredModels) {
   const plan = [];
+
   addUnique(plan, LLAMA_MODEL_ENV);
 
   if (cachedWorking.provider === "llama") {
@@ -504,7 +509,7 @@ async function callLlama({ apiKey, base, model, prompt }) {
           {
             role: "system",
             content:
-              "You are a precise DL writer. Follow all formatting and character-count rules exactly. Do not add facts that are not in the supplied content."
+              "You are a precise DL writer. Follow all formatting rules exactly. Natural wording is more important than exact character length. Do not add facts that are not in the supplied content."
           },
           {
             role: "user",
@@ -596,6 +601,7 @@ function normalizeGeminiModel(value) {
 
 function buildGeminiModelPlan() {
   const plan = [];
+
   addUnique(plan, GEMINI_MODEL_ENV);
 
   if (cachedWorking.provider === "gemini") {
@@ -648,7 +654,7 @@ async function callGemini({ apiKey, model, prompt }) {
           parts: [
             {
               text:
-                "You are a precise DL writer. Follow all formatting and character-count rules exactly. Do not add facts that are not in the supplied content."
+                "You are a precise DL writer. Follow all formatting rules exactly. Natural wording is more important than exact character length. Do not add facts that are not in the supplied content."
             }
           ]
         },
@@ -894,7 +900,20 @@ module.exports = async function handler(req, res) {
                 model
               };
 
-              return res.status(200).json({ dls: lines });
+              const warnings = lines
+                .filter(
+                  (line) =>
+                    line.length < MIN_DL_LENGTH || line.length > MAX_DL_LENGTH
+                )
+                .map(
+                  (line) =>
+                    `${line.length} characters: ${line}`
+                );
+
+              return res.status(200).json({
+                dls: lines,
+                ...(warnings.length ? { warnings } : {})
+              });
             }
 
             lastDetail = `${label}: ${validationError}`;
@@ -974,7 +993,20 @@ module.exports = async function handler(req, res) {
               model
             };
 
-            return res.status(200).json({ dls: lines });
+            const warnings = lines
+              .filter(
+                (line) =>
+                  line.length < MIN_DL_LENGTH || line.length > MAX_DL_LENGTH
+              )
+              .map(
+                (line) =>
+                  `${line.length} characters: ${line}`
+              );
+
+            return res.status(200).json({
+              dls: lines,
+              ...(warnings.length ? { warnings } : {})
+            });
           }
 
           lastDetail = `${label}: ${validationError}`;
