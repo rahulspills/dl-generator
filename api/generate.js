@@ -1,21 +1,54 @@
-// Low-usage DL Generator backend using Google Gemini API.
-// Required Vercel Environment Variable: GEMINI_API_KEY
+// Low-usage DL Generator backend.
+// Provider order:
+// 1) Llama-compatible API using LLMA_API_KEY / LLAMA_API_KEY
+// 2) Gemini fallback using GEMINI_API_KEY
+//
+// Do not paste API keys into GitHub.
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
-const PRIMARY_MODEL = "models/gemini-2.5-flash-lite";
-const FALLBACK_MODEL = "models/gemini-2.5-flash";
+const LLAMA_DEFAULT_BASE = "https://api.llama-api.com/v1";
+
+const LLAMA_MODEL_ENV = String(
+  process.env.LLAMA_MODEL || process.env.LLMA_MODEL || ""
+).trim();
+
+const GEMINI_MODEL_ENV = String(process.env.GEMINI_MODEL || "").trim();
 
 const MIN_DL_LENGTH = 60;
 const MAX_DL_LENGTH = 67;
 
-const MAX_TOTAL_CALLS = 3;
+const MAX_TOTAL_CALLS = 4;
+const MAX_LLAMA_CALLS = 2;
+const MAX_GEMINI_CALLS = 2;
+
 const REQUEST_TIMEOUT_MS = 12000;
-const RETRY_BASE_MS = 500;
+const MODELS_TIMEOUT_MS = 5000;
 
 const TEMPORARY_STATUSES = new Set([429, 500, 502, 503, 504]);
 
-let cachedWorkingModel = "";
+const LLAMA_FALLBACK_MODELS = [
+  "llama-3.3-70b-versatile",
+  "llama-3.3-70b",
+  "llama3.3-70b",
+  "llama-3.1-8b-instant",
+  "llama-3.1-8b",
+  "llama3.1-8b",
+  "llama3.1-70b",
+  "llama-3.1-70b-versatile"
+];
+
+const GEMINI_MODELS = [
+  "gemini-3.8-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-3-flash"
+];
+
+let cachedWorking = {
+  provider: "",
+  model: ""
+};
 
 const BANNED_WORDS = new Set([
   "best",
@@ -39,7 +72,11 @@ function cleanText(value) {
     .trim();
 }
 
-function getApiKey() {
+function getLlamaKey() {
+  return String(process.env.LLMA_API_KEY || process.env.LLAMA_API_KEY || "").trim();
+}
+
+function getGeminiKey() {
   return String(process.env.GEMINI_API_KEY || "").trim();
 }
 
@@ -47,10 +84,6 @@ function parseCount(value) {
   const match = String(value || "").match(/\d+/);
   const count = Number(match ? match[0] : value);
   return [2, 3, 5].includes(count) ? count : NaN;
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function isTemporaryStatus(status) {
@@ -100,6 +133,131 @@ async function readErrorDetail(response) {
   } catch (error) {
     return response.text().catch(() => "");
   }
+}
+
+function normalizeBaseUrl(value) {
+  let base = String(value || "").trim();
+
+  if (!base) {
+    return "";
+  }
+
+  if (!/^https?:\/\//i.test(base)) {
+    base = `https://${base}`;
+  }
+
+  base = base.replace(/\/+$/, "");
+  base = base.replace(/\/chat\/completions$/i, "");
+  base = base.replace(/\/models$/i, "");
+
+  return base.replace(/\/+$/, "");
+}
+
+function getLlamaBaseCandidates(apiKey) {
+  const explicit = normalizeBaseUrl(
+    process.env.LLAMA_BASE_URL ||
+      process.env.LLMA_BASE_URL ||
+      process.env.LLAMA_API_BASE_URL ||
+      ""
+  );
+
+  if (explicit) {
+    return [explicit];
+  }
+
+  const key = String(apiKey || "").toLowerCase();
+
+  if (key.startsWith("gsk_")) {
+    return ["https://api.groq.com/openai/v1"];
+  }
+
+  if (key.startsWith("sk-or")) {
+    return ["https://openrouter.ai/api/v1"];
+  }
+
+  if (key.startsWith("csk-")) {
+    return ["https://api.cerebras.ai/v1"];
+  }
+
+  return [
+    "https://api.llama-api.com/v1",
+    "https://api.llama-api.com"
+  ];
+}
+
+function isTextModel(modelId) {
+  return !/whisper|tts|playai|guard|embed|moderation|image|vision|audio|realtime|rerank/i.test(
+    String(modelId || "").toLowerCase()
+  );
+}
+
+function modelKey(value) {
+  return String(value || "")
+    .replace(/^models\//, "")
+    .toLowerCase()
+    .trim();
+}
+
+function addUnique(list, value) {
+  const text = cleanText(value);
+
+  if (!text) {
+    return;
+  }
+
+  if (!list.some((item) => modelKey(item) === modelKey(text))) {
+    list.push(text);
+  }
+}
+
+function llamaModelScore(modelId) {
+  const id = modelKey(modelId);
+  const working = cachedWorking.provider === "llama" ? cachedWorking.model : "";
+
+  if (working && modelKey(working) === id) {
+    return 1000;
+  }
+
+  if (LLAMA_MODEL_ENV && modelKey(LLAMA_MODEL_ENV) === id) {
+    return 950;
+  }
+
+  if (id.includes("3.3") && id.includes("70b")) {
+    return 900;
+  }
+
+  if (id.includes("3.3")) {
+    return 880;
+  }
+
+  if (id.includes("3.1") && id.includes("8b")) {
+    return 870;
+  }
+
+  if (id.includes("8b")) {
+    return 860;
+  }
+
+  if (id.includes("70b")) {
+    return 850;
+  }
+
+  if (id.includes("llama")) {
+    return 800;
+  }
+
+  if (id.includes("deepseek") || id.includes("qwen") || id.includes("mistral")) {
+    return 500;
+  }
+
+  return 100;
+}
+
+function sortLlamaModels(models) {
+  return [...models].sort((a, b) => {
+    const diff = llamaModelScore(b) - llamaModelScore(a);
+    return diff || modelKey(a).localeCompare(modelKey(b));
+  });
 }
 
 function cleanGeneratedLine(line) {
@@ -230,7 +388,201 @@ No markdown.
 No explanation.`;
 }
 
-function normalizeModelName(value) {
+async function getLlamaModels(apiKey, base) {
+  const response = await fetchWithTimeout(
+    `${base}/models`,
+    {
+      headers: {
+        Authorization: `Bearer ${apiKey}`
+      }
+    },
+    MODELS_TIMEOUT_MS
+  );
+
+  if (!response.ok) {
+    const detail = await readErrorDetail(response);
+    throw Object.assign(new Error(detail || `HTTP ${response.status}`), {
+      status: response.status
+    });
+  }
+
+  let data;
+
+  try {
+    data = await response.json();
+  } catch (error) {
+    throw new Error("Invalid Llama models response.");
+  }
+
+  const ids = Array.isArray(data?.data)
+    ? data.data
+        .map((item) => (typeof item === "string" ? item : item?.id))
+        .filter(Boolean)
+        .map((id) => String(id).trim())
+    : [];
+
+  return [...new Set(ids)].filter(Boolean).filter(isTextModel);
+}
+
+async function discoverLlama(apiKey) {
+  const bases = getLlamaBaseCandidates(apiKey);
+  const notes = [];
+
+  for (const base of bases) {
+    try {
+      const models = await getLlamaModels(apiKey, base);
+
+      if (models.length) {
+        return {
+          base,
+          models,
+          notes
+        };
+      }
+
+      notes.push(`${base}: no text models found.`);
+    } catch (error) {
+      notes.push(`${base}: ${error.message || "model discovery failed"}`);
+    }
+  }
+
+  const fallback = [];
+  addUnique(fallback, LLAMA_MODEL_ENV);
+
+  for (const model of LLAMA_FALLBACK_MODELS) {
+    addUnique(fallback, model);
+  }
+
+  return {
+    base: bases[0],
+    models: fallback,
+    notes
+  };
+}
+
+function buildLlamaModelPlan(discoveredModels) {
+  const plan = [];
+  addUnique(plan, LLAMA_MODEL_ENV);
+
+  if (cachedWorking.provider === "llama") {
+    addUnique(plan, cachedWorking.model);
+  }
+
+  for (const model of discoveredModels || []) {
+    addUnique(plan, model);
+  }
+
+  for (const model of LLAMA_FALLBACK_MODELS) {
+    addUnique(plan, model);
+  }
+
+  return sortLlamaModels(plan).slice(0, MAX_LLAMA_CALLS);
+}
+
+function extractOpenAIText(data) {
+  const content = data?.choices?.[0]?.message?.content;
+
+  if (typeof content === "string" && content.trim()) {
+    return content.trim();
+  }
+
+  return "";
+}
+
+async function callLlama({ apiKey, base, model, prompt }) {
+  const response = await fetchWithTimeout(
+    `${base}/chat/completions`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are a precise DL writer. Follow all formatting and character-count rules exactly. Do not add facts that are not in the supplied content."
+          },
+          {
+            role: "user",
+            content: prompt
+          }
+        ],
+        temperature: 0.35,
+        top_p: 0.9,
+        max_tokens: 700
+      })
+    },
+    REQUEST_TIMEOUT_MS
+  );
+
+  if (!response.ok) {
+    const detail = await readErrorDetail(response);
+    const status = response.status;
+
+    if (
+      status === 400 &&
+      /api key|api_key|key not valid|invalid.*key|incorrect api key/i.test(detail)
+    ) {
+      throw Object.assign(new Error(`Llama API key is not valid. ${detail}`), {
+        status,
+        invalidKey: true
+      });
+    }
+
+    if (status === 401 || status === 403) {
+      throw Object.assign(
+        new Error(`Llama API key is invalid or not allowed. ${detail}`),
+        { status, invalidKey: true }
+      );
+    }
+
+    if (status === 402) {
+      throw Object.assign(new Error(`Llama billing/payment issue. ${detail}`), {
+        status
+      });
+    }
+
+    if (status === 429 || isTemporaryStatus(status)) {
+      throw Object.assign(
+        new Error(`Llama temporary error (${status}). ${detail}`),
+        { status, temporary: true }
+      );
+    }
+
+    if (status === 404 || status === 400) {
+      throw Object.assign(new Error(`Llama model is unavailable. ${detail}`), {
+        status,
+        modelUnavailable: true
+      });
+    }
+
+    throw Object.assign(new Error(`Llama API error (${status}). ${detail}`), {
+      status
+    });
+  }
+
+  let data;
+
+  try {
+    data = await response.json();
+  } catch (error) {
+    throw new Error("Llama returned an invalid response.");
+  }
+
+  const rawText = extractOpenAIText(data);
+
+  if (!rawText) {
+    throw new Error("Llama did not return text.");
+  }
+
+  return rawText;
+}
+
+function normalizeGeminiModel(value) {
   let model = String(value || "").trim();
 
   if (!model) {
@@ -242,29 +594,22 @@ function normalizeModelName(value) {
   return `models/${model}`;
 }
 
-function buildModelPlan() {
+function buildGeminiModelPlan() {
   const plan = [];
+  addUnique(plan, GEMINI_MODEL_ENV);
 
-  function add(model) {
-    const normalized = normalizeModelName(model);
-
-    if (!normalized) {
-      return;
-    }
-
-    if (!plan.includes(normalized)) {
-      plan.push(normalized);
-    }
+  if (cachedWorking.provider === "gemini") {
+    addUnique(plan, cachedWorking.model);
   }
 
-  add(cachedWorkingModel);
-  add(PRIMARY_MODEL);
-  add(FALLBACK_MODEL);
+  for (const model of GEMINI_MODELS) {
+    addUnique(plan, model);
+  }
 
-  return plan;
+  return plan.slice(0, MAX_GEMINI_CALLS);
 }
 
-function extractText(data) {
+function extractGeminiText(data) {
   const candidates = Array.isArray(data?.candidates) ? data.candidates : [];
 
   for (const candidate of candidates) {
@@ -286,10 +631,8 @@ function extractText(data) {
   return "";
 }
 
-async function callGemini({ apiKey, model, prompt, attempt }) {
-  const temperature = Math.min(0.8, 0.3 + attempt * 0.08);
-
-  const url = `${GEMINI_BASE}/${normalizeModelName(model)}:generateContent?key=${encodeURIComponent(
+async function callGemini({ apiKey, model, prompt }) {
+  const url = `${GEMINI_BASE}/${normalizeGeminiModel(model)}:generateContent?key=${encodeURIComponent(
     apiKey
   )}`;
 
@@ -320,7 +663,7 @@ async function callGemini({ apiKey, model, prompt, attempt }) {
           }
         ],
         generationConfig: {
-          temperature,
+          temperature: 0.35,
           topP: 0.9,
           maxOutputTokens: 700,
           candidateCount: 1
@@ -338,10 +681,10 @@ async function callGemini({ apiKey, model, prompt, attempt }) {
       status === 400 &&
       /api key|api_key|key not valid|invalid.*key/i.test(detail)
     ) {
-      throw Object.assign(
-        new Error(`Gemini API key is not valid. ${detail}`),
-        { status, invalidKey: true }
-      );
+      throw Object.assign(new Error(`Gemini API key is not valid. ${detail}`), {
+        status,
+        invalidKey: true
+      });
     }
 
     if (status === 401 || status === 403) {
@@ -352,30 +695,28 @@ async function callGemini({ apiKey, model, prompt, attempt }) {
     }
 
     if (status === 402) {
-      throw Object.assign(
-        new Error(`Gemini billing/payment issue. ${detail}`),
-        { status }
-      );
+      throw Object.assign(new Error(`Gemini billing/payment issue. ${detail}`), {
+        status
+      });
     }
 
-    if (status === 404 || status === 400) {
-      throw Object.assign(
-        new Error(`Gemini model is unavailable. ${detail}`),
-        { status, modelUnavailable: true }
-      );
-    }
-
-    if (isTemporaryStatus(status)) {
+    if (status === 429 || isTemporaryStatus(status)) {
       throw Object.assign(
         new Error(`Gemini temporary error (${status}). ${detail}`),
         { status, temporary: true }
       );
     }
 
-    throw Object.assign(
-      new Error(`Gemini API error (${status}). ${detail}`),
-      { status }
-    );
+    if (status === 404 || status === 400) {
+      throw Object.assign(new Error(`Gemini model is unavailable. ${detail}`), {
+        status,
+        modelUnavailable: true
+      });
+    }
+
+    throw Object.assign(new Error(`Gemini API error (${status}). ${detail}`), {
+      status
+    });
   }
 
   let data;
@@ -386,7 +727,7 @@ async function callGemini({ apiKey, model, prompt, attempt }) {
     throw new Error("Gemini returned an invalid response.");
   }
 
-  const rawText = extractText(data);
+  const rawText = extractGeminiText(data);
 
   if (!rawText) {
     throw new Error("Gemini did not return text.");
@@ -483,12 +824,13 @@ module.exports = async function handler(req, res) {
       return res.status(400).json({ error: "Please choose 2, 3, or 5 DLs." });
     }
 
-    const apiKey = getApiKey();
+    const llamaKey = getLlamaKey();
+    const geminiKey = getGeminiKey();
 
-    if (!apiKey) {
+    if (!llamaKey && !geminiKey) {
       return res.status(500).json({
         error:
-          "GEMINI_API_KEY is missing. Add it in Vercel Environment Variables and redeploy."
+          "No API key found. Add LLMA_API_KEY and/or GEMINI_API_KEY in Vercel Environment Variables and redeploy."
       });
     }
 
@@ -499,21 +841,114 @@ module.exports = async function handler(req, res) {
           .filter(Boolean)
       : [];
 
-    const models = buildModelPlan();
-
+    let totalCalls = 0;
     let lastDetail = "Could not generate valid DLs.";
-    let callCount = 0;
     let sawTemporary = false;
+    let sawInvalidKey = false;
+    let finalStatus = 422;
 
-    for (const model of models) {
-      let feedback = "";
+    const tried = [];
 
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        if (callCount >= MAX_TOTAL_CALLS) {
+    // 1) Try Llama first.
+    if (llamaKey) {
+      let llamaCalls = 0;
+      let llamaFeedback = "";
+
+      try {
+        const discovery = await discoverLlama(llamaKey);
+        const models = buildLlamaModelPlan(discovery.models);
+
+        for (const model of models) {
+          if (llamaCalls >= MAX_LLAMA_CALLS || totalCalls >= MAX_TOTAL_CALLS) {
+            break;
+          }
+
+          llamaCalls += 1;
+          totalCalls += 1;
+
+          const label = `Llama / ${model}`;
+          tried.push(label);
+
+          try {
+            const prompt = buildUserPrompt({
+              header,
+              content,
+              count,
+              previous,
+              feedback: llamaFeedback
+            });
+
+            const rawText = await callLlama({
+              apiKey: llamaKey,
+              base: discovery.base,
+              model,
+              prompt
+            });
+
+            const lines = parseGeneratedText(rawText);
+            const validationError = validateSet(lines, count, previous);
+
+            if (!validationError) {
+              cachedWorking = {
+                provider: "llama",
+                model
+              };
+
+              return res.status(200).json({ dls: lines });
+            }
+
+            lastDetail = `${label}: ${validationError}`;
+            llamaFeedback = validationError;
+          } catch (error) {
+            const status = error.status || 500;
+            const message = error.message || "Llama request failed.";
+
+            lastDetail = `${label}: ${message}`;
+
+            if (error.invalidKey || status === 401 || status === 403) {
+              sawInvalidKey = true;
+              break;
+            }
+
+            if (status === 402) {
+              finalStatus = 402;
+              break;
+            }
+
+            if (error.temporary || isTemporaryStatus(status)) {
+              sawTemporary = true;
+              continue;
+            }
+
+            if (error.modelUnavailable) {
+              continue;
+            }
+
+            break;
+          }
+        }
+      } catch (error) {
+        lastDetail = `Llama setup failed: ${error.message || "unknown error"}`;
+      }
+    }
+
+    // 2) Try Gemini fallback.
+    if (geminiKey) {
+      let geminiCalls = 0;
+      let geminiFeedback = "";
+
+      const models = buildGeminiModelPlan();
+
+      for (const model of models) {
+        if (geminiCalls >= MAX_GEMINI_CALLS || totalCalls >= MAX_TOTAL_CALLS) {
           break;
         }
 
-        callCount += 1;
+        geminiCalls += 1;
+        totalCalls += 1;
+
+        const label = `Gemini / ${normalizeGeminiModel(model)}`;
+        tried.push(label);
 
         try {
           const prompt = buildUserPrompt({
@@ -521,74 +956,68 @@ module.exports = async function handler(req, res) {
             content,
             count,
             previous,
-            feedback
+            feedback: geminiFeedback
           });
 
           const rawText = await callGemini({
-            apiKey,
+            apiKey: geminiKey,
             model,
-            prompt,
-            attempt
+            prompt
           });
 
           const lines = parseGeneratedText(rawText);
           const validationError = validateSet(lines, count, previous);
 
           if (!validationError) {
-            cachedWorkingModel = model;
+            cachedWorking = {
+              provider: "gemini",
+              model
+            };
 
             return res.status(200).json({ dls: lines });
           }
 
-          lastDetail = `${model}: ${validationError}`;
-          feedback = validationError;
+          lastDetail = `${label}: ${validationError}`;
+          geminiFeedback = validationError;
         } catch (error) {
           const status = error.status || 500;
           const message = error.message || "Gemini request failed.";
 
-          lastDetail = `${model}: ${message}`;
+          lastDetail = `${label}: ${message}`;
 
-          if (error.invalidKey || status === 401 || status === 403 || status === 402) {
+          if (error.invalidKey || status === 401 || status === 403) {
+            sawInvalidKey = true;
             return res.status(status).json({ error: message });
           }
 
-          const temporary =
-            error.temporary === true ||
-            isTemporaryStatus(status) ||
-            error.name === "AbortError";
+          if (status === 402) {
+            return res.status(402).json({ error: message });
+          }
 
-          if (temporary) {
+          if (error.temporary || isTemporaryStatus(status)) {
             sawTemporary = true;
-
-            if (callCount < MAX_TOTAL_CALLS && attempt < 1) {
-              await sleep(RETRY_BASE_MS * (attempt + 1));
-              continue;
-            }
-
-            break;
+            continue;
           }
 
           if (error.modelUnavailable) {
-            break;
+            continue;
           }
 
           break;
         }
       }
-
-      if (callCount >= MAX_TOTAL_CALLS) {
-        break;
-      }
+    } else {
+      lastDetail += " Gemini fallback was skipped because GEMINI_API_KEY is missing.";
     }
 
     if (sawTemporary) {
-      return res.status(503).json({
-        error: `${lastDetail} Gemini is temporarily overloaded. Please try again in a minute.`
-      });
+      finalStatus = 503;
+    } else if (sawInvalidKey && !tried.length) {
+      finalStatus = 401;
     }
 
-    return res.status(422).json({
-      error: `${lastDetail}`
+    return res.status(finalStatus).json({
+      error: `${lastDetail} Tried: ${tried.join(", ") || "none"}`
     });
   } catch (error) {
     return res.status(500).json({
