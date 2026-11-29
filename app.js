@@ -52,6 +52,9 @@ function setBusy(value) {
   els.moreBtn.disabled = value || allDls.length === 0;
   els.clearBtn.disabled = value;
   els.copyAllBtn.disabled = value || allDls.length === 0;
+
+  els.generateBtn.textContent = value ? "Generating..." : "Create";
+  els.moreBtn.textContent = value ? "Generating..." : "More";
 }
 
 function selectCount(value) {
@@ -72,8 +75,7 @@ function showWarnings(warnings) {
   }
 
   els.warningBox.hidden = false;
-  els.warningBox.textContent =
-    "Note: " + warnings.join(" • ");
+  els.warningBox.textContent = "Note: " + warnings.join(" • ");
 }
 
 function copyText(text) {
@@ -175,7 +177,7 @@ async function generateDls({ more = false } = {}) {
   }
 
   setBusy(true);
-  setStatus(more ? "Creating more..." : "Creating...", "info");
+  setStatus(more ? "Generating more DLs..." : "Generating...", "info");
   showWarnings([]);
 
   try {
