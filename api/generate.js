@@ -15,7 +15,7 @@ const LLAMA_MODEL_ENV = String(
 
 const GEMINI_MODEL_ENV = String(process.env.GEMINI_MODEL || "").trim();
 
-const MIN_DL_LENGTH = 60;
+const MIN_DL_LENGTH = 58;
 const MAX_DL_LENGTH = 67;
 
 const MAX_TOTAL_CALLS = 4;
