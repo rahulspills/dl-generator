@@ -1,22 +1,27 @@
 // DL Generator backend using Google AI Studio / Gemini API directly.
-// API key is read only from Vercel Environment Variables.
-// Required variable: GEMINI_API_KEY
+// Required Vercel Environment Variable: GEMINI_API_KEY
+// This version avoids unstable preview models and retries temporary Gemini errors.
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
 const MIN_DL_LENGTH = 60;
 const MAX_DL_LENGTH = 67;
 
-const MAX_MODELS_TO_TRY = 4;
-const ATTEMPTS_PER_MODEL = 3;
-const REQUEST_TIMEOUT_MS = 10000;
+const MAX_MODELS_TO_TRY = 6;
+const ATTEMPTS_PER_MODEL = 4;
+const REQUEST_TIMEOUT_MS = 12000;
 const MODELS_TIMEOUT_MS = 7000;
+const RETRY_BASE_MS = 500;
+
+const TEMPORARY_STATUSES = new Set([429, 500, 502, 503, 504]);
 
 const FALLBACK_MODELS = [
-  "models/gemini-2.5-flash",
   "models/gemini-2.5-flash-lite",
+  "models/gemini-2.5-flash",
+  "models/gemini-2.0-flash-lite",
   "models/gemini-2.0-flash",
-  "models/gemini-1.5-flash"
+  "models/gemini-1.5-flash",
+  "models/gemini-1.5-pro"
 ];
 
 let cachedModels = [];
@@ -46,6 +51,14 @@ function cleanText(value) {
 
 function getApiKey() {
   return String(process.env.GEMINI_API_KEY || "").trim();
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTemporaryStatus(status) {
+  return TEMPORARY_STATUSES.has(Number(status));
 }
 
 function tokenize(value) {
@@ -261,6 +274,11 @@ function isUsableModel(model) {
     return false;
   }
 
+  // Avoid unstable/preview/newly overloaded models for this app.
+  if (/preview|experimental|exp-|gemini-3|\b3\.\d\b/.test(lower)) {
+    return false;
+  }
+
   return true;
 }
 
@@ -284,23 +302,23 @@ function modelScore(model) {
   }
 
   if (id.includes("2.5-flash-lite")) {
-    return 190;
+    return 200;
   }
 
   if (id.includes("2.5-flash")) {
-    return 185;
+    return 195;
   }
 
   if (id.includes("2.0-flash-lite")) {
-    return 180;
+    return 190;
   }
 
   if (id.includes("2.0-flash")) {
-    return 175;
+    return 185;
   }
 
   if (id.includes("1.5-flash")) {
-    return 170;
+    return 180;
   }
 
   if (id.includes("flash")) {
@@ -447,31 +465,46 @@ async function callGemini({ apiKey, model, prompt, attempt }) {
 
   if (!response.ok) {
     const detail = await readErrorDetail(response);
+    const status = response.status;
 
-    if (response.status === 401 || response.status === 403) {
+    if (status === 401 || status === 403) {
       throw Object.assign(
         new Error(`Gemini API key is invalid or not allowed. ${detail}`),
-        { status: response.status }
+        { status }
       );
     }
 
-    if (response.status === 429) {
+    if (status === 402) {
       throw Object.assign(
-        new Error(`Gemini rate limit reached. ${detail}`),
-        { status: 429 }
+        new Error(`Gemini billing/payment issue. ${detail}`),
+        { status }
       );
     }
 
-    if (response.status === 404 || response.status === 400) {
+    if (status === 404 || status === 400) {
       throw Object.assign(
         new Error(`Gemini model is unavailable. ${detail}`),
-        { status: response.status, modelUnavailable: true }
+        { status, modelUnavailable: true }
+      );
+    }
+
+    if (status === 429) {
+      throw Object.assign(
+        new Error(`Gemini rate limit or high demand. ${detail}`),
+        { status, temporary: true }
+      );
+    }
+
+    if (isTemporaryStatus(status)) {
+      throw Object.assign(
+        new Error(`Gemini temporary server error (${status}). ${detail}`),
+        { status, temporary: true }
       );
     }
 
     throw Object.assign(
-      new Error(`Gemini API error (${response.status}). ${detail}`),
-      { status: response.status }
+      new Error(`Gemini API error (${status}). ${detail}`),
+      { status }
     );
   }
 
@@ -618,6 +651,7 @@ module.exports = async function handler(req, res) {
     }
 
     let lastDetail = "Could not generate valid DLs.";
+    let sawTemporary = false;
 
     for (const model of models) {
       let feedback = "";
@@ -656,11 +690,23 @@ module.exports = async function handler(req, res) {
 
           lastDetail = `${model}: ${message}`;
 
-          if (status === 401 || status === 403 || status === 429) {
+          if (status === 401 || status === 403 || status === 402) {
             return res.status(status).json({ error: message });
           }
 
-          if (error.name === "AbortError") {
+          const temporary =
+            error.temporary === true ||
+            isTemporaryStatus(status) ||
+            error.name === "AbortError";
+
+          if (temporary) {
+            sawTemporary = true;
+
+            if (attempt < ATTEMPTS_PER_MODEL - 1) {
+              await sleep(RETRY_BASE_MS * (attempt + 1));
+              continue;
+            }
+
             break;
           }
 
@@ -671,6 +717,12 @@ module.exports = async function handler(req, res) {
           break;
         }
       }
+    }
+
+    if (sawTemporary) {
+      return res.status(503).json({
+        error: `${lastDetail} Gemini is temporarily overloaded. Please try again in a minute. Tried models: ${models.join(", ")}`
+      });
     }
 
     return res.status(422).json({
