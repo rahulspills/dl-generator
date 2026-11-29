@@ -1,16 +1,19 @@
-// Frontend for DL Generator.
+// Frontend for DL Generator - Liquid Pro Workbench
 // No API keys are used here.
 // API keys stay only in Vercel Environment Variables.
 
 const els = {
   header: document.getElementById("headerInput"),
   content: document.getElementById("contentInput"),
+
   generateBtn: document.getElementById("generateBtn"),
   moreBtn: document.getElementById("moreBtn"),
   clearBtn: document.getElementById("clearBtn"),
   copyAllBtn: document.getElementById("copyAllBtn"),
+
   status: document.getElementById("statusMsg"),
   warningBox: document.getElementById("warningBox"),
+
   emptyState: document.getElementById("emptyState"),
   dlList: document.getElementById("dlList"),
   resultCount: document.getElementById("resultCount"),
@@ -19,19 +22,25 @@ const els = {
   clockTime: document.getElementById("clockTime"),
   clockDate: document.getElementById("clockDate"),
 
+  timerCard: document.getElementById("timerCard"),
   timerDisplay: document.getElementById("timerDisplay"),
+  timerProgressBar: document.getElementById("timerProgressBar"),
   timerHours: document.getElementById("timerHours"),
   timerMinutes: document.getElementById("timerMinutes"),
+  timerSeconds: document.getElementById("timerSeconds"),
   timerStartBtn: document.getElementById("timerStartBtn"),
   timerPauseBtn: document.getElementById("timerPauseBtn"),
   timerResetBtn: document.getElementById("timerResetBtn"),
-  presetButtons: Array.from(document.querySelectorAll("[data-minutes]")),
+  presetButtons: Array.from(document.querySelectorAll("[data-seconds]")),
 
   gameZone: document.getElementById("gameZone"),
   gameText: document.getElementById("gameText"),
   gameHint: document.getElementById("gameHint"),
-  gameBtn: document.getElementById("gameBtn"),
-  bestReaction: document.getElementById("bestReaction")
+  gameScore: document.getElementById("gameScore"),
+  gameTime: document.getElementById("gameTime"),
+  gameBest: document.getElementById("gameBest"),
+  targetBtn: document.getElementById("targetBtn"),
+  gameBtn: document.getElementById("gameBtn")
 };
 
 let selectedCount = 3;
@@ -111,14 +120,31 @@ function createDlRow(dl, index) {
   number.className = "dl-number";
   number.textContent = String(index + 1).padStart(2, "0");
 
+  const body = document.createElement("div");
+  body.className = "dl-body";
+
   const text = document.createElement("p");
   text.className = "dl-text";
   text.textContent = dl;
+
+  const meta = document.createElement("div");
+  meta.className = "dl-meta";
+
+  const charCount = document.createElement("span");
+  const outsidePreferred = dl.length < 60 || dl.length > 67;
+  charCount.className = `dl-count ${outsidePreferred ? "warn" : "ok"}`;
+  charCount.textContent = `${dl.length} chars`;
+  charCount.title = "Preferred range: 60 to 67 characters";
+
+  meta.appendChild(charCount);
+  body.appendChild(text);
+  body.appendChild(meta);
 
   const copyBtn = document.createElement("button");
   copyBtn.className = "copy-btn";
   copyBtn.type = "button";
   copyBtn.textContent = "Copy";
+
   copyBtn.addEventListener("click", async () => {
     try {
       await copyText(dl);
@@ -132,7 +158,7 @@ function createDlRow(dl, index) {
   });
 
   row.appendChild(number);
-  row.appendChild(text);
+  row.appendChild(body);
   row.appendChild(copyBtn);
 
   return row;
@@ -290,9 +316,12 @@ setInterval(updateClock, 1000);
 /* ---------------- Timer ---------------- */
 
 let timerRemainingMs = 0;
+let timerTotalMs = 0;
 let timerEndAt = 0;
 let timerRunning = false;
 let timerInterval = null;
+let completionToken = 0;
+let completionTimeout = null;
 
 function padNumber(value) {
   return String(value).padStart(2, "0");
@@ -310,21 +339,26 @@ function formatTimer(ms) {
 function clampTimerInputs() {
   let hours = parseInt(els.timerHours.value, 10);
   let minutes = parseInt(els.timerMinutes.value, 10);
+  let seconds = parseInt(els.timerSeconds.value, 10);
 
   if (!Number.isFinite(hours)) hours = 0;
   if (!Number.isFinite(minutes)) minutes = 0;
+  if (!Number.isFinite(seconds)) seconds = 0;
 
-  hours = Math.max(0, Math.min(12, hours));
+  hours = Math.max(0, Math.min(24, hours));
   minutes = Math.max(0, Math.min(59, minutes));
+  seconds = Math.max(0, Math.min(59, seconds));
 
-  if (hours === 12) {
+  if (hours === 24) {
     minutes = 0;
+    seconds = 0;
   }
 
   els.timerHours.value = hours;
   els.timerMinutes.value = minutes;
+  els.timerSeconds.value = seconds;
 
-  return (hours * 60 + minutes) * 60 * 1000;
+  return ((hours * 3600) + (minutes * 60) + seconds) * 1000;
 }
 
 function renderTimerButtons() {
@@ -333,41 +367,130 @@ function renderTimerButtons() {
 
   els.timerHours.disabled = timerRunning;
   els.timerMinutes.disabled = timerRunning;
+  els.timerSeconds.disabled = timerRunning;
 
   els.presetButtons.forEach((button) => {
     button.disabled = timerRunning;
   });
 }
 
+function renderTimerProgress() {
+  if (!timerTotalMs) {
+    els.timerProgressBar.style.width = "0%";
+    return;
+  }
+
+  const elapsed = Math.max(0, timerTotalMs - timerRemainingMs);
+  const percent = Math.min(100, Math.max(0, (elapsed / timerTotalMs) * 100));
+
+  els.timerProgressBar.style.width = `${percent}%`;
+}
+
 function renderTimer() {
   els.timerDisplay.textContent = formatTimer(timerRemainingMs);
+  renderTimerProgress();
   renderTimerButtons();
 }
 
 function resetTimerPreview() {
+  completionToken += 1;
+  clearTimeout(completionTimeout);
+
   clearInterval(timerInterval);
   timerInterval = null;
   timerRunning = false;
   timerEndAt = 0;
-  timerRemainingMs = clampTimerInputs();
-  els.timerDisplay.classList.remove("done");
+
+  els.timerCard.classList.remove("completed");
+  els.timerDisplay.classList.remove("complete");
+
+  timerTotalMs = clampTimerInputs();
+  timerRemainingMs = timerTotalMs;
+
   renderTimer();
+}
+
+function playCompletionSound() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+
+    const ctx = new AudioCtx();
+
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+
+    const now = ctx.currentTime;
+
+    const notes = [
+      { freq: 523.25, start: 0, duration: 0.18 },
+      { freq: 659.25, start: 0.18, duration: 0.18 },
+      { freq: 783.99, start: 0.36, duration: 0.22 },
+      { freq: 1046.5, start: 0.6, duration: 0.32 }
+    ];
+
+    notes.forEach((note) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(note.freq, now + note.start);
+
+      gain.gain.setValueAtTime(0.0001, now + note.start);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + note.start + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.duration);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(now + note.start);
+      osc.stop(now + note.start + note.duration + 0.04);
+    });
+
+    setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 1600);
+  } catch (error) {
+    // Audio may be blocked by browser, but animation still works.
+  }
+
+  if (navigator.vibrate) {
+    navigator.vibrate([120, 60, 120, 60, 240]);
+  }
 }
 
 function finishTimer() {
   clearInterval(timerInterval);
   timerInterval = null;
+
   timerRunning = false;
   timerRemainingMs = 0;
   timerEndAt = 0;
-  els.timerDisplay.textContent = "00:00:00";
-  els.timerDisplay.classList.add("done");
+
+  const token = ++completionToken;
+
+  els.timerDisplay.textContent = "COMPLETE!";
+  els.timerDisplay.classList.add("complete");
+  els.timerCard.classList.add("completed");
+  els.timerProgressBar.style.width = "100%";
   renderTimerButtons();
+
+  playCompletionSound();
+
+  completionTimeout = setTimeout(() => {
+    if (token === completionToken && !timerRunning) {
+      els.timerCard.classList.remove("completed");
+      els.timerDisplay.classList.remove("complete");
+      els.timerDisplay.textContent = "00:00:00";
+    }
+  }, 3200);
 }
 
 function updateTimerTick() {
   timerRemainingMs = Math.max(0, timerEndAt - Date.now());
   els.timerDisplay.textContent = formatTimer(timerRemainingMs);
+  renderTimerProgress();
 
   if (timerRemainingMs <= 0) {
     finishTimer();
@@ -377,21 +500,30 @@ function updateTimerTick() {
 function startTimer() {
   if (timerRunning) return;
 
-  if (timerRemainingMs <= 0) {
-    timerRemainingMs = clampTimerInputs();
+  completionToken += 1;
+  clearTimeout(completionTimeout);
 
-    if (timerRemainingMs <= 0) {
-      els.timerMinutes.value = 1;
-      timerRemainingMs = 60 * 1000;
+  els.timerCard.classList.remove("completed");
+  els.timerDisplay.classList.remove("complete");
+
+  if (timerRemainingMs <= 0) {
+    timerTotalMs = clampTimerInputs();
+
+    if (timerTotalMs <= 0) {
+      els.timerSeconds.value = 10;
+      timerTotalMs = 10 * 1000;
     }
+
+    timerRemainingMs = timerTotalMs;
+  } else {
+    timerTotalMs = timerRemainingMs;
   }
 
   timerEndAt = Date.now() + timerRemainingMs;
   timerRunning = true;
 
-  els.timerDisplay.classList.remove("done");
   clearInterval(timerInterval);
-  timerInterval = setInterval(updateTimerTick, 250);
+  timerInterval = setInterval(updateTimerTick, 120);
 
   updateTimerTick();
   renderTimerButtons();
@@ -414,22 +546,22 @@ els.timerStartBtn.addEventListener("click", startTimer);
 els.timerPauseBtn.addEventListener("click", pauseTimer);
 els.timerResetBtn.addEventListener("click", resetTimerPreview);
 
-els.timerHours.addEventListener("input", () => {
-  if (!timerRunning) resetTimerPreview();
-});
-
-els.timerMinutes.addEventListener("input", () => {
-  if (!timerRunning) resetTimerPreview();
+[els.timerHours, els.timerMinutes, els.timerSeconds].forEach((input) => {
+  input.addEventListener("input", () => {
+    if (!timerRunning) resetTimerPreview();
+  });
 });
 
 els.presetButtons.forEach((button) => {
   button.addEventListener("click", () => {
-    const minutes = Number(button.dataset.minutes || 0);
-    const hours = Math.floor(minutes / 60);
-    const restMinutes = minutes % 60;
+    const totalSeconds = Number(button.dataset.seconds || 0);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
 
     els.timerHours.value = hours;
-    els.timerMinutes.value = restMinutes;
+    els.timerMinutes.value = minutes;
+    els.timerSeconds.value = seconds;
 
     if (!timerRunning) resetTimerPreview();
   });
@@ -437,82 +569,138 @@ els.presetButtons.forEach((button) => {
 
 resetTimerPreview();
 
-/* ---------------- Mini Game ---------------- */
+/* ---------------- Mini Game: Tap Sprint ---------------- */
 
 let gameState = "idle";
-let gameTimeout = null;
-let gameStartedAt = 0;
-let bestReaction = null;
+let gameScore = 0;
+let gameTimeLeftMs = 15000;
+let gameTicker = null;
+let gameMover = null;
+let gameBest = 0;
 
 try {
-  const savedBest = Number(localStorage.getItem("dlGameBest"));
+  const savedBest = Number(localStorage.getItem("dlTapSprintBest"));
   if (Number.isFinite(savedBest) && savedBest > 0) {
-    bestReaction = savedBest;
-    els.bestReaction.textContent = `${savedBest} ms`;
+    gameBest = savedBest;
   }
 } catch (error) {
-  bestReaction = null;
+  gameBest = 0;
 }
 
-function setGameUi(state, text, hint) {
+function renderGameBest() {
+  els.gameBest.textContent = String(gameBest);
+}
+
+function setGameUi(state, title, hint) {
   gameState = state;
   els.gameZone.className = `game-zone ${state}`;
-  els.gameText.textContent = text;
+  els.gameText.textContent = title;
   els.gameHint.textContent = hint;
 }
 
-function startGame() {
-  clearTimeout(gameTimeout);
-
-  els.gameBtn.disabled = true;
-  setGameUi("waiting", "Wait...", "Do not tap yet.");
-
-  const delay = 800 + Math.random() * 2200;
-
-  gameTimeout = setTimeout(() => {
-    gameStartedAt = Date.now();
-    els.gameBtn.disabled = false;
-    setGameUi("ready", "TAP!", "Tap the box now.");
-  }, delay);
+function updateGameStats() {
+  els.gameScore.textContent = String(gameScore);
+  els.gameTime.textContent = `${Math.ceil(gameTimeLeftMs / 1000)}s`;
 }
 
-function handleGameTap() {
-  if (gameState === "waiting") {
-    clearTimeout(gameTimeout);
-    els.gameBtn.disabled = false;
-    setGameUi("idle", "Too early", "Press Play to try again.");
-    return;
+function moveTarget() {
+  if (gameState !== "playing") return;
+
+  els.targetBtn.hidden = false;
+
+  const zone = els.gameZone.getBoundingClientRect();
+  const target = els.targetBtn.getBoundingClientRect();
+
+  const targetWidth = target.width || 48;
+  const targetHeight = target.height || 48;
+
+  const maxX = Math.max(0, zone.width - targetWidth - 12);
+  const maxY = Math.max(0, zone.height - targetHeight - 12);
+
+  const x = 6 + Math.random() * maxX;
+  const y = 6 + Math.random() * maxY;
+
+  els.targetBtn.style.left = `${x}px`;
+  els.targetBtn.style.top = `${y}px`;
+}
+
+function finishGame() {
+  clearInterval(gameTicker);
+  clearInterval(gameMover);
+
+  gameTicker = null;
+  gameMover = null;
+
+  els.targetBtn.hidden = true;
+  els.gameBtn.disabled = false;
+  els.gameBtn.textContent = "Play Again";
+
+  if (gameScore > gameBest) {
+    gameBest = gameScore;
+
+    try {
+      localStorage.setItem("dlTapSprintBest", String(gameBest));
+    } catch (error) {}
   }
 
-  if (gameState === "ready") {
-    const reaction = Date.now() - gameStartedAt;
+  renderGameBest();
+  updateGameStats();
 
-    if (bestReaction === null || reaction < bestReaction) {
-      bestReaction = reaction;
-      els.bestReaction.textContent = `${reaction} ms`;
+  setGameUi(
+    "done",
+    `Score: ${gameScore}`,
+    `Best: ${gameBest}. Press Play again.`
+  );
+}
 
-      try {
-        localStorage.setItem("dlGameBest", String(reaction));
-      } catch (error) {}
+function startGame() {
+  clearInterval(gameTicker);
+  clearInterval(gameMover);
+
+  gameScore = 0;
+  gameTimeLeftMs = 15000;
+
+  els.gameBtn.disabled = true;
+  els.gameBtn.textContent = "Playing...";
+  els.targetBtn.hidden = false;
+
+  renderGameBest();
+  updateGameStats();
+
+  setGameUi("playing", "TAP!", "Tap the moving target as fast as you can.");
+  moveTarget();
+
+  gameTicker = setInterval(() => {
+    gameTimeLeftMs = Math.max(0, gameTimeLeftMs - 100);
+    updateGameStats();
+
+    if (gameTimeLeftMs <= 0) {
+      finishGame();
     }
+  }, 100);
 
-    els.gameBtn.disabled = false;
-    setGameUi("done", `${reaction} ms`, "Tap to play again.");
-    return;
-  }
-
-  startGame();
+  gameMover = setInterval(moveTarget, 650);
 }
 
 els.gameBtn.addEventListener("click", startGame);
-els.gameZone.addEventListener("click", handleGameTap);
 
-els.gameZone.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" || event.key === " ") {
-    event.preventDefault();
-    handleGameTap();
-  }
+els.targetBtn.addEventListener("click", (event) => {
+  event.stopPropagation();
+
+  if (gameState !== "playing") return;
+
+  gameScore += 1;
+  updateGameStats();
+
+  els.targetBtn.classList.remove("hit");
+  void els.targetBtn.offsetWidth;
+  els.targetBtn.classList.add("hit");
+
+  moveTarget();
 });
+
+renderGameBest();
+updateGameStats();
 
 /* ---------------- Initial Render ---------------- */
 
