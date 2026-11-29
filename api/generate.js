@@ -1,37 +1,95 @@
-// DL Generator backend using Apinex OpenAI-compatible API.
-// API key is read only from Vercel Environment Variables.
-// Supported variables:
-// APINEX_API_KEY
-// APINEX_BASE_URL
-// APINEX_MODEL optional
-
-const DEFAULT_BASE_URL = "https://api.apinex.bond/v1";
+// DL Generator backend with auto AI provider detection.
+// You only need one Vercel Environment Variable: UNIVERSAL_API_KEY
+// The backend tries common OpenAI-compatible providers and detects available models.
 
 const MIN_DL_LENGTH = 60;
 const MAX_DL_LENGTH = 67;
 
 const MAX_MODELS_TO_TRY = 6;
 const ATTEMPTS_PER_MODEL = 2;
-const REQUEST_TIMEOUT_MS = 12000;
-const MODELS_TIMEOUT_MS = 8000;
+const REQUEST_TIMEOUT_MS = 15000;
+const MODELS_TIMEOUT_MS = 7000;
 
-const ENV_MODEL = String(process.env.APINEX_MODEL || "").trim();
-
-const FALLBACK_MODELS = [
-  "gpt-4o-mini",
-  "gpt-4o",
-  "gpt-4.1-mini",
-  "gpt-4.1",
-  "gpt-3.5-turbo",
-  "deepseek-chat",
-  "qwen-plus",
-  "qwen-turbo",
-  "llama-3.3-70b-versatile",
-  "llama-3.1-8b-instant"
+const PROVIDERS = [
+  {
+    name: "OpenAI",
+    base: "https://api.openai.com/v1",
+    fallbackModels: ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4o", "gpt-3.5-turbo"]
+  },
+  {
+    name: "OpenRouter",
+    base: "https://openrouter.ai/api/v1",
+    fallbackModels: [
+      "openai/gpt-4o-mini",
+      "deepseek/deepseek-chat",
+      "meta-llama/llama-3.3-70b-instruct"
+    ]
+  },
+  {
+    name: "Groq",
+    base: "https://api.groq.com/openai/v1",
+    fallbackModels: [
+      "llama-3.3-70b-versatile",
+      "llama-3.1-8b-instant",
+      "openai/gpt-oss-120b",
+      "gemma2-9b-it"
+    ]
+  },
+  {
+    name: "Cerebras",
+    base: "https://api.cerebras.ai/v1",
+    fallbackModels: ["llama-3.3-70b", "llama3.1-8b"]
+  },
+  {
+    name: "Together",
+    base: "https://api.together.xyz/v1",
+    fallbackModels: [
+      "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+      "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"
+    ]
+  },
+  {
+    name: "Mistral",
+    base: "https://api.mistral.ai/v1",
+    fallbackModels: ["mistral-small-latest", "mistral-large-latest"]
+  },
+  {
+    name: "DeepSeek",
+    base: "https://api.deepseek.com/v1",
+    fallbackModels: ["deepseek-chat", "deepseek-reasoner"]
+  },
+  {
+    name: "Apinex",
+    base: "https://api.apinex.bond/v1",
+    fallbackModels: [
+      "deepseek-v4-flash",
+      "deepseek-v4-pro",
+      "deepseek-v4.1-flash"
+    ]
+  },
+  {
+    name: "Gemini OpenAI Compatible",
+    base: "https://generativelanguage.googleapis.com/v1beta/openai",
+    fallbackModels: [
+      "gemini-2.0-flash",
+      "gemini-2.0-flash-lite",
+      "gemini-1.5-flash",
+      "gemini-1.5-pro"
+    ]
+  },
+  {
+    name: "xAI",
+    base: "https://api.x.ai/v1",
+    fallbackModels: ["grok-2-latest", "grok-3-mini"]
+  }
 ];
 
-let cachedModels = [];
-let cachedWorkingModel = "";
+let discoveryCache = new Map();
+let cachedWorking = {
+  keyName: "",
+  provider: "",
+  model: ""
+};
 
 const BANNED_WORDS = new Set([
   "best",
@@ -53,29 +111,6 @@ function cleanText(value) {
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/[ \t\r\n]+/g, " ")
     .trim();
-}
-
-function getApiKey() {
-  return String(process.env.APINEX_API_KEY || "").trim();
-}
-
-function getBaseUrl() {
-  let base = String(process.env.APINEX_BASE_URL || DEFAULT_BASE_URL).trim();
-
-  if (!base) {
-    base = DEFAULT_BASE_URL;
-  }
-
-  base = base.replace(/\/+$/, "");
-
-  if (!/^https?:\/\//i.test(base)) {
-    base = `https://${base}`;
-  }
-
-  base = base.replace(/\/chat\/completions$/i, "");
-  base = base.replace(/\/models$/i, "");
-
-  return base;
 }
 
 function tokenize(value) {
@@ -100,6 +135,74 @@ function hasBannedWord(text) {
   }
 
   return false;
+}
+
+function getApiKeys() {
+  const universal = String(
+    process.env.UNIVERSAL_API_KEY || process.env.AI_API_KEY || ""
+  ).trim();
+
+  if (universal) {
+    return [{ name: "UNIVERSAL_API_KEY", value: universal }];
+  }
+
+  const names = [
+    "OPENAI_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "OPENROUTER_API_KEY",
+    "GROQ_API_KEY",
+    "CEREBRAS_API_KEY",
+    "TOGETHER_API_KEY",
+    "MISTRAL_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "APINEX_API_KEY",
+    "XAI_API_KEY"
+  ];
+
+  const keys = [];
+  const seen = new Set();
+
+  for (const name of names) {
+    const value = String(process.env[name] || "").trim();
+
+    if (!value || seen.has(value)) {
+      continue;
+    }
+
+    seen.add(value);
+    keys.push({ name, value });
+  }
+
+  return keys;
+}
+
+function normalizeBaseUrl(value) {
+  let base = String(value || "").trim();
+
+  if (!base) {
+    return "";
+  }
+
+  if (!/^https?:\/\//i.test(base)) {
+    base = `https://${base}`;
+  }
+
+  base = base.replace(/\/+$/, "");
+  base = base.replace(/\/chat\/completions$/i, "");
+  base = base.replace(/\/models$/i, "");
+
+  return base.replace(/\/+$/, "");
+}
+
+function getOptionalBaseUrl() {
+  return normalizeBaseUrl(
+    process.env.UNIVERSAL_BASE_URL || process.env.AI_BASE_URL || ""
+  );
+}
+
+function getOptionalModel() {
+  return cleanText(process.env.UNIVERSAL_MODEL || process.env.AI_MODEL || "");
 }
 
 function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
@@ -272,52 +375,63 @@ function addUnique(list, value) {
 function modelScore(modelId) {
   const id = String(modelId || "").toLowerCase();
 
-  if (cachedWorkingModel && cachedWorkingModel.toLowerCase() === id) {
+  if (
+    cachedWorking.model &&
+    cachedWorking.model.toLowerCase() === id
+  ) {
     return 1000;
   }
 
-  if (ENV_MODEL && ENV_MODEL.toLowerCase() === id) {
-    return 900;
+  if (id.includes("gpt-4o-mini")) {
+    return 190;
   }
 
-  if (id.includes("gpt-4o-mini")) {
-    return 180;
+  if (id.includes("gemini-2.0-flash")) {
+    return 185;
   }
 
   if (id.includes("gpt-4.1-mini")) {
+    return 180;
+  }
+
+  if (id.includes("deepseek-v4-flash")) {
     return 175;
   }
 
-  if (id.includes("gpt-4o")) {
+  if (id.includes("llama-3.1-8b")) {
     return 170;
   }
 
-  if (id.includes("gpt-4.1")) {
+  if (id.includes("gpt-4o")) {
     return 165;
   }
 
-  if (id.includes("gpt-3.5")) {
-    return 150;
+  if (id.includes("gpt-4.1")) {
+    return 160;
   }
 
   if (id.includes("deepseek")) {
-    return 140;
+    return 150;
   }
 
   if (id.includes("qwen")) {
-    return 130;
+    return 145;
   }
 
   if (id.includes("llama")) {
-    return 120;
-  }
-
-  if (id.includes("mistral") || id.includes("mixtral")) {
-    return 110;
+    return 140;
   }
 
   if (id.includes("gemma")) {
-    return 100;
+    return 130;
+  }
+
+  if (id.includes("mistral") || id.includes("mixtral")) {
+    return 120;
+  }
+
+  if (id.startsWith("free/") || id.includes(":free")) {
+    return 10;
   }
 
   return 50;
@@ -330,91 +444,156 @@ function sortModels(models) {
   });
 }
 
-async function getAvailableModels(apiKey, baseUrl) {
-  const response = await fetchWithTimeout(
-    `${baseUrl}/models`,
-    {
-      headers: {
-        Authorization: `Bearer ${apiKey}`
+async function checkProvider(provider, apiKey) {
+  try {
+    const response = await fetchWithTimeout(
+      `${provider.base}/models`,
+      {
+        headers: {
+          Authorization: `Bearer ${apiKey}`
+        }
+      },
+      MODELS_TIMEOUT_MS
+    );
+
+    if (!response.ok) {
+      const detail = await readErrorDetail(response);
+
+      return {
+        provider,
+        ok: false,
+        status: response.status,
+        detail
+      };
+    }
+
+    let data;
+
+    try {
+      data = await response.json();
+    } catch (error) {
+      return {
+        provider,
+        ok: false,
+        status: 0,
+        detail: "Invalid models response."
+      };
+    }
+
+    const ids = Array.isArray(data?.data)
+      ? data.data
+          .map((item) => (typeof item === "string" ? item : item?.id))
+          .filter(Boolean)
+          .map((id) => String(id).trim())
+      : [];
+
+    const models = [...new Set(ids)].filter(Boolean).filter(isTextModel);
+
+    return {
+      provider,
+      ok: true,
+      status: 200,
+      models
+    };
+  } catch (error) {
+    return {
+      provider,
+      ok: false,
+      status: 0,
+      detail: error.name === "AbortError" ? "Timed out." : error.message
+    };
+  }
+}
+
+function buildModelList(provider, discoveredModels, optionalModel) {
+  const list = [];
+
+  addUnique(list, optionalModel);
+
+  for (const model of discoveredModels || []) {
+    addUnique(list, model);
+  }
+
+  for (const model of provider.fallbackModels || []) {
+    addUnique(list, model);
+  }
+
+  return sortModels(list).slice(0, MAX_MODELS_TO_TRY);
+}
+
+async function discoverOpportunities(keyObj) {
+  const optionalBase = getOptionalBaseUrl();
+  const optionalModel = getOptionalModel();
+
+  const cacheKey = `${keyObj.value}::${optionalBase}::${optionalModel}`;
+
+  if (discoveryCache.has(cacheKey)) {
+    return discoveryCache.get(cacheKey);
+  }
+
+  let providers = PROVIDERS;
+
+  if (optionalBase) {
+    providers = [
+      {
+        name: "Custom",
+        base: optionalBase,
+        fallbackModels: []
       }
-    },
-    MODELS_TIMEOUT_MS
+    ];
+  }
+
+  const results = await Promise.all(
+    providers.map((provider) => checkProvider(provider, keyObj.value))
   );
 
-  if (!response.ok) {
-    const detail = await readErrorDetail(response);
+  const opportunities = [];
+  const notes = [];
 
-    if (response.status === 401 || response.status === 403) {
-      throw Object.assign(
-        new Error("Apinex API key is invalid or not allowed."),
-        { status: response.status }
+  for (const result of results) {
+    if (result.ok) {
+      const models = buildModelList(
+        result.provider,
+        result.models,
+        optionalModel
       );
+
+      if (models.length) {
+        opportunities.push({
+          provider: result.provider,
+          models
+        });
+      }
+
+      continue;
     }
 
-    if (response.status === 429) {
-      throw Object.assign(
-        new Error("Apinex rate limit reached. Please wait and try again."),
-        { status: 429 }
-      );
-    }
-
-    return [];
+    notes.push(`${result.provider.name}: ${result.status || "error"} ${result.detail || ""}`.trim());
   }
 
-  let data;
-
-  try {
-    data = await response.json();
-  } catch (error) {
-    return [];
+  if (!opportunities.length && optionalBase && optionalModel) {
+    opportunities.push({
+      provider: {
+        name: "Custom",
+        base: optionalBase,
+        fallbackModels: []
+      },
+      models: [optionalModel]
+    });
   }
 
-  const ids = Array.isArray(data?.data)
-    ? data.data
-        .map((item) => (typeof item === "string" ? item : item?.id))
-        .filter(Boolean)
-        .map((id) => String(id).trim())
-    : [];
+  const result = { opportunities, notes };
 
-  return [...new Set(ids)].filter(Boolean).filter(isTextModel);
+  discoveryCache.set(cacheKey, result);
+
+  return result;
 }
 
-async function resolveModels(apiKey, baseUrl) {
-  const candidates = [];
-
-  addUnique(candidates, ENV_MODEL);
-
-  for (const model of cachedModels) {
-    addUnique(candidates, model);
-  }
-
-  let discovered = [];
-
-  try {
-    discovered = await getAvailableModels(apiKey, baseUrl);
-    cachedModels = discovered;
-
-    for (const model of discovered) {
-      addUnique(candidates, model);
-    }
-  } catch (error) {
-    throw error;
-  }
-
-  if (!discovered.length) {
-    for (const model of FALLBACK_MODELS) {
-      addUnique(candidates, model);
-    }
-  }
-
-  return sortModels(candidates).slice(0, MAX_MODELS_TO_TRY);
-}
-
-async function callChat({ apiKey, baseUrl, model, prompt, attempt }) {
+async function callChat({ provider, apiKey, model, prompt, attempt }) {
   const temperature = Math.min(0.85, 0.35 + attempt * 0.08);
 
   const response = await fetchWithTimeout(
-    `${baseUrl}/chat/completions`,
+    `${provider.base}/chat/completions`,
     {
       method: "POST",
       headers: {
@@ -445,16 +624,23 @@ async function callChat({ apiKey, baseUrl, model, prompt, attempt }) {
   if (!response.ok) {
     const detail = await readErrorDetail(response);
 
+    if (response.status === 402) {
+      throw Object.assign(
+        new Error(`Payment or top-up required. ${detail}`),
+        { status: 402 }
+      );
+    }
+
     if (response.status === 401 || response.status === 403) {
       throw Object.assign(
-        new Error("Apinex API key is invalid or not allowed."),
+        new Error("API key is invalid or not allowed."),
         { status: response.status }
       );
     }
 
     if (response.status === 429) {
       throw Object.assign(
-        new Error("Apinex rate limit reached. Please wait and try again."),
+        new Error("Rate limit reached. Please wait and try again."),
         { status: 429 }
       );
     }
@@ -467,7 +653,7 @@ async function callChat({ apiKey, baseUrl, model, prompt, attempt }) {
     }
 
     throw Object.assign(
-      new Error(`Apinex API error (${response.status}) for model ${model}. ${detail}`),
+      new Error(`${provider.name} API error (${response.status}) for model ${model}. ${detail}`),
       { status: response.status }
     );
   }
@@ -477,13 +663,13 @@ async function callChat({ apiKey, baseUrl, model, prompt, attempt }) {
   try {
     data = await response.json();
   } catch (error) {
-    throw new Error("Apinex returned an invalid response.");
+    throw new Error("AI provider returned an invalid response.");
   }
 
   const rawText = data?.choices?.[0]?.message?.content;
 
   if (typeof rawText !== "string") {
-    throw new Error("Apinex did not return text.");
+    throw new Error("AI provider did not return text.");
   }
 
   return rawText;
@@ -579,16 +765,14 @@ module.exports = async function handler(req, res) {
         .json({ error: "Please choose 2, 3, or 5 DLs." });
     }
 
-    const apiKey = getApiKey();
+    const keys = getApiKeys();
 
-    if (!apiKey) {
+    if (!keys.length) {
       return res.status(500).json({
         error:
-          "APINEX_API_KEY is missing. Add it in Vercel Environment Variables and redeploy."
+          "No API key found. Add UNIVERSAL_API_KEY in Vercel Environment Variables and redeploy."
       });
     }
-
-    const baseUrl = getBaseUrl();
 
     const previous = Array.isArray(body.previous)
       ? body.previous
@@ -597,84 +781,122 @@ module.exports = async function handler(req, res) {
           .filter(Boolean)
       : [];
 
-    let models;
-
-    try {
-      models = await resolveModels(apiKey, baseUrl);
-    } catch (error) {
-      const status = error.status || 500;
-      return res.status(status).json({
-        error: error.message || "Could not read Apinex models."
-      });
-    }
-
-    if (!models.length) {
-      return res.status(422).json({
-        error: "No usable AI model was found for this Apinex key."
-      });
-    }
-
     let lastError = "Could not generate valid DLs.";
+    let sawRateLimit = false;
+    let sawInvalidKey = false;
     const tried = [];
 
-    for (const model of models) {
-      tried.push(model);
-      let feedback = "";
+    for (const keyObj of keys) {
+      const discovery = await discoverOpportunities(keyObj);
 
-      for (let attempt = 0; attempt < ATTEMPTS_PER_MODEL; attempt += 1) {
-        try {
-          const prompt = buildUserPrompt({
-            header,
-            content,
-            count,
-            previous,
-            feedback
-          });
+      if (!discovery.opportunities.length) {
+        const paymentNote = discovery.notes.find((note) => note.includes("402"));
 
-          const rawText = await callChat({
-            apiKey,
-            baseUrl,
-            model,
-            prompt,
-            attempt
-          });
+        if (paymentNote) {
+          return res.status(402).json({ error: paymentNote });
+        }
 
-          const lines = parseGeneratedText(rawText);
-          const validationError = validateSet(lines, count, previous);
+        if (discovery.notes.some((note) => note.includes("401") || note.includes("403"))) {
+          sawInvalidKey = true;
+        }
 
-          if (!validationError) {
-            cachedWorkingModel = model;
-            return res.status(200).json({ dls: lines });
+        lastError = `${keyObj.name}: no working AI provider detected. ${discovery.notes.slice(0, 3).join(" | ")}`;
+        continue;
+      }
+
+      for (const opportunity of discovery.opportunities) {
+        const provider = opportunity.provider;
+
+        for (const model of opportunity.models) {
+          const label = `${provider.name} / ${model}`;
+
+          if (!tried.includes(label)) {
+            tried.push(label);
           }
 
-          lastError = `${model}: ${validationError}`;
-          feedback = validationError;
-        } catch (error) {
-          const status = error.status || 500;
-          const message = error.message || "Apinex request failed.";
+          let feedback = "";
 
-          if (status === 401 || status === 403 || status === 429) {
-            return res.status(status).json({ error: message });
+          for (let attempt = 0; attempt < ATTEMPTS_PER_MODEL; attempt += 1) {
+            try {
+              const prompt = buildUserPrompt({
+                header,
+                content,
+                count,
+                previous,
+                feedback
+              });
+
+              const rawText = await callChat({
+                provider,
+                apiKey: keyObj.value,
+                model,
+                prompt,
+                attempt
+              });
+
+              const lines = parseGeneratedText(rawText);
+              const validationError = validateSet(lines, count, previous);
+
+              if (!validationError) {
+                cachedWorking = {
+                  keyName: keyObj.name,
+                  provider: provider.name,
+                  model
+                };
+
+                return res.status(200).json({ dls: lines });
+              }
+
+              lastError = `${label}: ${validationError}`;
+              feedback = validationError;
+            } catch (error) {
+              const status = error.status || 500;
+              const message = error.message || "AI request failed.";
+
+              if (status === 402) {
+                return res.status(402).json({ error: `${label}: ${message}` });
+              }
+
+              if (status === 401 || status === 403) {
+                sawInvalidKey = true;
+                break;
+              }
+
+              if (status === 429) {
+                sawRateLimit = true;
+                break;
+              }
+
+              if (error.name === "AbortError") {
+                lastError = `${label}: request timed out.`;
+                break;
+              }
+
+              if (error.modelUnavailable || status === 404 || status === 400) {
+                lastError = `${label}: ${message}`;
+                break;
+              }
+
+              lastError = `${label}: ${message}`;
+              break;
+            }
           }
-
-          if (error.name === "AbortError") {
-            lastError = `${model}: request timed out.`;
-            break;
-          }
-
-          if (error.modelUnavailable) {
-            lastError = `${model}: model unavailable.`;
-            break;
-          }
-
-          lastError = `${model}: ${message}`;
-          break;
         }
       }
     }
 
+    if (sawRateLimit) {
+      return res.status(429).json({
+        error: `Rate limit reached. ${lastError} Tried: ${tried.slice(0, 12).join(", ")}`
+      });
+    }
+
+    if (sawInvalidKey && !tried.length) {
+      return res.status(401).json({ error: lastError });
+    }
+
     return res.status(422).json({
-      error: `${lastError} Tried models: ${tried.join(", ")}`
+      error: `${lastError} Tried: ${tried.slice(0, 12).join(", ") || "none"}`
     });
   } catch (error) {
     return res.status(500).json({
