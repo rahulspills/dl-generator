@@ -3,13 +3,12 @@
 // 1) Llama-compatible API using LLMA_API_KEY / LLAMA_API_KEY
 // 2) Gemini fallback using GEMINI_API_KEY
 //
-// Character length is now non-blocking.
-// DLs will still be visible even if length is outside the preferred range.
+// Character length is non-blocking.
+// DLs are returned even if they are outside the preferred range.
 //
 // Do not paste API keys into GitHub.
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
-
 const LLAMA_DEFAULT_BASE = "https://api.llama-api.com/v1";
 
 const LLAMA_MODEL_ENV = String(
@@ -76,7 +75,9 @@ function cleanText(value) {
 }
 
 function getLlamaKey() {
-  return String(process.env.LLMA_API_KEY || process.env.LLAMA_API_KEY || "").trim();
+  return String(
+    process.env.LLMA_API_KEY || process.env.LLAMA_API_KEY || ""
+  ).trim();
 }
 
 function getGeminiKey() {
@@ -183,8 +184,8 @@ function getLlamaBaseCandidates(apiKey) {
   }
 
   return [
-    LLAMA_DEFAULT_BASE,
-    "https://api.llama-api.com"
+    normalizeBaseUrl(LLAMA_DEFAULT_BASE),
+    normalizeBaseUrl("https://api.llama-api.com")
   ];
 }
 
@@ -310,10 +311,8 @@ function validateSet(lines, expectedCount, previousLines) {
       return "A generated line did not start with We or Our.";
     }
 
-    /*
-      Character length is now NON-BLOCKING.
-      DLs will be shown even if length is outside the preferred range.
-    */
+    // Length is not checked here.
+    // DLs remain visible even if they are outside the preferred range.
 
     if (/["`]|^\s*>/.test(line)) {
       return "A generated line contained quotes or markdown.";
@@ -374,7 +373,7 @@ Strict rules:
 - One DL per line.
 - Every line must start with exactly "We" or "Our".
 - Preferred length is ${MIN_DL_LENGTH} to ${MAX_DL_LENGTH} characters including spaces and punctuation.
-- Try to count characters carefully, but natural wording is more important than exact length.
+- Try to count carefully, but natural wording is more important than exact length.
 - Every line must be natural, clear, and unique.
 - If a header is provided, every DL must relate to that header.
 - Use only information from the content and header.
@@ -742,6 +741,21 @@ async function callGemini({ apiKey, model, prompt }) {
   return rawText;
 }
 
+function getWarnings(lines) {
+  return lines
+    .filter((line) => line.length < MIN_DL_LENGTH || line.length > MAX_DL_LENGTH)
+    .map((line) => `${line.length} characters: ${line}`);
+}
+
+function sendSuccess(res, lines) {
+  const warnings = getWarnings(lines);
+
+  return res.status(200).json({
+    dls: lines,
+    ...(warnings.length ? { warnings } : {})
+  });
+}
+
 function readRequestBody(req) {
   if (typeof req.body === "string") {
     try {
@@ -821,9 +835,9 @@ module.exports = async function handler(req, res) {
     }
 
     if (content.length < 20) {
-      return res
-        .status(400)
-        .json({ error: "Please provide more content to generate valid DLs." });
+      return res.status(400).json({
+        error: "Please provide more content to generate valid DLs."
+      });
     }
 
     if (![2, 3, 5].includes(count)) {
@@ -900,20 +914,7 @@ module.exports = async function handler(req, res) {
                 model
               };
 
-              const warnings = lines
-                .filter(
-                  (line) =>
-                    line.length < MIN_DL_LENGTH || line.length > MAX_DL_LENGTH
-                )
-                .map(
-                  (line) =>
-                    `${line.length} characters: ${line}`
-                );
-
-              return res.status(200).json({
-                dls: lines,
-                ...(warnings.length ? { warnings } : {})
-              });
+              return sendSuccess(res, lines);
             }
 
             lastDetail = `${label}: ${validationError}`;
@@ -993,20 +994,7 @@ module.exports = async function handler(req, res) {
               model
             };
 
-            const warnings = lines
-              .filter(
-                (line) =>
-                  line.length < MIN_DL_LENGTH || line.length > MAX_DL_LENGTH
-              )
-              .map(
-                (line) =>
-                  `${line.length} characters: ${line}`
-              );
-
-            return res.status(200).json({
-              dls: lines,
-              ...(warnings.length ? { warnings } : {})
-            });
+            return sendSuccess(res, lines);
           }
 
           lastDetail = `${label}: ${validationError}`;
@@ -1039,7 +1027,8 @@ module.exports = async function handler(req, res) {
         }
       }
     } else {
-      lastDetail += " Gemini fallback was skipped because GEMINI_API_KEY is missing.";
+      lastDetail +=
+        " Gemini fallback was skipped because GEMINI_API_KEY is missing.";
     }
 
     if (sawTemporary) {
