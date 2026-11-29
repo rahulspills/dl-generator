@@ -24,7 +24,7 @@
             <input
               id="headerInput"
               type="text"
-              placeholder="Example: Handwoven Cotton Collection"
+              placeholder="Header"
               autocomplete="off"
             />
           </div>
@@ -33,7 +33,6 @@
             <label for="contentInput">Content</label>
             <textarea
               id="contentInput"
-              rows="3"
               placeholder="Paste your content details here..."
             ></textarea>
           </div>
@@ -92,12 +91,40 @@
     </section>
 
     <aside class="right-column">
-      <section class="panel side-panel clock-card">
-        <p class="eyebrow">Current Time</p>
-        <div id="clockTime" class="clock-time">--:--:--</div>
-        <div id="clockDate" class="clock-date">IST</div>
+      <!-- Mini Game moved upward -->
+      <section class="panel side-panel game-card">
+        <div class="side-head">
+          <div>
+            <p class="eyebrow">Mini Game</p>
+            <h2>Reaction Test</h2>
+          </div>
+          <span class="mini-label">Best: <b id="bestReaction">--</b></span>
+        </div>
+
+        <div id="gameZone" class="game-zone idle" role="button" tabindex="0">
+          <strong id="gameText">Ready?</strong>
+          <small id="gameHint">Press Play, then tap when it turns green.</small>
+        </div>
+
+        <button id="gameBtn" class="primary-btn game-btn" type="button">
+          Play
+        </button>
+
+        <a
+          class="fun-link"
+          href="https://www.bored.com/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <img
+            src="https://www.google.com/s2/favicons?domain=www.bored.com&sz=32"
+            alt="Bored.com logo"
+          />
+          <span>Have fun</span>
+        </a>
       </section>
 
+      <!-- Work Timer moved downward -->
       <section class="panel side-panel timer-card">
         <div class="side-head">
           <div>
@@ -141,23 +168,11 @@
         </div>
       </section>
 
-      <section class="panel side-panel game-card">
-        <div class="side-head">
-          <div>
-            <p class="eyebrow">Mini Game</p>
-            <h2>Reaction Test</h2>
-          </div>
-          <span class="mini-label">Best: <b id="bestReaction">--</b></span>
-        </div>
-
-        <div id="gameZone" class="game-zone idle" role="button" tabindex="0">
-          <strong id="gameText">Ready?</strong>
-          <small id="gameHint">Press Play, then tap when it turns green.</small>
-        </div>
-
-        <button id="gameBtn" class="primary-btn game-btn" type="button">
-          Play
-        </button>
+      <!-- IST Time moved to bottom -->
+      <section class="panel side-panel clock-card">
+        <p class="eyebrow">Current Time</p>
+        <div id="clockTime" class="clock-time">--:--:--</div>
+        <div id="clockDate" class="clock-date">IST</div>
       </section>
     </aside>
   </main>
