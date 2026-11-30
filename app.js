@@ -62,12 +62,10 @@ const els = {
   themePanel: document.getElementById("themePanel"),
   themePresetButtons: Array.from(document.querySelectorAll("[data-theme-preset]")),
 
-  notesInput: document.getElementById("notesInput"),
-  notesCount: document.getElementById("notesCount"),
-  notesAddBtn: document.getElementById("notesAddBtn"),
-  notesCopyBtn: document.getElementById("notesCopyBtn"),
-  notesClearBtn: document.getElementById("notesClearBtn"),
-  notesMsg: document.getElementById("notesMsg"),
+  cricketStatus: document.getElementById("cricketStatus"),
+  cricketUpdated: document.getElementById("cricketUpdated"),
+  cricketList: document.getElementById("cricketList"),
+  cricketRefreshBtn: document.getElementById("cricketRefreshBtn"),
 
   clockTime: document.getElementById("clockTime"),
   clockDate: document.getElementById("clockDate"),
@@ -93,7 +91,6 @@ let isBusy = false;
 
 const THEME_KEY = "dlThemePreset";
 const FOCUS_KEY = "dlFocusMode";
-const NOTES_KEY = "dlQuickNotes";
 
 /* ---------------- Theme Presets ---------------- */
 
@@ -292,77 +289,6 @@ els.customCountInput.addEventListener("change", () => {
   }
 
   applyCustomCount(true);
-});
-
-/* ---------------- Quick Notes ---------------- */
-
-function updateNotesCount() {
-  const count = els.notesInput.value.length;
-  els.notesCount.textContent = `${count} char${count === 1 ? "" : "s"}`;
-}
-
-function setNotesMessage(message, type = "") {
-  els.notesMsg.textContent = message || "";
-  els.notesMsg.className = `notes-msg ${type || ""}`.trim();
-}
-
-function saveNotes() {
-  try {
-    localStorage.setItem(NOTES_KEY, els.notesInput.value);
-  } catch (error) {}
-}
-
-function loadNotes() {
-  try {
-    els.notesInput.value = localStorage.getItem(NOTES_KEY) || "";
-  } catch (error) {
-    els.notesInput.value = "";
-  }
-
-  updateNotesCount();
-}
-
-els.notesInput.addEventListener("input", () => {
-  updateNotesCount();
-  saveNotes();
-});
-
-els.notesAddBtn.addEventListener("click", () => {
-  const notes = els.notesInput.value.trim();
-
-  if (!notes) {
-    setNotesMessage("Write some notes first.", "error");
-    return;
-  }
-
-  const current = els.content.value.trim();
-  els.content.value = current ? `${current}\n\n${notes}` : notes;
-  els.content.focus();
-
-  setNotesMessage("Notes added to content.", "success");
-});
-
-els.notesCopyBtn.addEventListener("click", async () => {
-  const notes = els.notesInput.value.trim();
-
-  if (!notes) {
-    setNotesMessage("Nothing to copy.", "error");
-    return;
-  }
-
-  try {
-    await copyText(notes);
-    setNotesMessage("Notes copied.", "success");
-  } catch (error) {
-    setNotesMessage("Could not copy notes.", "error");
-  }
-});
-
-els.notesClearBtn.addEventListener("click", () => {
-  els.notesInput.value = "";
-  updateNotesCount();
-  saveNotes();
-  setNotesMessage("Notes cleared.", "success");
 });
 
 /* ---------------- DL Generator ---------------- */
@@ -622,6 +548,184 @@ els.clearBtn.addEventListener("click", () => {
   showWarnings([]);
   setStatus("Cleared.", "success");
   renderResults();
+});
+
+/* ---------------- Cricket Live Scores ---------------- */
+
+let cricketLoading = false;
+
+function setCricketStatus(message, type = "") {
+  els.cricketStatus.textContent = message || "";
+  els.cricketStatus.className = `cricket-status ${type || ""}`.trim();
+}
+
+function formatIstFromIso(value) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "IST";
+  }
+
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true
+  }).format(date);
+}
+
+function createScoreBadge(match) {
+  const badge = document.createElement("span");
+  badge.className = `score-badge ${match.state || "upcoming"}`;
+
+  if (match.live) {
+    badge.textContent = "LIVE";
+  } else if (match.completed) {
+    badge.textContent = "FIN";
+  } else {
+    badge.textContent = "NEXT";
+  }
+
+  return badge;
+}
+
+function createTeamRow(team) {
+  const row = document.createElement("div");
+  row.className = "cricket-team";
+
+  if (team.logo) {
+    const logo = document.createElement("img");
+    logo.src = team.logo;
+    logo.alt = team.short || team.name || "Team";
+    logo.loading = "lazy";
+    row.appendChild(logo);
+  }
+
+  const short = document.createElement("span");
+  short.className = "team-short";
+  short.textContent = team.short || "TEAM";
+
+  const score = document.createElement("strong");
+  score.className = "team-score";
+  score.textContent = team.score || "-";
+
+  row.appendChild(short);
+  row.appendChild(score);
+
+  return row;
+}
+
+function createScoreRow(match) {
+  const card = document.createElement("article");
+  card.className = `cricket-match ${match.state || "upcoming"}`;
+
+  const top = document.createElement("div");
+  top.className = "cricket-match-top";
+
+  const badge = createScoreBadge(match);
+
+  const status = document.createElement("span");
+  status.className = "cricket-match-status";
+  status.textContent = match.status || "";
+
+  top.appendChild(badge);
+  top.appendChild(status);
+
+  const teams = document.createElement("div");
+  teams.className = "cricket-teams";
+  teams.appendChild(createTeamRow(match.away || {}));
+  teams.appendChild(createTeamRow(match.home || {}));
+
+  const meta = document.createElement("div");
+  meta.className = "cricket-match-meta";
+
+  const title = document.createElement("span");
+  title.textContent = match.title || "Match";
+
+  const time = document.createElement("span");
+  time.textContent = match.live
+    ? "Live now"
+    : match.completed
+      ? "Completed"
+      : match.startTimeIST || "Time TBA";
+
+  meta.appendChild(title);
+  meta.appendChild(time);
+
+  card.appendChild(top);
+  card.appendChild(teams);
+  card.appendChild(meta);
+
+  return card;
+}
+
+function renderCricketScores(scores) {
+  els.cricketList.innerHTML = "";
+
+  if (!Array.isArray(scores) || scores.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "cricket-empty";
+    empty.textContent = "No cricket matches found right now.";
+    els.cricketList.appendChild(empty);
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+
+  scores.forEach((match) => {
+    fragment.appendChild(createScoreRow(match));
+  });
+
+  els.cricketList.appendChild(fragment);
+}
+
+async function loadCricketScores({ manual = false } = {}) {
+  if (cricketLoading) return;
+
+  cricketLoading = true;
+  els.cricketRefreshBtn.disabled = true;
+  setCricketStatus("Updating...", "info");
+
+  try {
+    const url = manual ? "/api/cricket?refresh=1" : "/api/cricket";
+
+    const response = await fetch(url, {
+      method: "GET",
+      cache: "no-store"
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(data.error || "Could not load scores.");
+    }
+
+    renderCricketScores(data.scores || []);
+
+    els.cricketUpdated.textContent = `Updated ${formatIstFromIso(
+      data.fetchedAt || new Date().toISOString()
+    )} IST`;
+
+    setCricketStatus("Scores ready.", "success");
+  } catch (error) {
+    els.cricketList.innerHTML = "";
+
+    const empty = document.createElement("div");
+    empty.className = "cricket-empty";
+    empty.textContent = "Score service is unavailable right now.";
+    els.cricketList.appendChild(empty);
+
+    els.cricketUpdated.textContent = "Update failed.";
+    setCricketStatus(error.message || "Could not load scores.", "error");
+  } finally {
+    cricketLoading = false;
+    els.cricketRefreshBtn.disabled = false;
+  }
+}
+
+els.cricketRefreshBtn.addEventListener("click", () => {
+  loadCricketScores({ manual: true });
 });
 
 /* ---------------- IST Clock ---------------- */
@@ -923,7 +1027,12 @@ els.presetButtons.forEach((button) => {
 
 applyTheme(getStoredTheme(), false);
 applyFocusMode(getStoredFocus(), false);
-loadNotes();
+
 resetTimerPreview();
 updateSelectedCountLabel();
 renderResults();
+
+loadCricketScores({ manual: false });
+setInterval(() => {
+  loadCricketScores({ manual: false });
+}, 30000);
