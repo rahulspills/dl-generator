@@ -2,6 +2,30 @@
 // No API keys are used here.
 // API keys stay only in Vercel Environment Variables.
 
+const ICON_FOCUS = `
+<svg viewBox="0 0 24 24" aria-hidden="true">
+  <circle cx="12" cy="12" r="7"></circle>
+  <circle cx="12" cy="12" r="2.2"></circle>
+  <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+</svg>`;
+
+const ICON_EXIT_FOCUS = `
+<svg viewBox="0 0 24 24" aria-hidden="true">
+  <path d="M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6"></path>
+  <rect x="7" y="7" width="10" height="10" rx="2"></rect>
+</svg>`;
+
+const ICON_MOON = `
+<svg viewBox="0 0 24 24" aria-hidden="true">
+  <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"></path>
+</svg>`;
+
+const ICON_SUN = `
+<svg viewBox="0 0 24 24" aria-hidden="true">
+  <circle cx="12" cy="12" r="4"></circle>
+  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+</svg>`;
+
 const els = {
   header: document.getElementById("headerInput"),
   content: document.getElementById("contentInput"),
@@ -20,10 +44,10 @@ const els = {
   countButtons: Array.from(document.querySelectorAll(".count-btn")),
 
   focusBtn: document.getElementById("focusBtn"),
+  focusIcon: document.getElementById("focusIcon"),
 
   themeToggleBtn: document.getElementById("themeToggleBtn"),
   themeIcon: document.getElementById("themeIcon"),
-  themeText: document.getElementById("themeText"),
   themePresetButtons: Array.from(document.querySelectorAll("[data-theme-preset]")),
 
   notesInput: document.getElementById("notesInput"),
@@ -77,15 +101,19 @@ function applyTheme(preset, save = true) {
 
   document.body.dataset.theme = theme;
 
-  els.themeIcon.textContent = darkish ? "☀️" : "🌙";
-  els.themeText.textContent = darkish ? "Dark On" : "Dark Off";
+  els.themeIcon.innerHTML = darkish ? ICON_SUN : ICON_MOON;
   els.themeToggleBtn.setAttribute("aria-pressed", String(darkish));
+  els.themeToggleBtn.setAttribute(
+    "aria-label",
+    darkish ? "Switch to Pastel Mode" : "Switch to Dark Mode"
+  );
+  els.themeToggleBtn.setAttribute(
+    "title",
+    darkish ? "Pastel Mode" : "Dark Mode"
+  );
 
   els.themePresetButtons.forEach((button) => {
-    button.classList.toggle(
-      "active",
-      button.dataset.themePreset === theme
-    );
+    button.classList.toggle("active", button.dataset.themePreset === theme);
   });
 
   if (save) {
@@ -121,8 +149,13 @@ function getStoredFocus() {
 function applyFocusMode(active, save = true) {
   document.body.classList.toggle("focus-mode", active);
 
-  els.focusBtn.textContent = active ? "Exit Focus" : "Focus Mode";
+  els.focusIcon.innerHTML = active ? ICON_EXIT_FOCUS : ICON_FOCUS;
   els.focusBtn.setAttribute("aria-pressed", String(active));
+  els.focusBtn.setAttribute(
+    "aria-label",
+    active ? "Exit Focus Mode" : "Enable Focus Mode"
+  );
+  els.focusBtn.setAttribute("title", active ? "Exit Focus Mode" : "Focus Mode");
 
   if (save) {
     try {
@@ -132,8 +165,7 @@ function applyFocusMode(active, save = true) {
 }
 
 els.focusBtn.addEventListener("click", () => {
-  const active = !document.body.classList.contains("focus-mode");
-  applyFocusMode(active);
+  applyFocusMode(!document.body.classList.contains("focus-mode"));
 });
 
 /* ---------------- Quick Notes ---------------- */
@@ -272,9 +304,38 @@ function copyText(text) {
   });
 }
 
+function renderLoadingSkeleton() {
+  els.emptyState.hidden = true;
+  els.dlList.innerHTML = "";
+  els.resultCount.textContent = "Generating...";
+
+  const amount = Math.max(1, selectedCount);
+  const fragment = document.createDocumentFragment();
+
+  for (let i = 0; i < amount; i += 1) {
+    const row = document.createElement("div");
+    row.className = "dl-row skeleton";
+
+    row.innerHTML = `
+      <span class="skeleton-number"></span>
+      <div class="dl-body">
+        <p class="skeleton-line skeleton-main"></p>
+        <div class="dl-meta">
+          <span class="skeleton-line skeleton-small"></span>
+        </div>
+      </div>
+      <span class="skeleton-line skeleton-copy"></span>
+    `;
+
+    fragment.appendChild(row);
+  }
+
+  els.dlList.appendChild(fragment);
+}
+
 function createDlRow(dl, index) {
   const row = document.createElement("div");
-  row.className = "dl-row";
+  row.className = "dl-row result-in";
 
   const number = document.createElement("span");
   number.className = "dl-number";
@@ -365,6 +426,7 @@ async function generateDls({ more = false } = {}) {
   }
 
   setBusy(true);
+  renderLoadingSkeleton();
   setStatus(more ? "Generating more DLs..." : "Generating...", "info");
   showWarnings([]);
 
@@ -404,6 +466,7 @@ async function generateDls({ more = false } = {}) {
     showWarnings(data.warnings);
     setStatus("Done.", "success");
   } catch (error) {
+    renderResults();
     setStatus(error.message || "Something went wrong.", "error");
   } finally {
     setBusy(false);
