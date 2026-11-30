@@ -78,8 +78,8 @@
           ></textarea>
         </div>
 
-        <!-- OPTION 2: SINGLE UNIFIED TOOLBAR -->
-        <div class="dl-toolbar unified-toolbar">
+        <!-- CALM DL SETUP -->
+        <div class="dl-toolbar simple-toolbar">
           <div class="dl-count-group">
             <span class="toolbar-label">DLs:</span>
 
@@ -90,9 +90,7 @@
             </div>
           </div>
 
-          <div class="toolbar-separator" aria-hidden="true"></div>
-
-          <div class="action-rail">
+          <div class="mini-actions">
             <button id="clearBtn" class="tool-action clear-action" type="button">
               <span class="action-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24">
@@ -110,17 +108,20 @@
               </span>
               <span id="moreBtnLabel">More</span>
             </button>
-
-            <button id="generateBtn" class="tool-action create-action" type="button">
-              <span class="action-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24">
-                  <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3z"></path>
-                  <path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8L18 15z"></path>
-                </svg>
-              </span>
-              <span id="createBtnLabel">Create</span>
-            </button>
           </div>
+        </div>
+
+        <!-- CREATE BUTTON MOVED DOWN -->
+        <div class="primary-dock">
+          <button id="generateBtn" class="tool-action create-action bottom-create" type="button">
+            <span class="action-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3z"></path>
+                <path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8L18 15z"></path>
+              </svg>
+            </span>
+            <span id="createBtnLabel">Create</span>
+          </button>
         </div>
 
         <div class="status-row">
