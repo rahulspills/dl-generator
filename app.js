@@ -34,6 +34,8 @@ const els = {
   moreBtn: document.getElementById("moreBtn"),
   clearBtn: document.getElementById("clearBtn"),
   copyAllBtn: document.getElementById("copyAllBtn"),
+  createBtnLabel: document.getElementById("createBtnLabel"),
+  moreBtnLabel: document.getElementById("moreBtnLabel"),
 
   status: document.getElementById("statusMsg"),
   warningBox: document.getElementById("warningBox"),
@@ -254,8 +256,8 @@ function setBusy(value) {
   els.clearBtn.disabled = value;
   els.copyAllBtn.disabled = value || allDls.length === 0;
 
-  els.generateBtn.textContent = value ? "Generating..." : "Create";
-  els.moreBtn.textContent = value ? "Generating..." : "More";
+  els.createBtnLabel.textContent = value ? "Generating..." : "Create";
+  els.moreBtnLabel.textContent = value ? "Please wait" : "More";
 }
 
 function selectCount(value) {
@@ -352,11 +354,11 @@ function createDlRow(dl, index) {
   meta.className = "dl-meta";
 
   const charCount = document.createElement("span");
-  const outsidePreferred = dl.length < 60 || dl.length > 67;
+  const outsidePreferred = dl.length < 60 || dl.length > 65;
 
   charCount.className = `dl-count ${outsidePreferred ? "warn" : "ok"}`;
   charCount.textContent = `${dl.length} chars`;
-  charCount.title = "Preferred range: 60 to 67 characters";
+  charCount.title = "Preferred range: 60 to 65 characters";
 
   meta.appendChild(charCount);
   body.appendChild(text);
