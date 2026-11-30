@@ -36,7 +36,12 @@ body {
 
   background-color: #ffd9c8;
   background-image:
-    linear-gradient(120deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.08)),
+    linear-gradient(
+      120deg,
+      rgba(255, 255, 255, 0.34),
+      rgba(255, 143, 163, 0.16),
+      rgba(155, 231, 255, 0.12)
+    ),
     url("https://99designs-blog.imgix.net/blog/wp-content/uploads/2018/12/Gradient_builder_2.jpg?auto=format&q=60&fit=max&w=930");
   background-repeat: no-repeat;
   background-size: 135% 135%, 135% 135%;
@@ -48,9 +53,11 @@ body {
   0% {
     background-position: 0% 50%, 0% 50%;
   }
+
   50% {
     background-position: 100% 42%, 100% 42%;
   }
+
   100% {
     background-position: 10% 58%, 10% 58%;
   }
@@ -93,6 +100,7 @@ body::after {
   from {
     transform: translate3d(0, 0, 0) scale(1);
   }
+
   to {
     transform: translate3d(8vw, 6vh, 0) scale(1.14);
   }
@@ -102,6 +110,7 @@ body::after {
   from {
     transform: translate3d(0, 0, 0) scale(1.06);
   }
+
   to {
     transform: translate3d(-7vw, -5vh, 0) scale(0.94);
   }
@@ -170,6 +179,36 @@ button:disabled {
 
 .topbar {
   margin-bottom: 9px;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-toggle {
+  min-width: 102px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border-radius: 999px;
+  color: #3b1020;
+  border-color: rgba(255, 255, 255, 0.86);
+  background:
+    linear-gradient(135deg, rgba(255, 251, 213, 0.92), rgba(255, 143, 163, 0.72));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 10px 24px rgba(92, 26, 50, 0.14);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.theme-toggle span:first-child {
+  font-size: 14px;
+  line-height: 1;
 }
 
 .eyebrow {
@@ -396,7 +435,12 @@ button:hover:not(:disabled),
   color: #3b1020;
   border-color: rgba(255, 255, 255, 0.9);
   background:
-    linear-gradient(135deg, rgba(255, 251, 213, 0.96), rgba(155, 231, 255, 0.86), rgba(255, 143, 163, 0.85));
+    linear-gradient(
+      135deg,
+      rgba(255, 251, 213, 0.96),
+      rgba(155, 231, 255, 0.86),
+      rgba(255, 143, 163, 0.85)
+    );
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
     0 12px 30px rgba(178, 10, 44, 0.18);
@@ -747,10 +791,12 @@ button:hover:not(:disabled),
     transform: scale(1);
     text-shadow: 0 0 0 rgba(22, 138, 75, 0);
   }
+
   50% {
     transform: scale(1.08);
     text-shadow: 0 0 24px rgba(22, 138, 75, 0.35);
   }
+
   100% {
     transform: scale(1);
     text-shadow: 0 0 0 rgba(22, 138, 75, 0);
@@ -840,6 +886,7 @@ button:hover:not(:disabled),
   from {
     transform: scale(1);
   }
+
   to {
     transform: scale(1.12);
   }
@@ -862,6 +909,301 @@ button:hover:not(:disabled),
   margin-top: 2px;
   color: var(--muted);
   font-size: 11px;
+}
+
+/* Dark mode matching gradient */
+body[data-theme="dark"] {
+  --text: #fff7fb;
+  --muted: rgba(255, 235, 242, 0.66);
+  --line: rgba(255, 255, 255, 0.14);
+
+  --glass: rgba(8, 12, 26, 0.68);
+  --glass-2: rgba(25, 8, 22, 0.62);
+  --glass-dark: rgba(3, 8, 18, 0.76);
+
+  --berry: #ff8fa3;
+  --cream: #fffbd5;
+  --cyan: #9be7ff;
+  --violet: #c4b5fd;
+  --green: #4ade80;
+  --amber: #ffd166;
+  --red: #fb7185;
+
+  --shadow: 0 24px 80px rgba(0, 0, 0, 0.48);
+
+  color: var(--text);
+
+  background-color: #050814;
+  background-image:
+    radial-gradient(circle at 14% 12%, rgba(255, 143, 163, 0.34), transparent 34%),
+    radial-gradient(circle at 86% 18%, rgba(155, 231, 255, 0.22), transparent 30%),
+    radial-gradient(circle at 50% 88%, rgba(178, 10, 44, 0.42), transparent 40%),
+    linear-gradient(
+      120deg,
+      #050814 0%,
+      #171126 25%,
+      #3b0d22 52%,
+      #651335 70%,
+      #0a1428 88%,
+      #030712 100%
+    );
+  background-size: 320% 320%;
+  background-position: 0% 50%;
+  animation: darkLiquidGradient 20s ease-in-out infinite alternate;
+}
+
+@keyframes darkLiquidGradient {
+  0% {
+    background-position: 0% 50%;
+  }
+
+  50% {
+    background-position: 100% 45%;
+  }
+
+  100% {
+    background-position: 15% 60%;
+  }
+}
+
+body[data-theme="dark"]::before {
+  background:
+    radial-gradient(circle at 35% 35%, rgba(255, 143, 163, 0.7), transparent 62%),
+    radial-gradient(circle at 65% 65%, rgba(155, 231, 255, 0.42), transparent 62%);
+  opacity: 0.72;
+}
+
+body[data-theme="dark"]::after {
+  background:
+    radial-gradient(circle at 40% 40%, rgba(178, 10, 44, 0.72), transparent 60%),
+    radial-gradient(circle at 60% 60%, rgba(196, 181, 253, 0.45), transparent 62%);
+  opacity: 0.78;
+}
+
+body[data-theme="dark"] .panel {
+  border-color: rgba(255, 255, 255, 0.14);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.018)),
+    var(--glass);
+  box-shadow:
+    0 24px 80px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+body[data-theme="dark"] .eyebrow {
+  color: var(--amber);
+}
+
+body[data-theme="dark"] h1,
+body[data-theme="dark"] h2 {
+  color: var(--text);
+}
+
+body[data-theme="dark"] .provider-pill,
+body[data-theme="dark"] .mini-label {
+  color: var(--amber);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+body[data-theme="dark"] .mini-label b {
+  color: var(--text);
+}
+
+body[data-theme="dark"] input,
+body[data-theme="dark"] textarea {
+  color: var(--text);
+  border-color: rgba(255, 255, 255, 0.16);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)),
+    var(--glass-dark);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 28px rgba(0, 0, 0, 0.22);
+}
+
+body[data-theme="dark"] input::placeholder,
+body[data-theme="dark"] textarea::placeholder {
+  color: rgba(255, 235, 242, 0.38);
+}
+
+body[data-theme="dark"] input:focus,
+body[data-theme="dark"] textarea:focus {
+  border-color: rgba(255, 209, 102, 0.7);
+  box-shadow:
+    0 0 0 3px rgba(255, 209, 102, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+body[data-theme="dark"] .dl-toolbar {
+  border-color: rgba(255, 255, 255, 0.13);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)),
+    rgba(5, 8, 20, 0.48);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+body[data-theme="dark"] button,
+body[data-theme="dark"] .fun-link {
+  color: var(--text);
+  border-color: rgba(255, 255, 255, 0.16);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.035)),
+    rgba(15, 23, 42, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 10px 24px rgba(0, 0, 0, 0.25);
+}
+
+body[data-theme="dark"] button:hover:not(:disabled),
+body[data-theme="dark"] .fun-link:hover {
+  border-color: rgba(255, 143, 163, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 14px 30px rgba(0, 0, 0, 0.35);
+}
+
+body[data-theme="dark"] .primary-btn,
+body[data-theme="dark"] .count-btn.active {
+  color: #260814;
+  border-color: rgba(255, 255, 255, 0.52);
+  background:
+    linear-gradient(135deg, #fffbd5 0%, #ff9db0 52%, #9be7ff 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 12px 30px rgba(255, 143, 163, 0.18);
+}
+
+body[data-theme="dark"] .secondary-btn {
+  background:
+    linear-gradient(135deg, rgba(155, 231, 255, 0.28), rgba(178, 10, 44, 0.32)),
+    rgba(15, 23, 42, 0.65);
+}
+
+body[data-theme="dark"] .ghost-btn {
+  color: rgba(255, 235, 242, 0.72);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+body[data-theme="dark"] .theme-toggle {
+  color: #260814;
+  background:
+    linear-gradient(135deg, #fffbd5, #ff8fa3);
+}
+
+body[data-theme="dark"] .status {
+  color: rgba(255, 235, 242, 0.68);
+}
+
+body[data-theme="dark"] .status.success {
+  color: var(--green);
+}
+
+body[data-theme="dark"] .status.error {
+  color: var(--red);
+}
+
+body[data-theme="dark"] .status.info {
+  color: var(--amber);
+}
+
+body[data-theme="dark"] .warning {
+  color: var(--amber);
+  background: rgba(255, 209, 102, 0.08);
+  border-color: rgba(255, 209, 102, 0.24);
+}
+
+body[data-theme="dark"] .empty-state {
+  border-color: rgba(255, 143, 163, 0.24);
+  background: rgba(255, 255, 255, 0.025);
+  color: rgba(255, 235, 242, 0.58);
+}
+
+body[data-theme="dark"] .dl-row {
+  border-color: rgba(255, 255, 255, 0.13);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02)),
+    rgba(10, 15, 30, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 24px rgba(0, 0, 0, 0.2);
+}
+
+body[data-theme="dark"] .dl-number {
+  color: var(--amber);
+}
+
+body[data-theme="dark"] .dl-text {
+  color: var(--text);
+}
+
+body[data-theme="dark"] .dl-count.ok {
+  color: #bbf7d0;
+  background: rgba(74, 222, 128, 0.12);
+  border-color: rgba(74, 222, 128, 0.28);
+}
+
+body[data-theme="dark"] .dl-count.warn {
+  color: #fecdd3;
+  background: rgba(251, 113, 133, 0.12);
+  border-color: rgba(251, 113, 133, 0.3);
+}
+
+body[data-theme="dark"] .results-footer {
+  color: rgba(255, 235, 242, 0.42);
+}
+
+body[data-theme="dark"] .game-zone {
+  border-color: rgba(255, 255, 255, 0.13);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.015)),
+    rgba(5, 8, 20, 0.58);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+body[data-theme="dark"] .game-overlay small,
+body[data-theme="dark"] .game-stats {
+  color: rgba(255, 235, 242, 0.66);
+}
+
+body[data-theme="dark"] .game-zone.playing .game-overlay strong {
+  color: var(--amber);
+}
+
+body[data-theme="dark"] .game-zone.done {
+  border-color: rgba(74, 222, 128, 0.4);
+}
+
+body[data-theme="dark"] .timer-display {
+  border-color: rgba(255, 255, 255, 0.13);
+  background: rgba(5, 8, 20, 0.6);
+  color: var(--amber);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+body[data-theme="dark"] .timer-progress {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+body[data-theme="dark"] .timer-display.complete {
+  color: var(--green);
+}
+
+body[data-theme="dark"] .timer-card.completed {
+  border-color: rgba(74, 222, 128, 0.6);
+}
+
+body[data-theme="dark"] .timer-card.completed::after {
+  color: #052e16;
+  background: var(--green);
+}
+
+body[data-theme="dark"] .clock-time {
+  color: var(--text);
+}
+
+body[data-theme="dark"] .clock-date {
+  color: rgba(255, 235, 242, 0.66);
 }
 
 /* Chromebook compact */
@@ -977,6 +1319,16 @@ button:hover:not(:disabled),
 }
 
 @media (max-width: 720px) {
+  .topbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .top-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
   .dl-row {
     grid-template-columns: 32px minmax(0, 1fr);
   }
