@@ -4,7 +4,7 @@
 // 2) Gemini fallback using GEMINI_API_KEY
 //
 // DL rules implemented:
-// - Always generate exactly 3 DLs
+// - UI count is respected: 2, 3, or 5
 // - Character count: 60 to 65
 // - Every DL starts with We or Our
 // - No superlatives / banned words
@@ -13,6 +13,7 @@
 // - Avoid redundant wording
 // - Avoid repetition and near-duplicate DLs
 // - Header relevance instructed to AI
+// - Avoid all DLs having the same character length
 // - Final validation before display
 //
 // Do not paste API keys into GitHub.
@@ -26,14 +27,15 @@ const LLAMA_MODEL_ENV = String(
 
 const GEMINI_MODEL_ENV = String(process.env.GEMINI_MODEL || "").trim();
 
-const REQUIRED_DL_COUNT = 3;
+const ALLOWED_COUNTS = [2, 3, 5];
+const DEFAULT_COUNT = 3;
 
 const MIN_DL_LENGTH = 60;
 const MAX_DL_LENGTH = 65;
 
-const MAX_TOTAL_CALLS = 6;
-const MAX_LLAMA_CALLS = 3;
-const MAX_GEMINI_CALLS = 3;
+const MAX_TOTAL_CALLS = 8;
+const MAX_LLAMA_CALLS = 4;
+const MAX_GEMINI_CALLS = 4;
 
 const REQUEST_TIMEOUT_MS = 12000;
 const MODELS_TIMEOUT_MS = 5000;
@@ -71,7 +73,6 @@ const BANNED_WORDS = new Set([
   "leading",
   "ultimate",
   "world-class",
-  "world class",
   "guaranteed",
   "fastest",
   "newest",
@@ -80,7 +81,7 @@ const BANNED_WORDS = new Set([
   "finest",
   "superb",
   "unmatched",
-  " unbeatable"
+  "unbeatable"
 ]);
 
 const STOP_WORDS = new Set([
@@ -150,13 +151,10 @@ function getGeminiKey() {
 }
 
 function parseCount(value) {
-  // Requirement says always exactly 3 DLs.
-  // UI may send 2, 3, or 5, but backend always uses 3.
-  return REQUIRED_DL_COUNT;
-}
+  const match = String(value || "").match(/\d+/);
+  const count = Number(match ? match[0] : value);
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return ALLOWED_COUNTS.includes(count) ? count : DEFAULT_COUNT;
 }
 
 function isTemporaryStatus(status) {
@@ -363,8 +361,7 @@ function hasRedundantExpression(text) {
     /\benvironmental\s+protections\s+protections\b/i,
     /\bmore\s+and\s+more\b/i,
     /\bover\s+over\b/i,
-    /\bhelp(?:s|ed|ing)?\s+to\s+help\b/i,
-    /\bprevent(?:s|ed|ing)?\s+weaker\s+environmental\s+protections\s+by\s+protecting\s+environmental\s+protections\b/i
+    /\bhelp(?:s|ed|ing)?\s+to\s+help\b/i
   ];
 
   return badPatterns.some((pattern) => pattern.test(lower));
@@ -398,7 +395,7 @@ function hasUnsupportedOverclaim(line, sourceContent) {
 
   if (
     /would have seen more extinctions/.test(sourceLower) &&
-    /prevented more extinctions/.test(lineLower)
+    /prevent(?:ed|s|ing)?\s+more\s+extinctions/.test(lineLower)
   ) {
     return true;
   }
@@ -415,7 +412,6 @@ function hasUnsupportedOverclaim(line, sourceContent) {
 
 function hasExcessRepetition(line) {
   const words = tokenize(line);
-
   const counts = {};
 
   for (const word of words) {
@@ -448,6 +444,21 @@ function similarityScore(a, b) {
   const union = new Set([...setA, ...setB]).size;
 
   return union ? intersection / union : 0;
+}
+
+function hasEnoughLengthVariety(lines) {
+  const lengths = lines.map((line) => line.length);
+  const uniqueLengths = new Set(lengths);
+
+  if (lines.length <= 1) {
+    return true;
+  }
+
+  if (lines.length >= 5) {
+    return uniqueLengths.size >= 3;
+  }
+
+  return uniqueLengths.size >= 2;
 }
 
 function validateSet(lines, expectedCount, previousLines, sourceContent) {
@@ -527,6 +538,10 @@ function validateSet(lines, expectedCount, previousLines, sourceContent) {
     seen.push(line);
   }
 
+  if (!hasEnoughLengthVariety(lines)) {
+    return "DLs had too little character length variety. Do not make every DL the same length.";
+  }
+
   return "";
 }
 
@@ -604,13 +619,19 @@ Strict DL requirements:
 - Never use: Best, Top, Greatest, Leading, Ultimate, Finest, Most, #1, World-class, Guaranteed, Fastest, Newest, Perfect.
 - Keep descriptions factual and neutral.
 
-10. Generate Exactly Three Distinct DLs
+10. Generate Exactly ${count} Distinct DLs
 - Always generate exactly ${count} DLs.
 - Each DL must present a different angle of the source content.
 - Avoid producing DLs with almost identical meanings.
 - Keep all DLs relevant to the provided header and content.
 
-11. Final Quality Priority
+11. Character Variety
+- Every DL must be between ${MIN_DL_LENGTH} and ${MAX_DL_LENGTH} characters.
+- Do not make every DL the same character length.
+- Do not make every DL 64 characters.
+- Vary the lengths naturally, for example some at 60, 61, 62, 63, 64, or 65 characters.
+
+12. Final Quality Priority
 - Accuracy is the highest priority.
 - Original meaning is the highest priority.
 - Grammar is the highest priority.
@@ -751,16 +772,16 @@ async function callLlama({ apiKey, base, model, prompt }) {
           {
             role: "system",
             content:
-              "You are a precise DL writer. Generate exactly three distinct, grammatically correct DLs from the supplied content. Preserve the original meaning and never add unsupported claims. Treat counterfactual wording like 'without action, results would have been worse' carefully. Use 'helped prevent', 'helped maintain', 'helped protect', or 'helped avoid'. Do not exaggerate. Avoid superlatives, redundancy, repetition, and awkward wording. Every DL must start with We or Our and be between 60 and 65 characters."
+              "You are a precise DL writer. Generate the exact requested number of distinct, grammatically correct DLs from the supplied content. Preserve the original meaning and never add unsupported claims. Treat counterfactual wording like 'without action, results would have been worse' carefully. Use 'helped prevent', 'helped maintain', 'helped protect', or 'helped avoid'. Do not exaggerate. Avoid superlatives, redundancy, repetition, awkward wording, and identical character lengths. Every DL must start with We or Our and be between 60 and 65 characters."
           },
           {
             role: "user",
             content: prompt
           }
         ],
-        temperature: 0.25,
+        temperature: 0.3,
         top_p: 0.85,
-        max_tokens: 600
+        max_tokens: 800
       })
     },
     REQUEST_TIMEOUT_MS
@@ -896,7 +917,7 @@ async function callGemini({ apiKey, model, prompt }) {
           parts: [
             {
               text:
-                "You are a precise DL writer. Generate exactly three distinct, grammatically correct DLs from the supplied content. Preserve the original meaning and never add unsupported claims. Treat counterfactual wording like 'without action, results would have been worse' carefully. Use 'helped prevent', 'helped maintain', 'helped protect', or 'helped avoid'. Do not exaggerate. Avoid superlatives, redundancy, repetition, and awkward wording. Every DL must start with We or Our and be between 60 and 65 characters."
+                "You are a precise DL writer. Generate the exact requested number of distinct, grammatically correct DLs from the supplied content. Preserve the original meaning and never add unsupported claims. Treat counterfactual wording like 'without action, results would have been worse' carefully. Use 'helped prevent', 'helped maintain', 'helped protect', or 'helped avoid'. Do not exaggerate. Avoid superlatives, redundancy, repetition, awkward wording, and identical character lengths. Every DL must start with We or Our and be between 60 and 65 characters."
             }
           ]
         },
@@ -911,9 +932,9 @@ async function callGemini({ apiKey, model, prompt }) {
           }
         ],
         generationConfig: {
-          temperature: 0.25,
+          temperature: 0.3,
           topP: 0.85,
-          maxOutputTokens: 600,
+          maxOutputTokens: 800,
           candidateCount: 1
         }
       })
