@@ -89,6 +89,7 @@
               <button class="count-btn preset-count active" type="button" data-count="3">3</button>
               <button class="count-btn preset-count" type="button" data-count="4">4</button>
               <button class="count-btn preset-count" type="button" data-count="5">5</button>
+
               <button
                 id="customCountBtn"
                 class="count-btn custom-count-btn"
@@ -99,7 +100,7 @@
             </div>
           </div>
 
-          <span id="selectedCountLabel" class="count-total">3 selected</span>
+          <span id="selectedCountLabel" class="count-total">3 DLs selected</span>
         </div>
 
         <div id="customCountBox" class="custom-count-box" hidden>
@@ -107,6 +108,7 @@
 
           <div class="custom-stepper">
             <button id="customMinusBtn" class="stepper-btn" type="button">−</button>
+
             <input
               id="customCountInput"
               type="number"
@@ -115,6 +117,7 @@
               value="6"
               inputmode="numeric"
             />
+
             <button id="customPlusBtn" class="stepper-btn" type="button">+</button>
           </div>
 
@@ -125,7 +128,11 @@
 
         <!-- CREATE BUTTON -->
         <div class="primary-dock">
-          <button id="generateBtn" class="tool-action create-action bottom-create" type="button">
+          <button
+            id="generateBtn"
+            class="tool-action create-action bottom-create"
+            type="button"
+          >
             <span class="action-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24">
                 <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3z"></path>
@@ -232,35 +239,31 @@
         </div>
       </section>
 
-      <!-- QUICK NOTES -->
-      <section class="panel side-panel notes-card">
+      <!-- CRICKET LIVE SCORES -->
+      <section class="panel side-panel cricket-card">
         <div class="side-head">
           <div>
-            <p class="eyebrow">Quick Notes</p>
-            <h2>Scratch Pad</h2>
+            <p class="eyebrow">Live Sports</p>
+            <h2>Cricket Scores</h2>
           </div>
-          <span id="notesCount" class="mini-label">0 chars</span>
+          <span class="mini-label">Auto 30s</span>
         </div>
 
-        <textarea
-          id="notesInput"
-          class="notes-input"
-          placeholder="Type quick notes, product points, or raw ideas..."
-        ></textarea>
+        <div class="cricket-toolbar">
+          <span id="cricketStatus" class="cricket-status" aria-live="polite">
+            Loading scores...
+          </span>
 
-        <div class="notes-actions">
-          <button id="notesAddBtn" class="primary-btn tiny" type="button">
-            Add to Content
-          </button>
-          <button id="notesCopyBtn" class="secondary-btn tiny" type="button">
-            Copy
-          </button>
-          <button id="notesClearBtn" class="ghost-btn tiny" type="button">
-            Clear
+          <button id="cricketRefreshBtn" class="small-btn" type="button">
+            Refresh
           </button>
         </div>
 
-        <div id="notesMsg" class="notes-msg"></div>
+        <div id="cricketUpdated" class="cricket-updated">
+          Updating...
+        </div>
+
+        <div id="cricketList" class="cricket-list"></div>
 
         <a
           class="fun-link"
@@ -297,10 +300,12 @@
             Hrs
             <input id="timerHours" type="number" min="0" max="24" value="0" />
           </label>
+
           <label>
             Min
             <input id="timerMinutes" type="number" min="0" max="59" value="2" />
           </label>
+
           <label>
             Sec
             <input id="timerSeconds" type="number" min="0" max="59" value="10" />
@@ -319,6 +324,7 @@
           <button id="timerStartBtn" class="primary-btn tiny" type="button">
             Start
           </button>
+
           <button
             id="timerPauseBtn"
             class="secondary-btn tiny"
@@ -327,6 +333,7 @@
           >
             Pause
           </button>
+
           <button id="timerResetBtn" class="ghost-btn tiny" type="button">
             Reset
           </button>
