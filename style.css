@@ -334,12 +334,15 @@ h2 {
 }
 
 .field label,
-.count-block label {
+.toolbar-label {
   display: block;
-  margin-bottom: 5px;
   color: var(--text);
   font-size: 12px;
   font-weight: 900;
+}
+
+.field label {
+  margin-bottom: 5px;
 }
 
 .field label span {
@@ -386,36 +389,75 @@ textarea:focus {
     inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 
-.dl-toolbar {
-  padding: 10px;
+/* OPTION 2: SINGLE UNIFIED DL TOOLBAR */
+
+.dl-toolbar.unified-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--soft-bg);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
-.count-row,
-.actions,
-.timer-actions,
-.preset-row,
-.notes-actions,
-.theme-grid {
+.dl-count-group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.toolbar-label {
+  white-space: nowrap;
+}
+
+.count-row.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.count-row.segmented .count-btn {
+  min-width: 38px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.count-row.segmented .count-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.count-row.segmented .count-btn.active {
+  color: var(--primary-text);
+  background: var(--primary-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.toolbar-separator {
+  width: 1px;
+  height: 30px;
+  background: var(--line);
+  flex: 0 0 auto;
+}
+
+.action-rail {
   display: flex;
   align-items: center;
   gap: 7px;
-  flex-wrap: wrap;
+  margin-left: auto;
 }
-
-.actions {
-  margin-top: 8px;
-}
-
-.main-action {
-  min-width: 92px;
-  min-height: 40px;
-}
-
-/* Liquid glass buttons */
 
 button,
 .fun-link {
@@ -472,8 +514,58 @@ button:hover:not(:disabled),
     0 14px 30px rgba(92, 26, 50, 0.2);
 }
 
-.count-btn {
-  min-width: 48px;
+.tool-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  white-space: nowrap;
+}
+
+.action-icon {
+  width: 16px;
+  height: 16px;
+  display: inline-grid;
+  place-items: center;
+}
+
+.action-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.clear-action {
+  color: var(--danger);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.clear-action:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.more-action {
+  color: var(--text);
+}
+
+.create-action {
+  color: var(--primary-text);
+  border-color: var(--field-border);
+  background: var(--primary-bg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 12px 30px rgba(178, 10, 44, 0.18);
+}
+
+.create-action .action-icon svg {
+  fill: currentColor;
+  stroke: none;
 }
 
 .count-btn.active,
@@ -765,6 +857,7 @@ button:hover:not(:disabled),
 .theme-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  gap: 7px;
   margin-top: 9px;
 }
 
@@ -788,6 +881,10 @@ button:hover:not(:disabled),
 
 .notes-actions {
   margin-top: 7px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
 }
 
 .notes-actions button {
@@ -906,6 +1003,10 @@ button:hover:not(:disabled),
 
 .preset-row {
   margin-bottom: 7px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
 }
 
 .preset-row button {
@@ -915,6 +1016,10 @@ button:hover:not(:disabled),
 
 .timer-actions {
   justify-content: space-between;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
 }
 
 .timer-card.completed {
@@ -976,7 +1081,7 @@ button:hover:not(:disabled),
   font-size: 11px;
 }
 
-/* ---------------- Theme Presets ---------------- */
+/* Theme Presets */
 
 body[data-theme="dark"] {
   --text: #fff7fb;
@@ -1240,12 +1345,12 @@ body.focus-mode textarea {
     margin-bottom: 7px;
   }
 
-  .dl-toolbar {
+  .unified-toolbar {
     padding: 8px;
   }
 
-  .main-action {
-    min-height: 38px;
+  .tool-action {
+    min-height: 36px;
   }
 
   button,
@@ -1325,6 +1430,20 @@ body.focus-mode textarea {
   textarea {
     height: 140px;
   }
+
+  .unified-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .toolbar-separator {
+    display: none;
+  }
+
+  .action-rail {
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
 
 @media (max-width: 720px) {
@@ -1354,5 +1473,10 @@ body.focus-mode textarea {
 
   .tools-column {
     grid-template-columns: 1fr;
+  }
+
+  .action-rail {
+    justify-content: flex-start;
+    flex-wrap: wrap;
   }
 }
