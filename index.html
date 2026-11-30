@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DL Generator - Liquid Pro Workbench</title>
+  <title>DL Generator - Liquid Workbench</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -12,11 +12,15 @@
     <section class="panel controls-panel">
       <header class="topbar">
         <div>
-          <p class="eyebrow">Liquid Pro Workbench</p>
+          <p class="eyebrow">Liquid Workbench</p>
           <h1>DL Generator</h1>
         </div>
 
         <div class="top-actions">
+          <button id="focusBtn" class="focus-toggle" type="button" aria-pressed="false">
+            Focus Mode
+          </button>
+
           <button
             id="themeToggleBtn"
             class="theme-toggle"
@@ -108,40 +112,69 @@
       <div id="dlList" class="dl-list"></div>
 
       <div class="results-footer">
-        <span>Liquid Workbench</span>
         <span>Latest DLs shown</span>
+        <span>Old DLs saved</span>
         <span>Char count visible</span>
       </div>
     </section>
 
     <!-- RIGHT: TOOLS -->
     <aside class="tools-column">
-      <!-- MINI GAME -->
-      <section class="panel side-panel game-card">
+      <!-- THEME PRESETS -->
+      <section class="panel side-panel theme-card">
         <div class="side-head">
           <div>
-            <p class="eyebrow">Mini Game</p>
-            <h2>Tap Sprint</h2>
+            <p class="eyebrow">Theme Presets</p>
+            <h2>Skin</h2>
           </div>
-          <span class="mini-label">Best: <b id="gameBest">0</b></span>
+          <span class="mini-label">4 looks</span>
         </div>
 
-        <div class="game-stats">
-          <span>Score <b id="gameScore">0</b></span>
-          <span>Time <b id="gameTime">15s</b></span>
+        <div class="theme-grid">
+          <button class="theme-preset active" type="button" data-theme-preset="pastel">
+            Pastel
+          </button>
+          <button class="theme-preset" type="button" data-theme-preset="dark">
+            Dark
+          </button>
+          <button class="theme-preset" type="button" data-theme-preset="ruby">
+            Royal Red
+          </button>
+          <button class="theme-preset" type="button" data-theme-preset="ocean">
+            Ocean Blue
+          </button>
         </div>
+      </section>
 
-        <div id="gameZone" class="game-zone idle">
-          <div class="game-overlay">
-            <strong id="gameText">Ready?</strong>
-            <small id="gameHint">Press Play, then tap the moving target.</small>
+      <!-- QUICK NOTES -->
+      <section class="panel side-panel notes-card">
+        <div class="side-head">
+          <div>
+            <p class="eyebrow">Quick Notes</p>
+            <h2>Scratch Pad</h2>
           </div>
-          <button id="targetBtn" class="target-dot" type="button" hidden></button>
+          <span id="notesCount" class="mini-label">0 chars</span>
         </div>
 
-        <button id="gameBtn" class="primary-btn game-btn" type="button">
-          Play
-        </button>
+        <textarea
+          id="notesInput"
+          class="notes-input"
+          placeholder="Type quick notes, product points, or raw ideas..."
+        ></textarea>
+
+        <div class="notes-actions">
+          <button id="notesAddBtn" class="primary-btn tiny" type="button">
+            Add to Content
+          </button>
+          <button id="notesCopyBtn" class="secondary-btn tiny" type="button">
+            Copy
+          </button>
+          <button id="notesClearBtn" class="ghost-btn tiny" type="button">
+            Clear
+          </button>
+        </div>
+
+        <div id="notesMsg" class="notes-msg"></div>
 
         <a
           class="fun-link"
