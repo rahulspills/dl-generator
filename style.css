@@ -389,14 +389,14 @@ textarea:focus {
     inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 
-/* OPTION 2: SINGLE UNIFIED DL TOOLBAR */
+/* CALM DL SETUP */
 
-.dl-toolbar.unified-toolbar {
+.dl-toolbar.simple-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px;
+  padding: 8px;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--soft-bg);
@@ -445,19 +445,27 @@ textarea:focus {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 
-.toolbar-separator {
-  width: 1px;
-  height: 30px;
-  background: var(--line);
-  flex: 0 0 auto;
-}
-
-.action-rail {
+.mini-actions {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-left: auto;
+  gap: 6px;
 }
+
+/* CREATE BUTTON DOCK */
+
+.primary-dock {
+  margin-top: 8px;
+}
+
+.bottom-create {
+  width: 100%;
+  min-height: 46px;
+  font-size: 14px;
+  border-radius: 14px;
+  justify-content: center;
+}
+
+/* Liquid glass buttons */
 
 button,
 .fun-link {
@@ -554,7 +562,11 @@ button:hover:not(:disabled),
   color: var(--text);
 }
 
-.create-action {
+.create-action,
+.count-btn.active,
+.primary-btn,
+.theme-preset.active,
+.icon-btn {
   color: var(--primary-text);
   border-color: var(--field-border);
   background: var(--primary-bg);
@@ -566,18 +578,6 @@ button:hover:not(:disabled),
 .create-action .action-icon svg {
   fill: currentColor;
   stroke: none;
-}
-
-.count-btn.active,
-.primary-btn,
-.theme-preset.active,
-.icon-btn {
-  color: var(--primary-text);
-  border-color: var(--field-border);
-  background: var(--primary-bg);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    0 12px 30px rgba(178, 10, 44, 0.18);
 }
 
 .secondary-btn {
@@ -1345,12 +1345,17 @@ body.focus-mode textarea {
     margin-bottom: 7px;
   }
 
-  .unified-toolbar {
-    padding: 8px;
+  .simple-toolbar {
+    padding: 7px;
   }
 
   .tool-action {
     min-height: 36px;
+  }
+
+  .bottom-create {
+    min-height: 42px;
+    font-size: 13px;
   }
 
   button,
@@ -1431,16 +1436,12 @@ body.focus-mode textarea {
     height: 140px;
   }
 
-  .unified-toolbar {
+  .simple-toolbar {
     align-items: flex-start;
     flex-direction: column;
   }
 
-  .toolbar-separator {
-    display: none;
-  }
-
-  .action-rail {
+  .mini-actions {
     width: 100%;
     justify-content: flex-end;
   }
@@ -1475,7 +1476,7 @@ body.focus-mode textarea {
     grid-template-columns: 1fr;
   }
 
-  .action-rail {
+  .mini-actions {
     justify-content: flex-start;
     flex-wrap: wrap;
   }
