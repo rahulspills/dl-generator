@@ -311,8 +311,10 @@ function validateSet(lines, expectedCount, previousLines) {
       return "A generated line did not start with We or Our.";
     }
 
-    // Length is not checked here.
-    // DLs remain visible even if they are outside the preferred range.
+    /*
+      Character length is not checked here.
+      DLs remain visible even if they are outside the preferred range.
+    */
 
     if (/["`]|^\s*>/.test(line)) {
       return "A generated line contained quotes or markdown.";
