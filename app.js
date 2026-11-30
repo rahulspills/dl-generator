@@ -19,6 +19,10 @@ const els = {
   resultCount: document.getElementById("resultCount"),
   countButtons: Array.from(document.querySelectorAll(".count-btn")),
 
+  themeToggleBtn: document.getElementById("themeToggleBtn"),
+  themeIcon: document.getElementById("themeIcon"),
+  themeText: document.getElementById("themeText"),
+
   clockTime: document.getElementById("clockTime"),
   clockDate: document.getElementById("clockDate"),
 
@@ -46,6 +50,42 @@ const els = {
 let selectedCount = 3;
 let allDls = [];
 let isBusy = false;
+
+/* ---------------- Theme Toggle ---------------- */
+
+function getStoredTheme() {
+  try {
+    return localStorage.getItem("dlTheme") || "light";
+  } catch (error) {
+    return "light";
+  }
+}
+
+function applyTheme(theme, save = true) {
+  const isDark = theme === "dark";
+
+  document.body.dataset.theme = isDark ? "dark" : "light";
+
+  els.themeIcon.textContent = isDark ? "☀️" : "🌙";
+  els.themeText.textContent = isDark ? "Dark On" : "Dark Off";
+  els.themeToggleBtn.setAttribute("aria-pressed", String(isDark));
+
+  if (save) {
+    try {
+      localStorage.setItem("dlTheme", isDark ? "dark" : "light");
+    } catch (error) {}
+  }
+}
+
+function toggleTheme() {
+  const current = document.body.dataset.theme || "light";
+  applyTheme(current === "dark" ? "light" : "dark");
+}
+
+if (els.themeToggleBtn) {
+  applyTheme(getStoredTheme(), false);
+  els.themeToggleBtn.addEventListener("click", toggleTheme);
+}
 
 /* ---------------- DL Generator ---------------- */
 
@@ -132,6 +172,7 @@ function createDlRow(dl, index) {
 
   const charCount = document.createElement("span");
   const outsidePreferred = dl.length < 60 || dl.length > 67;
+
   charCount.className = `dl-count ${outsidePreferred ? "warn" : "ok"}`;
   charCount.textContent = `${dl.length} chars`;
   charCount.title = "Preferred range: 60 to 67 characters";
@@ -149,6 +190,7 @@ function createDlRow(dl, index) {
     try {
       await copyText(dl);
       copyBtn.textContent = "Copied";
+
       setTimeout(() => {
         copyBtn.textContent = "Copy";
       }, 1000);
@@ -268,6 +310,7 @@ els.copyAllBtn.addEventListener("click", async () => {
   try {
     await copyText(allDls.join("\n"));
     els.copyAllBtn.textContent = "Copied";
+
     setTimeout(() => {
       els.copyAllBtn.textContent = "Copy All";
     }, 1000);
@@ -322,6 +365,7 @@ let timerRunning = false;
 let timerInterval = null;
 let completionToken = 0;
 let completionTimeout = null;
+let audioCtx = null;
 
 function padNumber(value) {
   return String(value).padStart(2, "0");
@@ -392,6 +436,24 @@ function renderTimer() {
   renderTimerButtons();
 }
 
+function ensureAudioContext() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+
+    if (!AudioCtx) return;
+
+    if (!audioCtx || audioCtx.closed) {
+      audioCtx = new AudioCtx();
+    }
+
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  } catch (error) {
+    audioCtx = null;
+  }
+}
+
 function resetTimerPreview() {
   completionToken += 1;
   clearTimeout(completionTimeout);
@@ -412,16 +474,11 @@ function resetTimerPreview() {
 
 function playCompletionSound() {
   try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
+    ensureAudioContext();
 
-    const ctx = new AudioCtx();
+    if (!audioCtx) return;
 
-    if (ctx.state === "suspended") {
-      ctx.resume().catch(() => {});
-    }
-
-    const now = ctx.currentTime;
+    const now = audioCtx.currentTime;
 
     const notes = [
       { freq: 523.25, start: 0, duration: 0.18 },
@@ -431,29 +488,26 @@ function playCompletionSound() {
     ];
 
     notes.forEach((note) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
 
       osc.type = "sine";
       osc.frequency.setValueAtTime(note.freq, now + note.start);
 
       gain.gain.setValueAtTime(0.0001, now + note.start);
       gain.gain.exponentialRampToValueAtTime(0.18, now + note.start + 0.025);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.duration);
+      gain.gain.exponentialRampToValueAtTime(
+        0.0001,
+        now + note.start + note.duration
+      );
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(audioCtx.destination);
 
       osc.start(now + note.start);
       osc.stop(now + note.start + note.duration + 0.04);
     });
-
-    setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 1600);
-  } catch (error) {
-    // Audio may be blocked by browser, but animation still works.
-  }
+  } catch (error) {}
 
   if (navigator.vibrate) {
     navigator.vibrate([120, 60, 120, 60, 240]);
@@ -474,8 +528,8 @@ function finishTimer() {
   els.timerDisplay.classList.add("complete");
   els.timerCard.classList.add("completed");
   els.timerProgressBar.style.width = "100%";
-  renderTimerButtons();
 
+  renderTimerButtons();
   playCompletionSound();
 
   completionTimeout = setTimeout(() => {
@@ -499,6 +553,8 @@ function updateTimerTick() {
 
 function startTimer() {
   if (timerRunning) return;
+
+  ensureAudioContext();
 
   completionToken += 1;
   clearTimeout(completionTimeout);
@@ -580,6 +636,7 @@ let gameBest = 0;
 
 try {
   const savedBest = Number(localStorage.getItem("dlTapSprintBest"));
+
   if (Number.isFinite(savedBest) && savedBest > 0) {
     gameBest = savedBest;
   }
