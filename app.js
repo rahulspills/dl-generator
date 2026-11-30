@@ -43,13 +43,23 @@ const els = {
   emptyState: document.getElementById("emptyState"),
   dlList: document.getElementById("dlList"),
   resultCount: document.getElementById("resultCount"),
-  countButtons: Array.from(document.querySelectorAll(".count-btn")),
+
+  presetCountButtons: Array.from(document.querySelectorAll(".preset-count")),
+  customCountBtn: document.getElementById("customCountBtn"),
+  customCountBox: document.getElementById("customCountBox"),
+  customCountInput: document.getElementById("customCountInput"),
+  customMinusBtn: document.getElementById("customMinusBtn"),
+  customPlusBtn: document.getElementById("customPlusBtn"),
+  customApplyBtn: document.getElementById("customApplyBtn"),
+  selectedCountLabel: document.getElementById("selectedCountLabel"),
 
   focusBtn: document.getElementById("focusBtn"),
   focusIcon: document.getElementById("focusIcon"),
 
   themeToggleBtn: document.getElementById("themeToggleBtn"),
   themeIcon: document.getElementById("themeIcon"),
+  themePanelToggle: document.getElementById("themePanelToggle"),
+  themePanel: document.getElementById("themePanel"),
   themePresetButtons: Array.from(document.querySelectorAll("[data-theme-preset]")),
 
   notesInput: document.getElementById("notesInput"),
@@ -75,6 +85,7 @@ const els = {
 };
 
 let selectedCount = 3;
+let isCustomCount = false;
 let allDls = [];
 let isBusy = false;
 
@@ -138,6 +149,14 @@ els.themePresetButtons.forEach((button) => {
   });
 });
 
+els.themePanelToggle.addEventListener("click", () => {
+  const willOpen = els.themePanel.hidden;
+
+  els.themePanel.hidden = !willOpen;
+  els.themePanelToggle.setAttribute("aria-expanded", String(willOpen));
+  els.themePanelToggle.textContent = willOpen ? "Hide Themes" : "Theme Presets";
+});
+
 /* ---------------- Focus Mode ---------------- */
 
 function getStoredFocus() {
@@ -168,6 +187,111 @@ function applyFocusMode(active, save = true) {
 
 els.focusBtn.addEventListener("click", () => {
   applyFocusMode(!document.body.classList.contains("focus-mode"));
+});
+
+/* ---------------- DL Count Control ---------------- */
+
+function clampCustomCount(value) {
+  const number = parseInt(value, 10);
+
+  if (!Number.isFinite(number)) {
+    return 3;
+  }
+
+  return Math.max(1, Math.min(10, number));
+}
+
+function updateSelectedCountLabel() {
+  els.selectedCountLabel.textContent = `${selectedCount} DL${
+    selectedCount === 1 ? "" : "s"
+  } selected`;
+}
+
+function setDenseOutput(value) {
+  els.dlList.classList.toggle("dense", value);
+}
+
+function activatePresetCount(value) {
+  isCustomCount = false;
+
+  selectedCount = value;
+  els.customCountBox.hidden = true;
+  els.customCountBtn.classList.remove("active");
+
+  els.presetCountButtons.forEach((button) => {
+    button.classList.toggle("active", Number(button.dataset.count) === value);
+  });
+
+  updateSelectedCountLabel();
+  renderResults();
+}
+
+function applyCustomCount(save = true) {
+  const value = clampCustomCount(els.customCountInput.value);
+
+  if (save) {
+    els.customCountInput.value = String(value);
+  }
+
+  selectedCount = value;
+  updateSelectedCountLabel();
+  renderResults();
+}
+
+function activateCustomCount() {
+  isCustomCount = true;
+
+  els.customCountBox.hidden = false;
+  els.customCountBtn.classList.add("active");
+
+  els.presetCountButtons.forEach((button) => {
+    button.classList.remove("active");
+  });
+
+  applyCustomCount(true);
+}
+
+els.presetCountButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    activatePresetCount(Number(button.dataset.count));
+  });
+});
+
+els.customCountBtn.addEventListener("click", activateCustomCount);
+
+els.customApplyBtn.addEventListener("click", () => {
+  if (!isCustomCount) {
+    activateCustomCount();
+    return;
+  }
+
+  applyCustomCount(true);
+});
+
+els.customMinusBtn.addEventListener("click", () => {
+  if (!isCustomCount) {
+    activateCustomCount();
+  }
+
+  els.customCountInput.value = String(clampCustomCount(selectedCount - 1));
+  applyCustomCount(true);
+});
+
+els.customPlusBtn.addEventListener("click", () => {
+  if (!isCustomCount) {
+    activateCustomCount();
+  }
+
+  els.customCountInput.value = String(clampCustomCount(selectedCount + 1));
+  applyCustomCount(true);
+});
+
+els.customCountInput.addEventListener("change", () => {
+  if (!isCustomCount) {
+    activateCustomCount();
+  }
+
+  applyCustomCount(true);
 });
 
 /* ---------------- Quick Notes ---------------- */
@@ -260,16 +384,6 @@ function setBusy(value) {
   els.moreBtnLabel.textContent = value ? "Please wait" : "More";
 }
 
-function selectCount(value) {
-  selectedCount = value;
-
-  els.countButtons.forEach((button) => {
-    button.classList.toggle("active", Number(button.dataset.count) === value);
-  });
-
-  renderResults();
-}
-
 function showWarnings(warnings) {
   if (!Array.isArray(warnings) || warnings.length === 0) {
     els.warningBox.hidden = true;
@@ -310,6 +424,8 @@ function renderLoadingSkeleton() {
   els.emptyState.hidden = true;
   els.dlList.innerHTML = "";
   els.resultCount.textContent = "Generating...";
+
+  setDenseOutput(selectedCount >= 6);
 
   const amount = Math.max(1, selectedCount);
   const fragment = document.createDocumentFragment();
@@ -394,6 +510,7 @@ function renderResults() {
 
   const visibleDls = allDls.slice(-selectedCount);
 
+  setDenseOutput(visibleDls.length >= 6);
   els.emptyState.hidden = visibleDls.length > 0;
 
   if (allDls.length === 0) {
@@ -474,12 +591,6 @@ async function generateDls({ more = false } = {}) {
     setBusy(false);
   }
 }
-
-els.countButtons.forEach((button) => {
-  button.addEventListener("click", () => {
-    selectCount(Number(button.dataset.count));
-  });
-});
 
 els.generateBtn.addEventListener("click", () => {
   generateDls({ more: false });
@@ -814,5 +925,5 @@ applyTheme(getStoredTheme(), false);
 applyFocusMode(getStoredFocus(), false);
 loadNotes();
 resetTimerPreview();
+updateSelectedCountLabel();
 renderResults();
-selectCount(3);
