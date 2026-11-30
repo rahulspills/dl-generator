@@ -1,4 +1,4 @@
-// Frontend for DL Generator - Liquid Pro Workbench
+// Frontend for DL Generator - Liquid Workbench
 // No API keys are used here.
 // API keys stay only in Vercel Environment Variables.
 
@@ -19,9 +19,19 @@ const els = {
   resultCount: document.getElementById("resultCount"),
   countButtons: Array.from(document.querySelectorAll(".count-btn")),
 
+  focusBtn: document.getElementById("focusBtn"),
+
   themeToggleBtn: document.getElementById("themeToggleBtn"),
   themeIcon: document.getElementById("themeIcon"),
   themeText: document.getElementById("themeText"),
+  themePresetButtons: Array.from(document.querySelectorAll("[data-theme-preset]")),
+
+  notesInput: document.getElementById("notesInput"),
+  notesCount: document.getElementById("notesCount"),
+  notesAddBtn: document.getElementById("notesAddBtn"),
+  notesCopyBtn: document.getElementById("notesCopyBtn"),
+  notesClearBtn: document.getElementById("notesClearBtn"),
+  notesMsg: document.getElementById("notesMsg"),
 
   clockTime: document.getElementById("clockTime"),
   clockDate: document.getElementById("clockDate"),
@@ -35,57 +45,167 @@ const els = {
   timerStartBtn: document.getElementById("timerStartBtn"),
   timerPauseBtn: document.getElementById("timerPauseBtn"),
   timerResetBtn: document.getElementById("timerResetBtn"),
-  presetButtons: Array.from(document.querySelectorAll("[data-seconds]")),
-
-  gameZone: document.getElementById("gameZone"),
-  gameText: document.getElementById("gameText"),
-  gameHint: document.getElementById("gameHint"),
-  gameScore: document.getElementById("gameScore"),
-  gameTime: document.getElementById("gameTime"),
-  gameBest: document.getElementById("gameBest"),
-  targetBtn: document.getElementById("targetBtn"),
-  gameBtn: document.getElementById("gameBtn")
+  presetButtons: Array.from(document.querySelectorAll("[data-seconds]"))
 };
 
 let selectedCount = 3;
 let allDls = [];
 let isBusy = false;
 
-/* ---------------- Theme Toggle ---------------- */
+/* ---------------- Storage Keys ---------------- */
+
+const THEME_KEY = "dlThemePreset";
+const FOCUS_KEY = "dlFocusMode";
+const NOTES_KEY = "dlQuickNotes";
+
+/* ---------------- Theme Presets ---------------- */
 
 function getStoredTheme() {
   try {
-    return localStorage.getItem("dlTheme") || "light";
+    const saved = localStorage.getItem(THEME_KEY);
+    const allowed = ["pastel", "dark", "ruby", "ocean"];
+    return allowed.includes(saved) ? saved : "pastel";
   } catch (error) {
-    return "light";
+    return "pastel";
   }
 }
 
-function applyTheme(theme, save = true) {
-  const isDark = theme === "dark";
+function applyTheme(preset, save = true) {
+  const allowed = ["pastel", "dark", "ruby", "ocean"];
+  const theme = allowed.includes(preset) ? preset : "pastel";
+  const darkish = theme !== "pastel";
 
-  document.body.dataset.theme = isDark ? "dark" : "light";
+  document.body.dataset.theme = theme;
 
-  els.themeIcon.textContent = isDark ? "☀️" : "🌙";
-  els.themeText.textContent = isDark ? "Dark On" : "Dark Off";
-  els.themeToggleBtn.setAttribute("aria-pressed", String(isDark));
+  els.themeIcon.textContent = darkish ? "☀️" : "🌙";
+  els.themeText.textContent = darkish ? "Dark On" : "Dark Off";
+  els.themeToggleBtn.setAttribute("aria-pressed", String(darkish));
+
+  els.themePresetButtons.forEach((button) => {
+    button.classList.toggle(
+      "active",
+      button.dataset.themePreset === theme
+    );
+  });
 
   if (save) {
     try {
-      localStorage.setItem("dlTheme", isDark ? "dark" : "light");
+      localStorage.setItem(THEME_KEY, theme);
     } catch (error) {}
   }
 }
 
-function toggleTheme() {
-  const current = document.body.dataset.theme || "light";
-  applyTheme(current === "dark" ? "light" : "dark");
+function toggleQuickTheme() {
+  const current = document.body.dataset.theme || "pastel";
+  applyTheme(current === "pastel" ? "dark" : "pastel");
 }
 
-if (els.themeToggleBtn) {
-  applyTheme(getStoredTheme(), false);
-  els.themeToggleBtn.addEventListener("click", toggleTheme);
+els.themeToggleBtn.addEventListener("click", toggleQuickTheme);
+
+els.themePresetButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    applyTheme(button.dataset.themePreset);
+  });
+});
+
+/* ---------------- Focus Mode ---------------- */
+
+function getStoredFocus() {
+  try {
+    return localStorage.getItem(FOCUS_KEY) === "1";
+  } catch (error) {
+    return false;
+  }
 }
+
+function applyFocusMode(active, save = true) {
+  document.body.classList.toggle("focus-mode", active);
+
+  els.focusBtn.textContent = active ? "Exit Focus" : "Focus Mode";
+  els.focusBtn.setAttribute("aria-pressed", String(active));
+
+  if (save) {
+    try {
+      localStorage.setItem(FOCUS_KEY, active ? "1" : "0");
+    } catch (error) {}
+  }
+}
+
+els.focusBtn.addEventListener("click", () => {
+  const active = !document.body.classList.contains("focus-mode");
+  applyFocusMode(active);
+});
+
+/* ---------------- Quick Notes ---------------- */
+
+function updateNotesCount() {
+  const count = els.notesInput.value.length;
+  els.notesCount.textContent = `${count} char${count === 1 ? "" : "s"}`;
+}
+
+function setNotesMessage(message, type = "") {
+  els.notesMsg.textContent = message || "";
+  els.notesMsg.className = `notes-msg ${type || ""}`.trim();
+}
+
+function saveNotes() {
+  try {
+    localStorage.setItem(NOTES_KEY, els.notesInput.value);
+  } catch (error) {}
+}
+
+function loadNotes() {
+  try {
+    els.notesInput.value = localStorage.getItem(NOTES_KEY) || "";
+  } catch (error) {
+    els.notesInput.value = "";
+  }
+
+  updateNotesCount();
+}
+
+els.notesInput.addEventListener("input", () => {
+  updateNotesCount();
+  saveNotes();
+});
+
+els.notesAddBtn.addEventListener("click", () => {
+  const notes = els.notesInput.value.trim();
+
+  if (!notes) {
+    setNotesMessage("Write some notes first.", "error");
+    return;
+  }
+
+  const current = els.content.value.trim();
+  els.content.value = current ? `${current}\n\n${notes}` : notes;
+  els.content.focus();
+
+  setNotesMessage("Notes added to content.", "success");
+});
+
+els.notesCopyBtn.addEventListener("click", async () => {
+  const notes = els.notesInput.value.trim();
+
+  if (!notes) {
+    setNotesMessage("Nothing to copy.", "error");
+    return;
+  }
+
+  try {
+    await copyText(notes);
+    setNotesMessage("Notes copied.", "success");
+  } catch (error) {
+    setNotesMessage("Could not copy notes.", "error");
+  }
+});
+
+els.notesClearBtn.addEventListener("click", () => {
+  els.notesInput.value = "";
+  updateNotesCount();
+  saveNotes();
+  setNotesMessage("Notes cleared.", "success");
+});
 
 /* ---------------- DL Generator ---------------- */
 
@@ -623,143 +743,11 @@ els.presetButtons.forEach((button) => {
   });
 });
 
-resetTimerPreview();
-
-/* ---------------- Mini Game: Tap Sprint ---------------- */
-
-let gameState = "idle";
-let gameScore = 0;
-let gameTimeLeftMs = 15000;
-let gameTicker = null;
-let gameMover = null;
-let gameBest = 0;
-
-try {
-  const savedBest = Number(localStorage.getItem("dlTapSprintBest"));
-
-  if (Number.isFinite(savedBest) && savedBest > 0) {
-    gameBest = savedBest;
-  }
-} catch (error) {
-  gameBest = 0;
-}
-
-function renderGameBest() {
-  els.gameBest.textContent = String(gameBest);
-}
-
-function setGameUi(state, title, hint) {
-  gameState = state;
-  els.gameZone.className = `game-zone ${state}`;
-  els.gameText.textContent = title;
-  els.gameHint.textContent = hint;
-}
-
-function updateGameStats() {
-  els.gameScore.textContent = String(gameScore);
-  els.gameTime.textContent = `${Math.ceil(gameTimeLeftMs / 1000)}s`;
-}
-
-function moveTarget() {
-  if (gameState !== "playing") return;
-
-  els.targetBtn.hidden = false;
-
-  const zone = els.gameZone.getBoundingClientRect();
-  const target = els.targetBtn.getBoundingClientRect();
-
-  const targetWidth = target.width || 48;
-  const targetHeight = target.height || 48;
-
-  const maxX = Math.max(0, zone.width - targetWidth - 12);
-  const maxY = Math.max(0, zone.height - targetHeight - 12);
-
-  const x = 6 + Math.random() * maxX;
-  const y = 6 + Math.random() * maxY;
-
-  els.targetBtn.style.left = `${x}px`;
-  els.targetBtn.style.top = `${y}px`;
-}
-
-function finishGame() {
-  clearInterval(gameTicker);
-  clearInterval(gameMover);
-
-  gameTicker = null;
-  gameMover = null;
-
-  els.targetBtn.hidden = true;
-  els.gameBtn.disabled = false;
-  els.gameBtn.textContent = "Play Again";
-
-  if (gameScore > gameBest) {
-    gameBest = gameScore;
-
-    try {
-      localStorage.setItem("dlTapSprintBest", String(gameBest));
-    } catch (error) {}
-  }
-
-  renderGameBest();
-  updateGameStats();
-
-  setGameUi(
-    "done",
-    `Score: ${gameScore}`,
-    `Best: ${gameBest}. Press Play again.`
-  );
-}
-
-function startGame() {
-  clearInterval(gameTicker);
-  clearInterval(gameMover);
-
-  gameScore = 0;
-  gameTimeLeftMs = 15000;
-
-  els.gameBtn.disabled = true;
-  els.gameBtn.textContent = "Playing...";
-  els.targetBtn.hidden = false;
-
-  renderGameBest();
-  updateGameStats();
-
-  setGameUi("playing", "TAP!", "Tap the moving target as fast as you can.");
-  moveTarget();
-
-  gameTicker = setInterval(() => {
-    gameTimeLeftMs = Math.max(0, gameTimeLeftMs - 100);
-    updateGameStats();
-
-    if (gameTimeLeftMs <= 0) {
-      finishGame();
-    }
-  }, 100);
-
-  gameMover = setInterval(moveTarget, 650);
-}
-
-els.gameBtn.addEventListener("click", startGame);
-
-els.targetBtn.addEventListener("click", (event) => {
-  event.stopPropagation();
-
-  if (gameState !== "playing") return;
-
-  gameScore += 1;
-  updateGameStats();
-
-  els.targetBtn.classList.remove("hit");
-  void els.targetBtn.offsetWidth;
-  els.targetBtn.classList.add("hit");
-
-  moveTarget();
-});
-
-renderGameBest();
-updateGameStats();
-
 /* ---------------- Initial Render ---------------- */
 
+applyTheme(getStoredTheme(), false);
+applyFocusMode(getStoredFocus(), false);
+loadNotes();
+resetTimerPreview();
 renderResults();
 selectCount(3);
