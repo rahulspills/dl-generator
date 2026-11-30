@@ -15,7 +15,20 @@
           <p class="eyebrow">Liquid Pro Workbench</p>
           <h1>DL Generator</h1>
         </div>
-        <span class="provider-pill">Llama → Gemini</span>
+
+        <div class="top-actions">
+          <button
+            id="themeToggleBtn"
+            class="theme-toggle"
+            type="button"
+            aria-pressed="false"
+          >
+            <span id="themeIcon">🌙</span>
+            <span id="themeText">Dark Off</span>
+          </button>
+
+          <span class="provider-pill">Llama → Gemini</span>
+        </div>
       </header>
 
       <div class="form-grid">
@@ -51,7 +64,12 @@
             <button id="generateBtn" class="primary-btn main-action" type="button">
               Create
             </button>
-            <button id="moreBtn" class="secondary-btn main-action" type="button" disabled>
+            <button
+              id="moreBtn"
+              class="secondary-btn main-action"
+              type="button"
+              disabled
+            >
               More
             </button>
             <button id="clearBtn" class="ghost-btn main-action" type="button">
@@ -182,7 +200,12 @@
           <button id="timerStartBtn" class="primary-btn tiny" type="button">
             Start
           </button>
-          <button id="timerPauseBtn" class="secondary-btn tiny" type="button" disabled>
+          <button
+            id="timerPauseBtn"
+            class="secondary-btn tiny"
+            type="button"
+            disabled
+          >
             Pause
           </button>
           <button id="timerResetBtn" class="ghost-btn tiny" type="button">
