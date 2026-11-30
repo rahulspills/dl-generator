@@ -3,18 +3,9 @@
 // 1) Llama-compatible API using LLMA_API_KEY / LLAMA_API_KEY
 // 2) Gemini fallback using GEMINI_API_KEY
 //
-// DL rules implemented:
-// - UI count is respected: 2, 3, or 5
-// - Character count: 60 to 65
-// - Every DL starts with We or Our
-// - No superlatives / banned words
-// - Preserve original meaning
-// - Avoid unsupported claims
-// - Avoid redundant wording
-// - Avoid repetition and near-duplicate DLs
-// - Header relevance instructed to AI
-// - Avoid all DLs having the same character length
-// - Final validation before display
+// DL count support: 1 to 10
+// Character count: 60 to 65
+// Character length is strictly validated.
 //
 // Do not paste API keys into GitHub.
 
@@ -27,7 +18,7 @@ const LLAMA_MODEL_ENV = String(
 
 const GEMINI_MODEL_ENV = String(process.env.GEMINI_MODEL || "").trim();
 
-const ALLOWED_COUNTS = [2, 3, 5];
+const ALLOWED_COUNTS = Array.from({ length: 10 }, (_, index) => index + 1);
 const DEFAULT_COUNT = 3;
 
 const MIN_DL_LENGTH = 60;
@@ -73,6 +64,7 @@ const BANNED_WORDS = new Set([
   "leading",
   "ultimate",
   "world-class",
+  "world class",
   "guaranteed",
   "fastest",
   "newest",
@@ -155,6 +147,10 @@ function parseCount(value) {
   const count = Number(match ? match[0] : value);
 
   return ALLOWED_COUNTS.includes(count) ? count : DEFAULT_COUNT;
+}
+
+function dlWord(count) {
+  return count === 1 ? "DL" : "DLs";
 }
 
 function isTemporaryStatus(status) {
@@ -530,7 +526,7 @@ function validateSet(lines, expectedCount, previousLines, sourceContent) {
         return "Two generated DLs were duplicates.";
       }
 
-      if (similarityScore(line, existing) > 0.72) {
+      if (similarityScore(line, existing) > 0.82) {
         return "Two generated DLs were too similar.";
       }
     }
@@ -557,11 +553,13 @@ function buildUserPrompt({ header, content, count, previous, feedback }) {
     ? `\nPrevious validator feedback: ${feedback}\nFix this in the next try.\n`
     : "";
 
+  const countLabel = `${count} ${dlWord(count)}`;
+
   return `${headerBlock}
 Content: ${content}
 
 Task:
-Write exactly ${count} DLs.
+Write exactly ${countLabel}.
 
 Avoid repeating these previous DLs:
 ${previousBlock}
@@ -583,7 +581,7 @@ Strict DL requirements:
 
 3. Avoid Repetitive Wording
 - Do not repeat the same words unnecessarily within a DL.
-- Avoid repeating similar sentence structures across all ${count} DLs.
+- Avoid repeating similar sentence structures across all ${countLabel}.
 - Each DL must communicate a distinct aspect of the provided content.
 - Avoid keyword stuffing and unnatural keyword placement.
 
@@ -619,8 +617,8 @@ Strict DL requirements:
 - Never use: Best, Top, Greatest, Leading, Ultimate, Finest, Most, #1, World-class, Guaranteed, Fastest, Newest, Perfect.
 - Keep descriptions factual and neutral.
 
-10. Generate Exactly ${count} Distinct DLs
-- Always generate exactly ${count} DLs.
+10. Generate Exactly ${countLabel}
+- Always generate exactly ${countLabel}.
 - Each DL must present a different angle of the source content.
 - Avoid producing DLs with almost identical meanings.
 - Keep all DLs relevant to the provided header and content.
@@ -639,7 +637,7 @@ Strict DL requirements:
 - Creative wording is less important than accuracy.
 
 Character and format rules:
-- Output only ${count} lines.
+- Output only ${countLabel}.
 - One DL per line.
 - Every DL must be between ${MIN_DL_LENGTH} and ${MAX_DL_LENGTH} characters including spaces and punctuation.
 - Count characters carefully.
@@ -652,7 +650,7 @@ Character and format rules:
 - No markdown.
 - No explanation.
 
-Return only the ${count} lines.`;
+Return only ${countLabel}.`;
 }
 
 async function getLlamaModels(apiKey, base) {
@@ -781,7 +779,7 @@ async function callLlama({ apiKey, base, model, prompt }) {
         ],
         temperature: 0.3,
         top_p: 0.85,
-        max_tokens: 800
+        max_tokens: 1000
       })
     },
     REQUEST_TIMEOUT_MS
@@ -934,7 +932,7 @@ async function callGemini({ apiKey, model, prompt }) {
         generationConfig: {
           temperature: 0.3,
           topP: 0.85,
-          maxOutputTokens: 800,
+          maxOutputTokens: 1000,
           candidateCount: 1
         }
       })
