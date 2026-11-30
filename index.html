@@ -78,30 +78,47 @@
           ></textarea>
         </div>
 
-        <div class="dl-toolbar">
-          <div class="count-block">
-            <label>DLs</label>
-            <div class="count-row">
+        <!-- OPTION 2: SINGLE UNIFIED TOOLBAR -->
+        <div class="dl-toolbar unified-toolbar">
+          <div class="dl-count-group">
+            <span class="toolbar-label">DLs:</span>
+
+            <div class="count-row segmented" role="group" aria-label="Select DL count">
               <button class="count-btn" type="button" data-count="2">2</button>
               <button class="count-btn active" type="button" data-count="3">3</button>
               <button class="count-btn" type="button" data-count="5">5</button>
             </div>
           </div>
 
-          <div class="actions">
-            <button id="generateBtn" class="primary-btn main-action" type="button">
-              Create
+          <div class="toolbar-separator" aria-hidden="true"></div>
+
+          <div class="action-rail">
+            <button id="clearBtn" class="tool-action clear-action" type="button">
+              <span class="action-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path>
+                </svg>
+              </span>
+              <span>Clear</span>
             </button>
-            <button
-              id="moreBtn"
-              class="secondary-btn main-action"
-              type="button"
-              disabled
-            >
-              More
+
+            <button id="moreBtn" class="tool-action more-action" type="button" disabled>
+              <span class="action-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M12 5v14M5 12h14"></path>
+                </svg>
+              </span>
+              <span id="moreBtnLabel">More</span>
             </button>
-            <button id="clearBtn" class="ghost-btn main-action" type="button">
-              Clear
+
+            <button id="generateBtn" class="tool-action create-action" type="button">
+              <span class="action-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3z"></path>
+                  <path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8L18 15z"></path>
+                </svg>
+              </span>
+              <span id="createBtnLabel">Create</span>
             </button>
           </div>
         </div>
