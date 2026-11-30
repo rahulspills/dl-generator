@@ -37,8 +37,9 @@
   --danger: #b20a2c;
 
   --shadow: 0 22px 70px rgba(92, 26, 50, 0.24);
-
   --soft-bg: rgba(255, 255, 255, 0.24);
+  --chip-bg: rgba(255, 255, 255, 0.6);
+
   --dl-bg:
     linear-gradient(135deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.4)),
     rgba(255, 255, 255, 0.35);
@@ -234,7 +235,40 @@ h2 {
   font-size: 19px;
 }
 
-.provider-pill,
+.powered-by {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--chip-bg);
+  backdrop-filter: blur(10px);
+}
+
+.powered-label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.brand-logo {
+  width: 23px;
+  height: 23px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+}
+
+.brand-logo img {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
 .mini-label {
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -251,29 +285,29 @@ h2 {
   color: var(--text);
 }
 
-.focus-toggle,
-.theme-toggle {
-  min-width: 96px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 11px;
+.icon-btn {
+  width: 38px;
+  height: 34px;
+  min-width: 38px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
   border-radius: 999px;
-  color: var(--primary-text);
-  border: 1px solid var(--field-border);
-  background: var(--primary-bg);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    0 10px 24px rgba(92, 26, 50, 0.14);
-  font-size: 11px;
-  font-weight: 900;
 }
 
-.focus-toggle span:first-child,
-.theme-toggle span:first-child {
-  font-size: 14px;
-  line-height: 1;
+.btn-icon {
+  display: grid;
+  place-items: center;
+}
+
+.btn-icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Left input deck */
@@ -444,7 +478,8 @@ button:hover:not(:disabled),
 
 .count-btn.active,
 .primary-btn,
-.theme-preset.active {
+.theme-preset.active,
+.icon-btn {
   color: var(--primary-text);
   border-color: var(--field-border);
   background: var(--primary-bg);
@@ -572,6 +607,22 @@ button:hover:not(:disabled),
     0 12px 24px rgba(92, 26, 50, 0.12);
 }
 
+.result-in {
+  animation: resultIn 0.35s ease both;
+}
+
+@keyframes resultIn {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .dl-number {
   color: var(--accent);
   font-size: 12px;
@@ -626,6 +677,69 @@ button:hover:not(:disabled),
   color: var(--muted);
   font-size: 10px;
   letter-spacing: 0.03em;
+}
+
+/* Loading skeleton animation */
+
+.dl-row.skeleton {
+  pointer-events: none;
+  animation: skeletonPulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes skeletonPulse {
+  from {
+    opacity: 0.72;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.skeleton-number,
+.skeleton-line {
+  display: block;
+  border-radius: 999px;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.08),
+      rgba(255, 255, 255, 0.5),
+      rgba(255, 255, 255, 0.08)
+    );
+  background-size: 240% 100%;
+  animation: shimmer 1.1s linear infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 120% 0;
+  }
+
+  to {
+    background-position: -120% 0;
+  }
+}
+
+.skeleton-number {
+  width: 28px;
+  height: 12px;
+}
+
+.skeleton-main {
+  width: 88%;
+  height: 13px;
+  margin: 0;
+}
+
+.skeleton-small {
+  width: 64px;
+  height: 9px;
+}
+
+.skeleton-copy {
+  width: 46px;
+  height: 22px;
 }
 
 /* Right tools */
@@ -897,6 +1011,7 @@ body[data-theme="dark"] {
 
   --shadow: 0 24px 80px rgba(0, 0, 0, 0.48);
   --soft-bg: rgba(255, 255, 255, 0.065);
+  --chip-bg: rgba(255, 255, 255, 0.1);
 
   --dl-bg:
     linear-gradient(135deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02)),
@@ -934,6 +1049,20 @@ body[data-theme="dark"] {
   }
 }
 
+body[data-theme="dark"]::before {
+  background:
+    radial-gradient(circle at 35% 35%, rgba(255, 143, 163, 0.7), transparent 62%),
+    radial-gradient(circle at 65% 65%, rgba(155, 231, 255, 0.42), transparent 62%);
+  opacity: 0.72;
+}
+
+body[data-theme="dark"]::after {
+  background:
+    radial-gradient(circle at 40% 40%, rgba(178, 10, 44, 0.72), transparent 60%),
+    radial-gradient(circle at 60% 60%, rgba(196, 181, 253, 0.45), transparent 62%);
+  opacity: 0.78;
+}
+
 body[data-theme="ruby"] {
   --text: #fff8f4;
   --muted: rgba(255, 240, 242, 0.7);
@@ -967,6 +1096,7 @@ body[data-theme="ruby"] {
 
   --shadow: 0 24px 80px rgba(40, 0, 10, 0.5);
   --soft-bg: rgba(255, 255, 255, 0.07);
+  --chip-bg: rgba(255, 255, 255, 0.11);
 
   --dl-bg:
     linear-gradient(135deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.02)),
@@ -1024,6 +1154,7 @@ body[data-theme="ocean"] {
 
   --shadow: 0 24px 80px rgba(0, 32, 60, 0.5);
   --soft-bg: rgba(155, 231, 255, 0.07);
+  --chip-bg: rgba(155, 231, 255, 0.12);
 
   --dl-bg:
     linear-gradient(135deg, rgba(155, 231, 255, 0.1), rgba(255, 255, 255, 0.015)),
@@ -1052,7 +1183,7 @@ body[data-theme="ocean"] {
 
 body.focus-mode .tools-column,
 body.focus-mode .header-field,
-body.focus-mode .provider-pill,
+body.focus-mode .powered-by,
 body.focus-mode .results-footer {
   display: none;
 }
@@ -1065,10 +1196,6 @@ body.focus-mode .workbench {
 
 body.focus-mode textarea {
   height: clamp(150px, 26vh, 260px);
-}
-
-body.focus-mode .focus-toggle {
-  background: linear-gradient(135deg, #fffbd5, #ff8fa3, #9be7ff);
 }
 
 /* Compact Chromebook mode */
@@ -1126,6 +1253,10 @@ body.focus-mode .focus-toggle {
     padding: 8px 11px;
   }
 
+  .icon-btn {
+    padding: 0;
+  }
+
   .dl-row {
     min-height: 58px;
     padding: 9px 10px;
@@ -1181,7 +1312,9 @@ body.focus-mode .focus-toggle {
   }
 
   body.focus-mode .tools-column,
-  body.focus-mode .header-field {
+  body.focus-mode .header-field,
+  body.focus-mode .powered-by,
+  body.focus-mode .results-footer {
     display: none;
   }
 
@@ -1209,7 +1342,8 @@ body.focus-mode .focus-toggle {
     grid-template-columns: 32px minmax(0, 1fr);
   }
 
-  .copy-btn {
+  .copy-btn,
+  .skeleton-copy {
     grid-column: 2;
     justify-self: start;
   }
