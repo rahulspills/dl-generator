@@ -78,40 +78,52 @@
           ></textarea>
         </div>
 
-        <!-- CALM DL SETUP -->
+        <!-- DL COUNT OPTIONS -->
         <div class="dl-toolbar simple-toolbar">
           <div class="dl-count-group">
             <span class="toolbar-label">DLs:</span>
 
             <div class="count-row segmented" role="group" aria-label="Select DL count">
-              <button class="count-btn" type="button" data-count="2">2</button>
-              <button class="count-btn active" type="button" data-count="3">3</button>
-              <button class="count-btn" type="button" data-count="5">5</button>
+              <button class="count-btn preset-count" type="button" data-count="1">1</button>
+              <button class="count-btn preset-count" type="button" data-count="2">2</button>
+              <button class="count-btn preset-count active" type="button" data-count="3">3</button>
+              <button class="count-btn preset-count" type="button" data-count="4">4</button>
+              <button class="count-btn preset-count" type="button" data-count="5">5</button>
+              <button
+                id="customCountBtn"
+                class="count-btn custom-count-btn"
+                type="button"
+              >
+                Custom
+              </button>
             </div>
           </div>
 
-          <div class="mini-actions">
-            <button id="clearBtn" class="tool-action clear-action" type="button">
-              <span class="action-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24">
-                  <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path>
-                </svg>
-              </span>
-              <span>Clear</span>
-            </button>
-
-            <button id="moreBtn" class="tool-action more-action" type="button" disabled>
-              <span class="action-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24">
-                  <path d="M12 5v14M5 12h14"></path>
-                </svg>
-              </span>
-              <span id="moreBtnLabel">More</span>
-            </button>
-          </div>
+          <span id="selectedCountLabel" class="count-total">3 selected</span>
         </div>
 
-        <!-- CREATE BUTTON MOVED DOWN -->
+        <div id="customCountBox" class="custom-count-box" hidden>
+          <span class="custom-label">Custom DLs</span>
+
+          <div class="custom-stepper">
+            <button id="customMinusBtn" class="stepper-btn" type="button">−</button>
+            <input
+              id="customCountInput"
+              type="number"
+              min="1"
+              max="10"
+              value="6"
+              inputmode="numeric"
+            />
+            <button id="customPlusBtn" class="stepper-btn" type="button">+</button>
+          </div>
+
+          <button id="customApplyBtn" class="custom-apply" type="button">
+            Apply
+          </button>
+        </div>
+
+        <!-- CREATE BUTTON -->
         <div class="primary-dock">
           <button id="generateBtn" class="tool-action create-action bottom-create" type="button">
             <span class="action-icon" aria-hidden="true">
@@ -121,6 +133,27 @@
               </svg>
             </span>
             <span id="createBtnLabel">Create</span>
+          </button>
+        </div>
+
+        <!-- MORE + CLEAR UNDER CREATE -->
+        <div class="secondary-dock">
+          <button id="moreBtn" class="tool-action more-action" type="button" disabled>
+            <span class="action-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 5v14M5 12h14"></path>
+              </svg>
+            </span>
+            <span id="moreBtnLabel">More</span>
+          </button>
+
+          <button id="clearBtn" class="tool-action clear-action" type="button">
+            <span class="action-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path>
+              </svg>
+            </span>
+            <span>Clear</span>
           </button>
         </div>
 
@@ -160,31 +193,42 @@
       </div>
     </section>
 
-    <!-- RIGHT: TOOLS -->
+    <!-- RIGHT: MORE TOOLS -->
     <aside class="tools-column">
-      <!-- THEME PRESETS -->
-      <section class="panel side-panel theme-card">
+      <!-- MORE TOOLS / THEME HIDDEN OPTION -->
+      <section class="panel side-panel tools-card">
         <div class="side-head">
           <div>
-            <p class="eyebrow">Theme Presets</p>
-            <h2>Skin</h2>
+            <p class="eyebrow">More Tools</p>
+            <h2>Control</h2>
           </div>
-          <span class="mini-label">4 looks</span>
+          <span class="mini-label">Compact</span>
         </div>
 
-        <div class="theme-grid">
-          <button class="theme-preset active" type="button" data-theme-preset="pastel">
-            Pastel
-          </button>
-          <button class="theme-preset" type="button" data-theme-preset="dark">
-            Dark
-          </button>
-          <button class="theme-preset" type="button" data-theme-preset="ruby">
-            Royal Red
-          </button>
-          <button class="theme-preset" type="button" data-theme-preset="ocean">
-            Ocean Blue
-          </button>
+        <button
+          id="themePanelToggle"
+          class="theme-reveal-btn"
+          type="button"
+          aria-expanded="false"
+        >
+          Theme Presets
+        </button>
+
+        <div id="themePanel" class="theme-panel" hidden>
+          <div class="theme-grid">
+            <button class="theme-preset active" type="button" data-theme-preset="pastel">
+              Pastel
+            </button>
+            <button class="theme-preset" type="button" data-theme-preset="dark">
+              Dark
+            </button>
+            <button class="theme-preset" type="button" data-theme-preset="ruby">
+              Royal Red
+            </button>
+            <button class="theme-preset" type="button" data-theme-preset="ocean">
+              Ocean Blue
+            </button>
+          </div>
         </div>
       </section>
 
