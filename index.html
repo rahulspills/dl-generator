@@ -239,31 +239,68 @@
         </div>
       </section>
 
-      <!-- CRICKET LIVE SCORES -->
-      <section class="panel side-panel cricket-card">
+      <!-- WORK HUB: DASHBOARD + HISTORY -->
+      <section class="panel side-panel hub-card">
         <div class="side-head">
           <div>
-            <p class="eyebrow">Live Sports</p>
-            <h2>Cricket Scores</h2>
+            <p class="eyebrow">Work Hub</p>
+            <h2>Session</h2>
           </div>
-          <span class="mini-label">Auto 30s</span>
+          <span class="mini-label">Saved</span>
         </div>
 
-        <div class="cricket-toolbar">
-          <span id="cricketStatus" class="cricket-status" aria-live="polite">
-            Loading scores...
-          </span>
+        <div class="hub-stats">
+          <div class="hub-stat">
+            <span>Today</span>
+            <strong id="hubToday">0</strong>
+          </div>
 
-          <button id="cricketRefreshBtn" class="small-btn" type="button">
-            Refresh
-          </button>
+          <div class="hub-stat">
+            <span>Session</span>
+            <strong id="hubSession">0</strong>
+          </div>
+
+          <div class="hub-stat">
+            <span>Total</span>
+            <strong id="hubTotal">0</strong>
+          </div>
+
+          <div class="hub-stat">
+            <span>Timer</span>
+            <strong id="hubTimer">0</strong>
+          </div>
+
+          <div class="hub-stat">
+            <span>Avg</span>
+            <strong id="hubAvg">—</strong>
+          </div>
+
+          <div class="hub-stat">
+            <span>Last</span>
+            <strong id="hubLast">—</strong>
+          </div>
         </div>
 
-        <div id="cricketUpdated" class="cricket-updated">
-          Updating...
+        <div class="history-head">
+          <strong>DL History</strong>
+
+          <div class="history-tools">
+            <button
+              id="historyFilterBtn"
+              class="history-filter"
+              type="button"
+              aria-pressed="false"
+            >
+              All
+            </button>
+
+            <button id="historyClearBtn" class="history-clear" type="button">
+              Clear
+            </button>
+          </div>
         </div>
 
-        <div id="cricketList" class="cricket-list"></div>
+        <div id="historyList" class="history-list"></div>
 
         <a
           class="fun-link"
