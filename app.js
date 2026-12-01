@@ -62,10 +62,15 @@ const els = {
   themePanel: document.getElementById("themePanel"),
   themePresetButtons: Array.from(document.querySelectorAll("[data-theme-preset]")),
 
-  cricketStatus: document.getElementById("cricketStatus"),
-  cricketUpdated: document.getElementById("cricketUpdated"),
-  cricketList: document.getElementById("cricketList"),
-  cricketRefreshBtn: document.getElementById("cricketRefreshBtn"),
+  hubToday: document.getElementById("hubToday"),
+  hubSession: document.getElementById("hubSession"),
+  hubTotal: document.getElementById("hubTotal"),
+  hubTimer: document.getElementById("hubTimer"),
+  hubAvg: document.getElementById("hubAvg"),
+  hubLast: document.getElementById("hubLast"),
+  historyList: document.getElementById("historyList"),
+  historyFilterBtn: document.getElementById("historyFilterBtn"),
+  historyClearBtn: document.getElementById("historyClearBtn"),
 
   clockTime: document.getElementById("clockTime"),
   clockDate: document.getElementById("clockDate"),
@@ -91,6 +96,10 @@ let isBusy = false;
 
 const THEME_KEY = "dlThemePreset";
 const FOCUS_KEY = "dlFocusMode";
+const HISTORY_KEY = "dlHistoryV2";
+const STATS_KEY = "dlStatsV2";
+
+const HISTORY_LIMIT = 120;
 
 /* ---------------- Theme Presets ---------------- */
 
@@ -289,6 +298,280 @@ els.customCountInput.addEventListener("change", () => {
   }
 
   applyCustomCount(true);
+});
+
+/* ---------------- Work Hub: Dashboard + History ---------------- */
+
+let historyItems = [];
+let sessionGenerated = 0;
+let historyFilter = "all";
+
+let stats = {
+  date: "",
+  today: 0,
+  total: 0,
+  timerCompletions: 0,
+  lastGeneratedAt: ""
+};
+
+function getTodayKey() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date());
+}
+
+function formatShortIST(value) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true
+  }).format(date);
+}
+
+function readStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (error) {
+    return fallback;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (error) {}
+}
+
+function loadHubData() {
+  const todayKey = getTodayKey();
+  const savedStats = readStorage(STATS_KEY, {});
+  const savedHistory = readStorage(HISTORY_KEY, []);
+
+  stats = {
+    date: todayKey,
+    today: savedStats.date === todayKey ? Number(savedStats.today) || 0 : 0,
+    total: Number(savedStats.total) || 0,
+    timerCompletions: Number(savedStats.timerCompletions) || 0,
+    lastGeneratedAt: savedStats.lastGeneratedAt || ""
+  };
+
+  historyItems = Array.isArray(savedHistory)
+    ? savedHistory
+        .filter((item) => item && typeof item.text === "string")
+        .slice(-HISTORY_LIMIT)
+    : [];
+
+  saveStats();
+}
+
+function saveStats() {
+  writeStorage(STATS_KEY, stats);
+}
+
+function saveHistory() {
+  writeStorage(HISTORY_KEY, historyItems);
+}
+
+function recordGeneratedDls(lines) {
+  if (!Array.isArray(lines) || !lines.length) return;
+
+  const now = new Date().toISOString();
+
+  const newItems = lines.map((line) => {
+    const text = String(line || "").trim();
+
+    return {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      text,
+      chars: text.length,
+      createdAt: now,
+      favorite: false
+    };
+  });
+
+  historyItems = [...historyItems, ...newItems].slice(-HISTORY_LIMIT);
+
+  stats.today += lines.length;
+  stats.total += lines.length;
+  stats.lastGeneratedAt = now;
+
+  sessionGenerated += lines.length;
+
+  saveHistory();
+  saveStats();
+  renderDashboard();
+  renderHistory();
+}
+
+function recordTimerCompletion() {
+  stats.timerCompletions += 1;
+  saveStats();
+  renderDashboard();
+}
+
+function renderDashboard() {
+  els.hubToday.textContent = String(stats.today);
+  els.hubSession.textContent = String(sessionGenerated);
+  els.hubTotal.textContent = String(stats.total);
+  els.hubTimer.textContent = String(stats.timerCompletions);
+
+  if (historyItems.length) {
+    const totalChars = historyItems.reduce(
+      (sum, item) => sum + (Number(item.chars) || 0),
+      0
+    );
+
+    els.hubAvg.textContent = `${Math.round(totalChars / historyItems.length)}`;
+  } else {
+    els.hubAvg.textContent = "—";
+  }
+
+  els.hubLast.textContent = stats.lastGeneratedAt
+    ? formatShortIST(stats.lastGeneratedAt)
+    : "—";
+}
+
+function updateHistoryFilterButton() {
+  const favoriteOnly = historyFilter === "favorites";
+
+  els.historyFilterBtn.textContent = favoriteOnly ? "Favs" : "All";
+  els.historyFilterBtn.setAttribute("aria-pressed", String(favoriteOnly));
+  els.historyFilterBtn.classList.toggle("active", favoriteOnly);
+}
+
+function createHistoryRow(item) {
+  const row = document.createElement("div");
+  row.className = "history-item";
+
+  if (item.favorite) {
+    row.classList.add("favorite");
+  }
+
+  const meta = document.createElement("div");
+  meta.className = "history-meta";
+
+  const time = document.createElement("span");
+  time.textContent = formatShortIST(item.createdAt);
+
+  const chars = document.createElement("span");
+  chars.textContent = `${item.chars || item.text.length} chars`;
+
+  meta.appendChild(time);
+  meta.appendChild(chars);
+
+  const text = document.createElement("p");
+  text.className = "history-text";
+  text.textContent = item.text;
+  text.title = item.text;
+
+  const actions = document.createElement("div");
+  actions.className = "history-actions";
+
+  const favBtn = document.createElement("button");
+  favBtn.className = `history-fav ${item.favorite ? "active" : ""}`;
+  favBtn.type = "button";
+  favBtn.textContent = item.favorite ? "★" : "☆";
+  favBtn.title = item.favorite ? "Remove favorite" : "Add favorite";
+
+  favBtn.addEventListener("click", () => {
+    item.favorite = !item.favorite;
+    saveHistory();
+    renderHistory();
+  });
+
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.textContent = "Copy";
+
+  copyBtn.addEventListener("click", async () => {
+    try {
+      await copyText(item.text);
+      copyBtn.textContent = "Done";
+
+      setTimeout(() => {
+        copyBtn.textContent = "Copy";
+      }, 800);
+    } catch (error) {}
+  });
+
+  const delBtn = document.createElement("button");
+  delBtn.className = "history-delete";
+  delBtn.type = "button";
+  delBtn.textContent = "Del";
+
+  delBtn.addEventListener("click", () => {
+    historyItems = historyItems.filter((entry) => entry.id !== item.id);
+    saveHistory();
+    renderHistory();
+    renderDashboard();
+  });
+
+  actions.appendChild(favBtn);
+  actions.appendChild(copyBtn);
+  actions.appendChild(delBtn);
+
+  row.appendChild(meta);
+  row.appendChild(text);
+  row.appendChild(actions);
+
+  return row;
+}
+
+function renderHistory() {
+  els.historyList.innerHTML = "";
+
+  const visibleItems =
+    historyFilter === "favorites"
+      ? historyItems.filter((item) => item.favorite)
+      : [...historyItems].reverse();
+
+  if (!visibleItems.length) {
+    const empty = document.createElement("div");
+    empty.className = "history-empty";
+    empty.textContent =
+      historyFilter === "favorites"
+        ? "No favorite DLs yet."
+        : "Generated DLs will appear here.";
+
+    els.historyList.appendChild(empty);
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+
+  visibleItems.forEach((item) => {
+    fragment.appendChild(createHistoryRow(item));
+  });
+
+  els.historyList.appendChild(fragment);
+}
+
+els.historyFilterBtn.addEventListener("click", () => {
+  historyFilter = historyFilter === "all" ? "favorites" : "all";
+  updateHistoryFilterButton();
+  renderHistory();
+});
+
+els.historyClearBtn.addEventListener("click", () => {
+  const ok = window.confirm("Clear all saved DL history?");
+
+  if (!ok) return;
+
+  historyItems = [];
+  saveHistory();
+  renderHistory();
+  renderDashboard();
 });
 
 /* ---------------- DL Generator ---------------- */
@@ -507,6 +790,8 @@ async function generateDls({ more = false } = {}) {
 
     allDls = more ? [...allDls, ...dls] : dls;
 
+    recordGeneratedDls(dls);
+
     renderResults();
     showWarnings(data.warnings);
     setStatus("Done.", "success");
@@ -548,184 +833,6 @@ els.clearBtn.addEventListener("click", () => {
   showWarnings([]);
   setStatus("Cleared.", "success");
   renderResults();
-});
-
-/* ---------------- Cricket Live Scores ---------------- */
-
-let cricketLoading = false;
-
-function setCricketStatus(message, type = "") {
-  els.cricketStatus.textContent = message || "";
-  els.cricketStatus.className = `cricket-status ${type || ""}`.trim();
-}
-
-function formatIstFromIso(value) {
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "IST";
-  }
-
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone: "Asia/Kolkata",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: true
-  }).format(date);
-}
-
-function createScoreBadge(match) {
-  const badge = document.createElement("span");
-  badge.className = `score-badge ${match.state || "upcoming"}`;
-
-  if (match.live) {
-    badge.textContent = "LIVE";
-  } else if (match.completed) {
-    badge.textContent = "FIN";
-  } else {
-    badge.textContent = "NEXT";
-  }
-
-  return badge;
-}
-
-function createTeamRow(team) {
-  const row = document.createElement("div");
-  row.className = "cricket-team";
-
-  if (team.logo) {
-    const logo = document.createElement("img");
-    logo.src = team.logo;
-    logo.alt = team.short || team.name || "Team";
-    logo.loading = "lazy";
-    row.appendChild(logo);
-  }
-
-  const short = document.createElement("span");
-  short.className = "team-short";
-  short.textContent = team.short || "TEAM";
-
-  const score = document.createElement("strong");
-  score.className = "team-score";
-  score.textContent = team.score || "-";
-
-  row.appendChild(short);
-  row.appendChild(score);
-
-  return row;
-}
-
-function createScoreRow(match) {
-  const card = document.createElement("article");
-  card.className = `cricket-match ${match.state || "upcoming"}`;
-
-  const top = document.createElement("div");
-  top.className = "cricket-match-top";
-
-  const badge = createScoreBadge(match);
-
-  const status = document.createElement("span");
-  status.className = "cricket-match-status";
-  status.textContent = match.status || "";
-
-  top.appendChild(badge);
-  top.appendChild(status);
-
-  const teams = document.createElement("div");
-  teams.className = "cricket-teams";
-  teams.appendChild(createTeamRow(match.away || {}));
-  teams.appendChild(createTeamRow(match.home || {}));
-
-  const meta = document.createElement("div");
-  meta.className = "cricket-match-meta";
-
-  const title = document.createElement("span");
-  title.textContent = match.title || "Match";
-
-  const time = document.createElement("span");
-  time.textContent = match.live
-    ? "Live now"
-    : match.completed
-      ? "Completed"
-      : match.startTimeIST || "Time TBA";
-
-  meta.appendChild(title);
-  meta.appendChild(time);
-
-  card.appendChild(top);
-  card.appendChild(teams);
-  card.appendChild(meta);
-
-  return card;
-}
-
-function renderCricketScores(scores) {
-  els.cricketList.innerHTML = "";
-
-  if (!Array.isArray(scores) || scores.length === 0) {
-    const empty = document.createElement("div");
-    empty.className = "cricket-empty";
-    empty.textContent = "No cricket matches found right now.";
-    els.cricketList.appendChild(empty);
-    return;
-  }
-
-  const fragment = document.createDocumentFragment();
-
-  scores.forEach((match) => {
-    fragment.appendChild(createScoreRow(match));
-  });
-
-  els.cricketList.appendChild(fragment);
-}
-
-async function loadCricketScores({ manual = false } = {}) {
-  if (cricketLoading) return;
-
-  cricketLoading = true;
-  els.cricketRefreshBtn.disabled = true;
-  setCricketStatus("Updating...", "info");
-
-  try {
-    const url = manual ? "/api/cricket?refresh=1" : "/api/cricket";
-
-    const response = await fetch(url, {
-      method: "GET",
-      cache: "no-store"
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      throw new Error(data.error || "Could not load scores.");
-    }
-
-    renderCricketScores(data.scores || []);
-
-    els.cricketUpdated.textContent = `Updated ${formatIstFromIso(
-      data.fetchedAt || new Date().toISOString()
-    )} IST`;
-
-    setCricketStatus("Scores ready.", "success");
-  } catch (error) {
-    els.cricketList.innerHTML = "";
-
-    const empty = document.createElement("div");
-    empty.className = "cricket-empty";
-    empty.textContent = "Score service is unavailable right now.";
-    els.cricketList.appendChild(empty);
-
-    els.cricketUpdated.textContent = "Update failed.";
-    setCricketStatus(error.message || "Could not load scores.", "error");
-  } finally {
-    cricketLoading = false;
-    els.cricketRefreshBtn.disabled = false;
-  }
-}
-
-els.cricketRefreshBtn.addEventListener("click", () => {
-  loadCricketScores({ manual: true });
 });
 
 /* ---------------- IST Clock ---------------- */
@@ -931,6 +1038,7 @@ function finishTimer() {
 
   renderTimerButtons();
   playCompletionSound();
+  recordTimerCompletion();
 
   completionTimeout = setTimeout(() => {
     if (token === completionToken && !timerRunning) {
@@ -1028,11 +1136,11 @@ els.presetButtons.forEach((button) => {
 applyTheme(getStoredTheme(), false);
 applyFocusMode(getStoredFocus(), false);
 
+loadHubData();
+renderDashboard();
+renderHistory();
+updateHistoryFilterButton();
+
 resetTimerPreview();
 updateSelectedCountLabel();
 renderResults();
-
-loadCricketScores({ manual: false });
-setInterval(() => {
-  loadCricketScores({ manual: false });
-}, 30000);
