@@ -1,58 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#fffbd5" />
-      <stop offset="45%" stop-color="#ff8fa3" />
-      <stop offset="100%" stop-color="#b20a2c" />
-    </linearGradient>
+  <rect width="64" height="64" rx="16" fill="#5f0018"/>
 
-    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.75" />
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.05" />
-    </linearGradient>
-  </defs>
-
-  <rect width="64" height="64" rx="16" fill="url(#bg)" />
-
-  <path
-    d="M8 16C14 8 28 5 38 8C28 12 18 20 12 32C9 28 7 22 8 16Z"
-    fill="url(#shine)"
-  />
+  <circle cx="32" cy="32" r="27" fill="#fffbd5"/>
 
   <rect
-    x="5"
-    y="5"
-    width="54"
-    height="54"
+    x="6"
+    y="6"
+    width="52"
+    height="52"
     rx="14"
     fill="none"
     stroke="#ffffff"
-    stroke-opacity="0.6"
+    stroke-opacity="0.75"
     stroke-width="2"
   />
 
   <text
     x="32"
-    y="42"
+    y="43"
     text-anchor="middle"
     font-family="Arial, Helvetica, sans-serif"
-    font-size="25"
+    font-size="30"
     font-weight="900"
-    fill="#ffffff"
-    stroke="#3b0010"
-    stroke-opacity="0.22"
-    stroke-width="1"
+    fill="#7b0020"
   >
     DL
   </text>
 
-  <circle
-    cx="49"
-    cy="16"
-    r="4"
+  <circle cx="50" cy="15" r="5" fill="#b20a2c" stroke="#ffffff" stroke-width="2"/>
+
+  <path
+    d="M15 16l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"
     fill="#9be7ff"
-    stroke="#ffffff"
-    stroke-opacity="0.85"
-    stroke-width="1.5"
   />
 </svg>
