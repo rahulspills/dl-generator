@@ -3,14 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
- <title>DL Generator - Liquid Workbench</title>
-<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml" />
-<link rel="shortcut icon" href="/favicon.svg?v=3" type="image/svg+xml" />
-<link rel="apple-touch-icon" href="/favicon.svg?v=3" />
-<meta name="theme-color" content="#00E5FF" />
 
-<link rel="stylesheet" href="style.css" />
+  <title>DL Generator - Liquid Workbench</title>
+
+  <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml" />
+  <link rel="shortcut icon" href="/favicon.svg?v=3" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
+  <meta name="theme-color" content="#00E5FF" />
+
+  <link rel="stylesheet" href="style.css" />
 </head>
+
 <body>
   <main class="workbench">
     <!-- LEFT: INPUT DECK -->
@@ -42,20 +45,21 @@
             aria-pressed="false"
           >
             <span id="themeIcon" class="btn-icon"></span>
+          </button>
 
-<button
-  id="infoBtn"
-  class="info-btn icon-btn"
-  type="button"
-  aria-label="How DLs are generated"
-  title="How DLs are generated"
->
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <circle cx="12" cy="12" r="9"></circle>
-    <path d="M12 11v6"></path>
-    <path d="M12 7.5v.01"></path>
-  </svg>
-</button>
+          <button
+            id="infoBtn"
+            class="info-btn icon-btn"
+            type="button"
+            aria-label="How DLs are generated"
+            title="How DLs are generated"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M12 11v6"></path>
+              <path d="M12 7.5v.01"></path>
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -385,6 +389,33 @@
       </section>
     </aside>
   </main>
+
+  <!-- INFO POPUP -->
+  <div id="infoModal" class="info-modal" hidden>
+    <div
+      class="info-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="infoTitle"
+    >
+      <button id="infoClose" class="info-close" type="button" aria-label="Close">
+        ×
+      </button>
+
+      <p class="eyebrow">Quick Info</p>
+      <h2 id="infoTitle">How DLs are generated</h2>
+
+      <p class="info-text">
+        You enter the header and content. The website sends that text to a secure server,
+        where AI writes fresh DLs from your details. The results are checked for format,
+        banned words, and quality before being shown. No DLs are hardcoded.
+      </p>
+
+      <div class="info-note">
+        Accuracy and original meaning are prioritized over creative wording.
+      </div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>
