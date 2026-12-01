@@ -62,6 +62,10 @@ const els = {
   themePanel: document.getElementById("themePanel"),
   themePresetButtons: Array.from(document.querySelectorAll("[data-theme-preset]")),
 
+  infoBtn: document.getElementById("infoBtn"),
+  infoModal: document.getElementById("infoModal"),
+  infoClose: document.getElementById("infoClose"),
+
   hubToday: document.getElementById("hubToday"),
   hubSession: document.getElementById("hubSession"),
   hubTotal: document.getElementById("hubTotal"),
@@ -162,6 +166,36 @@ els.themePanelToggle.addEventListener("click", () => {
   els.themePanelToggle.setAttribute("aria-expanded", String(willOpen));
   els.themePanelToggle.textContent = willOpen ? "Hide Themes" : "Theme Presets";
 });
+
+/* ---------------- Info Popup ---------------- */
+
+function openInfoModal() {
+  els.infoModal.hidden = false;
+  document.body.classList.add("modal-open");
+}
+
+function closeInfoModal() {
+  els.infoModal.hidden = true;
+  document.body.classList.remove("modal-open");
+}
+
+if (els.infoBtn && els.infoModal && els.infoClose) {
+  els.infoBtn.addEventListener("click", openInfoModal);
+
+  els.infoClose.addEventListener("click", closeInfoModal);
+
+  els.infoModal.addEventListener("click", (event) => {
+    if (event.target === els.infoModal) {
+      closeInfoModal();
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !els.infoModal.hidden) {
+      closeInfoModal();
+    }
+  });
+}
 
 /* ---------------- Focus Mode ---------------- */
 
