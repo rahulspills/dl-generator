@@ -1,0 +1,16 @@
+{
+  "name": "dl-generator",
+  "version": "1.0.0",
+  "description": "DL Generator - Liquid Workbench",
+  "type": "module",
+  "scripts": {
+    "dev": "vercel dev",
+    "build": "echo 'No build step required for static site'"
+  },
+  "keywords": ["dl-generator", "vercel"],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@vercel/analytics": "^1.4.1"
+  }
+}
