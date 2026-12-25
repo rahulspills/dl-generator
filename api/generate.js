@@ -707,6 +707,9 @@ module.exports = async function handler(req, res) {
        body.previous.some(v=>typeof v!=="string"||v.length>100))) ||
       (body.replace != null && (typeof body.replace !== "string" || body.replace.length > 65)))
     return res.status(413).json({error:"Input or previous DL history is too large or invalid."});
+  const mode = body.mode == null ? "auto" : body.mode;
+  if (!["auto","gemini","openrouter"].includes(mode))
+    return res.status(400).json({error:"Choose Auto, Gemini or OpenRouter."});
   const header = cleanText(body.header);
   const content = cleanText(body.content);
   const count = body.count == null ? DEFAULT_COUNT : body.count;
@@ -720,8 +723,13 @@ module.exports = async function handler(req, res) {
     if (!previous.includes(cleanText(body.replace))) previous.push(cleanText(body.replace));
   }
   const keys = { llama: getLlamaKey(), gemini: getGeminiKey() };
-  const providers = [lastWorkingProvider, lastWorkingProvider === "gemini" ? "llama" : "gemini"].filter(p => keys[p]);
-  if (!providers.length) return res.status(503).json({error:"No AI provider is configured. Please contact the site owner."});
+  const providers = (mode === "auto"
+    ? [lastWorkingProvider, lastWorkingProvider === "gemini" ? "llama" : "gemini"]
+    : [mode === "gemini" ? "gemini" : "llama"]).filter(p => keys[p]);
+  if (mode === "openrouter" && keys.llama && !getLlamaBaseCandidates(keys.llama).every(base => {
+    try { return new URL(base).origin === "https://openrouter.ai"; } catch { return false; }
+  })) return res.status(503).json({error:"OpenRouter is not configured. Choose Auto or Gemini."});
+  if (!providers.length) return res.status(503).json({error:mode === "auto" ? "No AI provider is configured. Please contact the site owner." : "The selected AI provider is not configured."});
   const release = admit(req,res);
   if (typeof release !== "function") return;
   try {
@@ -754,8 +762,12 @@ module.exports = async function handler(req, res) {
         failures.push(error.code || "upstream");
         continue;
       }
-      const models = orderedModels(provider, plan.models, provider === "llama" ? LLAMA_MODEL_ENV : GEMINI_MODEL_ENV)
-        .filter(model => {
+      const candidates = mode === "openrouter" && LLAMA_MODEL_ENV
+        ? plan.models.filter(m=>modelKey(m)===modelKey(LLAMA_MODEL_ENV))
+        : orderedModels(provider, plan.models, provider === "llama" ? LLAMA_MODEL_ENV : GEMINI_MODEL_ENV);
+      if (mode === "openrouter" && !candidates.length)
+        return res.status(503).json({error:"The selected free OpenRouter model is unavailable. Try Auto or Gemini."});
+      const models = candidates.filter(model => {
           const until = modelCooldowns.get(provider+":"+modelKey(model));
           if (until > Date.now()) { failures.push("quota"); quotaWaits.push(until); return false; }
           return true;
@@ -779,7 +791,7 @@ module.exports = async function handler(req, res) {
           if (accepted.length > before) {
             used.add(provider);
             workingModels.set(provider,model);
-            lastWorkingProvider = provider;
+            if (mode === "auto") lastWorkingProvider = provider;
           } else { failures.push("validation"); diagnostic(provider,"validation",{code:"no_valid_lines"},model); cursor++; }
           if (accepted.length === count) return res.status(200).json({dls:accepted,provider:[...used].join(" + ")});
         } catch (error) {

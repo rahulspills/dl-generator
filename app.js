@@ -29,6 +29,7 @@ const ICON_SUN = `
 const els = {
   header: document.getElementById("headerInput"),
   content: document.getElementById("contentInput"),
+  modelMode: document.getElementById("modelMode"),
 
   generateBtn: document.getElementById("generateBtn"),
   moreBtn: document.getElementById("moreBtn"),
@@ -100,6 +101,7 @@ let isBusy = false;
 let editingIndex = -1;
 let retryUntil = 0;
 let retryReason = "";
+const providerRetryUntil = new Map();
 
 /* ---------------- Storage Keys ---------------- */
 
@@ -630,6 +632,7 @@ function setBusy(value) {
 function updateControls() {
   const locked = isBusy || editingIndex !== -1;
   els.generateBtn.disabled = locked;
+  els.modelMode.disabled = locked;
   els.moreBtn.disabled = locked || !allDls.length;
   els.clearBtn.disabled = locked;
   els.copyAllBtn.disabled = locked || !allDls.length;
@@ -649,12 +652,21 @@ function dlFormatError(line, index = -1) {
   if (index !== -1 && allDls.some((old,i)=>i!==index && norm(old)===norm(line))) return "This DL already exists.";
   return "";
 }
+function selectedModelMode() {
+  const mode = els.modelMode.value;
+  return ["auto","gemini","openrouter"].includes(mode) ? mode : "auto";
+}
+function providerLabel(provider) {
+  return String(provider || "").split(" + ").map(p=>p==="gemini"?"Gemini":p==="llama"?"OpenRouter":"").filter(Boolean).join(" + ");
+}
 function canGenerate() {
   if (isBusy || editingIndex !== -1) return false;
-  if (Date.now() < retryUntil) {
-    const wait = Math.ceil((retryUntil-Date.now())/1000);
-    setStatus(retryReason === "provider_quota"
-      ? `Free API limit reached. Please try again in ${wait} seconds.`
+  const providerUntil = providerRetryUntil.get(selectedModelMode()) || 0;
+  const until = Math.max(retryUntil,providerUntil);
+  if (Date.now() < until) {
+    const wait = Math.ceil((until-Date.now())/1000);
+    setStatus(until === providerUntil && providerUntil > retryUntil
+      ? `Free API limit reached. Please try again in ${wait} seconds or choose another model.`
       : `Please wait ${wait} seconds before trying again.`,"error");
     return false;
   }
@@ -666,14 +678,16 @@ async function requestDls(payload) {
   try {
     const response = await fetch("/api/generate", {
       method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(payload), signal:controller.signal
+      body:JSON.stringify({...payload,mode:selectedModelMode()}), signal:controller.signal
     });
     const data = await response.json().catch(()=>({}));
     if (!response.ok) {
       if (response.status === 429) {
         retryReason = data.code || "";
         const raw = Number(response.headers.get("Retry-After") || data.retryAfter || 60);
-        retryUntil = Date.now() + (Number.isFinite(raw) && raw>0 ? raw : 60)*1000;
+        const until = Date.now() + (Number.isFinite(raw) && raw>0 ? raw : 60)*1000;
+        if (retryReason === "provider_quota") providerRetryUntil.set(selectedModelMode(),until);
+        else retryUntil = until;
       }
       throw new Error(data.error || (response.status===429 ? "Request limit reached. Try again later." : "Could not generate DLs. Please try again."));
     }
@@ -879,7 +893,7 @@ async function regenerateDl(index, button) {
     allDls[index]=replacement;
     allDlIds[index]=recordGeneratedDls([replacement])[0];
     showWarnings(data.warnings);
-    setStatus("DL regenerated.","success");
+    setStatus(providerLabel(data.provider) ? `DL regenerated · ${providerLabel(data.provider)}.` : "DL regenerated.","success");
   } catch(error) {
     setStatus(error.message || "Could not regenerate. Your original DL was kept.","error");
   } finally { renderResults(); setBusy(false); }
@@ -925,13 +939,15 @@ async function generateDls({ more = false } = {}) {
     renderResults();
     showWarnings(data.warnings);
     const partial = data.partial || dls.length<count;
-    setStatus(partial ? `Generated ${dls.length} valid DLs (partial result).` : "Done.",partial?"info":"success");
+    const provider = providerLabel(data.provider);
+    setStatus(partial ? `Generated ${dls.length} valid DLs (partial result)${provider ? " · "+provider : ""}.` : provider ? `Done · ${provider}.` : "Done.",partial?"info":"success");
   } catch(error) {
     renderResults();
     setStatus(error.message || "Something went wrong.","error");
   } finally { setBusy(false); }
 }
 
+els.modelMode.value = "auto";
 els.generateBtn.addEventListener("click", () => {
   generateDls({ more: false });
 });
