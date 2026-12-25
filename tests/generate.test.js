@@ -15,11 +15,12 @@ const lines = [
 "Our local support services connect residents with useful information"
 ].map(s=>s.slice(0,65).trim());
 assert.ok(lines.every(s=>s.length>=60 && s.length<=65),JSON.stringify(lines.map(s=>[s,s.length])));
-function setup({llama=true,gemini=true,scenario,discoveryFailure,extraGemini=false,manyGemini=false,openrouter=false,selectedModel=true}){
+function setup({llama=true,gemini=true,scenario,discoveryFailure,extraGemini=false,manyGemini=false,groq=false,selectedModel=true,baseOverride=""}){
   delete require.cache[path];
   for(const k of ['LLMA_API_KEY','LLAMA_API_KEY','GEMINI_API_KEY','LLAMA_MODEL','LLMA_MODEL','LLAMA_BASE_URL','LLMA_BASE_URL','LLAMA_API_BASE_URL','GEMINI_MODEL','DL_REQUESTS_PER_MINUTE','DL_REQUESTS_PER_HOUR','DL_GEMINI_CALLS_PER_MINUTE','DL_LLAMA_CALLS_PER_MINUTE']) delete process.env[k];
-  if(llama) {process.env.LLAMA_API_KEY=openrouter?'sk-or-test':'gsk_mock';}
-  if(openrouter) process.env.LLAMA_MODEL='prime-intellect/intellect-4:free';
+  if(llama) {process.env.LLAMA_API_KEY='gsk_mock';}
+  if(groq) process.env.LLAMA_MODEL='openai/gpt-oss-20b';
+  if(baseOverride) process.env.LLAMA_BASE_URL=baseOverride;
   if(gemini) process.env.GEMINI_API_KEY='mock';
   const calls=[];
   global.fetch=async(url,opts={})=>{
@@ -32,7 +33,7 @@ function setup({llama=true,gemini=true,scenario,discoveryFailure,extraGemini=fal
       {name:"models/gemini-3.5-flash-lite",supportedGenerationMethods:["generateContent"]},
       ...(extraGemini?[{name:"models/gemini-3.1-flash-lite",supportedGenerationMethods:["generateContent"]}]:[]),
       ...(manyGemini?["gemini-2.5-flash-lite","gemini-3-flash"].map(name=>({name:"models/"+name,supportedGenerationMethods:["generateContent"]})):[])
-    ]}:{data:openrouter?[{id:"other/test:free"},{id:"paid/model"},...(selectedModel?[{id:"prime-intellect/intellect-4:free"}]:[])]:[{id:"llama-3.3-70b-versatile"}]});
+    ]}:{data:groq?[{id:"openai/gpt-oss-120b"},{id:"paid/model"},...(selectedModel?[{id:"openai/gpt-oss-20b"}]:[])]:[{id:"openai/gpt-oss-20b"}]});
     const result=await scenario({provider,calls,url,body:JSON.parse(opts.body)});
     if(typeof result==="number") return new Response("private upstream error",{status:result});
     return Response.json(provider==="gemini"?{candidates:[{content:{parts:[{text:result}]}}]}:{choices:[{message:{content:result}}]});
@@ -165,35 +166,46 @@ test("valid partial results stay visible when provider quota is reached",async()
   assert.ok(r.body.warnings.some(w=>w.includes("Free API limit reached")));
 });
 
-test("manual Gemini never falls back to OpenRouter",async()=>{
-  const {run,calls}=setup({openrouter:true,scenario:({provider})=>provider==="gemini"?429:lines.join("\n")});
+test("manual Gemini never falls back to Groq",async()=>{
+  const {run,calls}=setup({groq:true,scenario:({provider})=>provider==="gemini"?429:lines.join("\n")});
   const r=await run(2,[],{body:{content:source,count:2,mode:"gemini"}});
   assert.equal(r.status,429);assert.equal(r.body.code,"provider_quota");assert.ok(calls.every(c=>c.provider==="gemini"));
 });
-test("manual OpenRouter selects only configured free model; Auto still begins with Gemini",async()=>{
-  const {run,calls}=setup({openrouter:true,scenario:()=>lines.join("\n")});
+test("manual Groq selects only configured free model; Auto still begins with Gemini",async()=>{
+  const {run,calls}=setup({groq:true,scenario:()=>lines.join("\n")});
   for(let count=1;count<=10;count++){
-    const r=await run(count,[],{body:{content:source,count,mode:"openrouter"}});
+    const r=await run(count,[],{body:{content:source,count,mode:"groq"}});
     assert.equal(r.status,200);assert.equal(r.body.provider,"llama");assert.equal(r.body.dls.length,count);
   }
   assert.ok(calls.every(c=>c.provider==="llama"));
-  assert.ok(calls.filter(c=>!c.discovery).every(c=>JSON.parse(c.body).model==="prime-intellect/intellect-4:free"));
+  assert.ok(calls.filter(c=>!c.discovery).every(c=>JSON.parse(c.body).model==="openai/gpt-oss-20b"));
   const auto=await run(1);assert.equal(auto.body.provider,"gemini");
 });
-test("manual OpenRouter rate limit is not masked by Gemini; Gemini remains usable",async()=>{
-  const {run,calls}=setup({openrouter:true,scenario:({provider})=>provider==="llama"?429:lines.join("\n")});
-  const r=await run(2,[],{body:{content:source,count:2,mode:"openrouter"}});
+test("manual Groq rate limit is not masked by Gemini; Gemini remains usable",async()=>{
+  const {run,calls}=setup({groq:true,scenario:({provider})=>provider==="llama"?429:lines.join("\n")});
+  const r=await run(2,[],{body:{content:source,count:2,mode:"groq"}});
   assert.equal(r.status,429);assert.ok(calls.every(c=>c.provider==="llama"));
   const gemini=await run(2,[],{body:{content:source,count:2,mode:"gemini"}});
   assert.equal(gemini.status,200);assert.equal(gemini.body.provider,"gemini");
 });
-test("manual OpenRouter unavailable model is not silently substituted",async()=>{
-  const {run,calls}=setup({openrouter:true,selectedModel:false,scenario:()=>lines[0]});
-  const r=await run(1,[],{body:{content:source,count:1,mode:"openrouter"}});
-  assert.equal(r.status,503);assert.match(r.body.error,/selected free OpenRouter model/);assert.ok(calls.every(c=>c.discovery));
+test("manual Groq unavailable model is not silently substituted",async()=>{
+  const {run,calls}=setup({groq:true,selectedModel:false,scenario:()=>lines[0]});
+  const r=await run(1,[],{body:{content:source,count:1,mode:"groq"}});
+  assert.equal(r.status,503);assert.match(r.body.error,/selected free Groq model/);assert.ok(calls.every(c=>c.discovery));
 });
 test("invalid provider selection rejected before any provider calls",async()=>{
   const {run,calls}=setup({scenario:()=>lines[0]});
   const r=await run(1,[],{body:{content:source,count:1,mode:"paid"}});
   assert.equal(r.status,400);assert.equal(calls.length,0);
+});
+
+test("Groq key stays on issuer host even with stale OpenRouter URL",async()=>{
+  const {run,calls}=setup({groq:true,baseOverride:"https://openrouter.ai/api/v1",scenario:()=>lines[0]});
+  const r=await run(1,[],{body:{content:source,count:1,mode:"groq"}});
+  assert.equal(r.status,200);
+  assert.ok(calls.every(c=>c.url.startsWith("https://api.groq.com/openai/v1/")));
+  const payload=JSON.parse(calls.find(c=>!c.discovery).body);
+  assert.equal(payload.model,"openai/gpt-oss-20b");
+  assert.equal(payload.reasoning_effort,"low");
+  assert.equal(payload.max_completion_tokens,2048);
 });

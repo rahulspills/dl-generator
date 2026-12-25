@@ -223,35 +223,15 @@ function normalizeBaseUrl(value) {
 }
 
 function getLlamaBaseCandidates(apiKey) {
-  const explicit = normalizeBaseUrl(
-    process.env.LLAMA_BASE_URL ||
-      process.env.LLMA_BASE_URL ||
-      process.env.LLAMA_API_BASE_URL ||
-      ""
-  );
-
-  if (explicit) {
-    return [explicit];
-  }
-
   const key = String(apiKey || "").toLowerCase();
-
-  if (key.startsWith("gsk_")) {
-    return ["https://api.groq.com/openai/v1"];
-  }
-
-  if (key.startsWith("sk-or")) {
-    return ["https://openrouter.ai/api/v1"];
-  }
-
-  if (key.startsWith("csk-")) {
-    return ["https://api.cerebras.ai/v1"];
-  }
-
-  return [
-    normalizeBaseUrl(LLAMA_DEFAULT_BASE),
-    normalizeBaseUrl("https://api.llama-api.com")
-  ];
+  if (key.startsWith("gsk_")) return ["https://api.groq.com/openai/v1"];
+  if (key.startsWith("sk-or")) return ["https://openrouter.ai/api/v1"];
+  if (key.startsWith("csk-")) return ["https://api.cerebras.ai/v1"];
+  const explicit = normalizeBaseUrl(
+    process.env.LLAMA_BASE_URL || process.env.LLMA_BASE_URL || process.env.LLAMA_API_BASE_URL || ""
+  );
+  if (explicit) return [explicit];
+  return [normalizeBaseUrl(LLAMA_DEFAULT_BASE),normalizeBaseUrl("https://api.llama-api.com")];
 }
 
 function isTextModel(modelId) {
@@ -574,6 +554,9 @@ ${JSON.stringify({header,content,avoid:previous.slice(-50),replace:replace||unde
 
 function eligibleLlama(model, base) {
   if (!isTextModel(model)) return false;
+  // Groq free-plan text models published in its rate-limit documentation.
+  if (new URL(base).hostname === "api.groq.com")
+    return ["openai/gpt-oss-20b","openai/gpt-oss-120b","qwen/qwen3.8-27b"].includes(modelKey(model));
   // OpenRouter has paid models alongside explicit free routes.
   if (new URL(base).hostname === "openrouter.ai") return /:free$/i.test(model);
   // Stay on the existing provider and text-model families; never introduce new services.
@@ -656,10 +639,11 @@ async function callProvider(provider, key, base, model, prompt, deadline) {
     }, deadline);
     return (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("\n");
   }
+  const groq = new URL(base).hostname === "api.groq.com";
   const data = await fetchJson(base + "/chat/completions", {
     method:"POST", headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
     body: JSON.stringify({model,messages:[{role:"system",content:system},{role:"user",content:prompt}],
-      temperature:0.45,max_tokens:1200})
+      temperature:0.45,...(groq ? {max_completion_tokens:2048,reasoning_effort:"low"} : {max_tokens:1200})})
   }, deadline);
   return data.choices?.[0]?.message?.content || "";
 }
@@ -708,8 +692,8 @@ module.exports = async function handler(req, res) {
       (body.replace != null && (typeof body.replace !== "string" || body.replace.length > 65)))
     return res.status(413).json({error:"Input or previous DL history is too large or invalid."});
   const mode = body.mode == null ? "auto" : body.mode;
-  if (!["auto","gemini","openrouter"].includes(mode))
-    return res.status(400).json({error:"Choose Auto, Gemini or OpenRouter."});
+  if (!["auto","gemini","groq"].includes(mode))
+    return res.status(400).json({error:"Choose Auto, Gemini or Groq. Refresh the page if needed."});
   const header = cleanText(body.header);
   const content = cleanText(body.content);
   const count = body.count == null ? DEFAULT_COUNT : body.count;
@@ -726,9 +710,9 @@ module.exports = async function handler(req, res) {
   const providers = (mode === "auto"
     ? [lastWorkingProvider, lastWorkingProvider === "gemini" ? "llama" : "gemini"]
     : [mode === "gemini" ? "gemini" : "llama"]).filter(p => keys[p]);
-  if (mode === "openrouter" && keys.llama && !getLlamaBaseCandidates(keys.llama).every(base => {
-    try { return new URL(base).origin === "https://openrouter.ai"; } catch { return false; }
-  })) return res.status(503).json({error:"OpenRouter is not configured. Choose Auto or Gemini."});
+  if (mode === "groq" && keys.llama && !getLlamaBaseCandidates(keys.llama).every(base => {
+    try { return new URL(base).origin === "https://api.groq.com"; } catch { return false; }
+  })) return res.status(503).json({error:"Groq is not configured. Choose Auto or Gemini."});
   if (!providers.length) return res.status(503).json({error:mode === "auto" ? "No AI provider is configured. Please contact the site owner." : "The selected AI provider is not configured."});
   const release = admit(req,res);
   if (typeof release !== "function") return;
@@ -762,11 +746,11 @@ module.exports = async function handler(req, res) {
         failures.push(error.code || "upstream");
         continue;
       }
-      const candidates = mode === "openrouter" && LLAMA_MODEL_ENV
+      const candidates = mode === "groq" && LLAMA_MODEL_ENV
         ? plan.models.filter(m=>modelKey(m)===modelKey(LLAMA_MODEL_ENV))
         : orderedModels(provider, plan.models, provider === "llama" ? LLAMA_MODEL_ENV : GEMINI_MODEL_ENV);
-      if (mode === "openrouter" && !candidates.length)
-        return res.status(503).json({error:"The selected free OpenRouter model is unavailable. Try Auto or Gemini."});
+      if (mode === "groq" && !candidates.length)
+        return res.status(503).json({error:"The selected free Groq model is unavailable. Try Auto or Gemini."});
       const models = candidates.filter(model => {
           const until = modelCooldowns.get(provider+":"+modelKey(model));
           if (until > Date.now()) { failures.push("quota"); quotaWaits.push(until); return false; }

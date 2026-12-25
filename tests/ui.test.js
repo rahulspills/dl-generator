@@ -93,18 +93,18 @@ test("website throttle is never shown as a free API quota error",async()=>{
   assert.equal(s.nodes.statusMsg.textContent,"Done.");
 });
 
-test("model selector sends Auto, Gemini, OpenRouter modes for generation and regeneration",async()=>{
+test("model selector sends Auto, Gemini, Groq modes for generation and regeneration",async()=>{
   const s=setup();s.nodes.contentInput.value=source;
   assert.equal(s.nodes.modelMode.value,"auto");await s.eval("generateDls()");
   assert.equal(s.requests.at(-1).mode,"auto");
   s.nodes.modelMode.value="gemini";await s.eval("generateDls()");
   assert.equal(s.requests.at(-1).mode,"gemini");
-  s.nodes.modelMode.value="openrouter";await s.eval("regenerateDl(1,{textContent:''})");
-  assert.equal(s.requests.at(-1).mode,"openrouter");
+  s.nodes.modelMode.value="groq";await s.eval("regenerateDl(1,{textContent:''})");
+  assert.equal(s.requests.at(-1).mode,"groq");
   assert.equal(s.nodes.modelMode.disabled,false);
 });
 test("quota cooldown is isolated by model choice; site throttle remains global",async()=>{
-  const s=setup();s.nodes.contentInput.value=source;s.nodes.modelMode.value="openrouter";
+  const s=setup();s.nodes.contentInput.value=source;s.nodes.modelMode.value="groq";
   s.mode("quota");await s.eval("generateDls()");
   const before=s.requests.length;await s.eval("generateDls()");assert.equal(s.requests.length,before);
   s.nodes.modelMode.value="gemini";s.mode("normal");await s.eval("generateDls()");assert.equal(s.requests.at(-1).mode,"gemini");

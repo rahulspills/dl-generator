@@ -654,10 +654,10 @@ function dlFormatError(line, index = -1) {
 }
 function selectedModelMode() {
   const mode = els.modelMode.value;
-  return ["auto","gemini","openrouter"].includes(mode) ? mode : "auto";
+  return ["auto","gemini","groq"].includes(mode) ? mode : "auto";
 }
 function providerLabel(provider) {
-  return String(provider || "").split(" + ").map(p=>p==="gemini"?"Gemini":p==="llama"?"OpenRouter":"").filter(Boolean).join(" + ");
+  return String(provider || "").split(" + ").map(p=>p==="gemini"?"Gemini":p==="llama"?"Groq":"").filter(Boolean).join(" + ");
 }
 function canGenerate() {
   if (isBusy || editingIndex !== -1) return false;
