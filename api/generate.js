@@ -40,6 +40,7 @@ const discoveryCache = new Map();
 const workingModels = new Map();
 let lastWorkingProvider = "gemini";
 const cooldowns = new Map();
+const modelCooldowns = new Map();
 const pendingDiscovery = new Map();
 const clients = new Map();
 const providerBudgets = new Map();
@@ -52,9 +53,9 @@ function positiveLimit(name, fallback) {
 function retrySeconds(until) {
   return Math.max(1, Math.ceil((until - Date.now()) / 1000));
 }
-function limited(res, message, seconds) {
+function limited(res, message, seconds, code = "site_throttle") {
   res.setHeader("Retry-After", String(seconds));
-  return res.status(429).json({error: message, retryAfter: seconds});
+  return res.status(429).json({error: message, code, retryAfter: seconds});
 }
 function clientKey(req) {
   // Vercel overwrites this header at its edge; do not trust arbitrary proxy headers locally.
@@ -78,9 +79,9 @@ function admit(req, res) {
   if (state.active >= 2 || activeRequests >= 8)
     return limited(res,"Too many simultaneous generations. Try again shortly.", 5);
   if (state.minute >= positiveLimit("DL_REQUESTS_PER_MINUTE",12))
-    return limited(res,"Request limit reached. Please wait before generating again.",retrySeconds(state.minuteEnd));
+    return limited(res,"Please wait before generating again. The website is temporarily throttling requests.",retrySeconds(state.minuteEnd));
   if (state.hour >= positiveLimit("DL_REQUESTS_PER_HOUR",120))
-    return limited(res,"Hourly request limit reached. Please try again later.",retrySeconds(state.hourEnd));
+    return limited(res,"Website hourly request limit reached. Please try again later.",retrySeconds(state.hourEnd));
   state.minute++; state.hour++; state.active++; activeRequests++;
   return () => { state.active--; activeRequests--; };
 }
@@ -92,11 +93,12 @@ function consumeProviderBudget(provider) {
   }
   // Per warm instance; provider-side quotas remain the final authority.
   if (state.used >= positiveLimit("DL_"+provider.toUpperCase()+"_CALLS_PER_MINUTE",30))
-    throw Object.assign(new Error("Local provider budget reached"),{code:"quota",retryAfter:retrySeconds(state.end)});
+    throw Object.assign(new Error("Local provider budget reached"),{code:"local_budget",retryAfter:retrySeconds(state.end)});
   state.used++;
 }
 function coolProvider(provider,error,phase) {
-  const seconds = error.code === "quota" ? Math.max(30,error.retryAfter || 60)
+  const seconds = error.code === "local_budget" ? (error.retryAfter || 60)
+    : ["quota","discovery_throttle"].includes(error.code) ? Math.max(30,error.retryAfter || 60)
     : ["auth","billing"].includes(error.code) ? 600
     : error.code === "unavailable" && phase === "discovery" ? 300
     : ["timeout","upstream","unavailable","bad_request"].includes(error.code) ? 30 : 0;
@@ -725,24 +727,45 @@ module.exports = async function handler(req, res) {
   try {
     const accepted = [];
     const failures = [];
+    const quotaWaits = [];
+    const localWaits = [];
     const used = new Set();
     const deadline = Date.now() + TOTAL_TIMEOUT_MS;
-    let calls = 0, feedback = "";
+    let calls = 0, feedback = "", quotaFallbackPending = false;
     for (const provider of providers) {
       if (calls >= MAX_TOTAL_CALLS || Date.now() >= deadline) break;
       const cooldown = cooldowns.get(provider);
-      if (cooldown?.until > Date.now()) { failures.push(cooldown.code); continue; }
+      if (cooldown?.until > Date.now()) {
+        failures.push(cooldown.code);
+        if (cooldown.code === "quota") quotaWaits.push(cooldown.until);
+        if (cooldown.code === "local_budget") localWaits.push(cooldown.until);
+        continue;
+      }
       // Reserve time to try the next configured provider if this one is slow.
       const providerDeadline = provider === providers[0] && providers.length > 1
         ? Math.min(deadline, Date.now() + 20000) : deadline;
       let plan;
       try { plan = await discover(provider, keys[provider], providerDeadline); }
-      catch (error) { diagnostic(provider,"discovery",error); coolProvider(provider,error,"discovery"); failures.push(error.code || "upstream"); continue; }
-      const models = orderedModels(provider, plan.models, provider === "llama" ? LLAMA_MODEL_ENV : GEMINI_MODEL_ENV);
+      catch (error) {
+        diagnostic(provider,"discovery",error);
+        // A rate limit on model listing does not confirm text-generation quota exhaustion.
+        if (error.code === "quota") error.code = "discovery_throttle";
+        coolProvider(provider,error,"discovery");
+        failures.push(error.code || "upstream");
+        continue;
+      }
+      const models = orderedModels(provider, plan.models, provider === "llama" ? LLAMA_MODEL_ENV : GEMINI_MODEL_ENV)
+        .filter(model => {
+          const until = modelCooldowns.get(provider+":"+modelKey(model));
+          if (until > Date.now()) { failures.push("quota"); quotaWaits.push(until); return false; }
+          return true;
+        });
       let cursor = 0;
+      const attempted = new Set();
       const maxCalls = provider === "llama" ? MAX_LLAMA_CALLS : MAX_GEMINI_CALLS;
       for (let attempt = 0; attempt < maxCalls && calls < MAX_TOTAL_CALLS && Date.now() < providerDeadline && models.length; attempt++) {
         const model = models[cursor % models.length];
+        attempted.add(modelKey(model));
         const missing = count - accepted.length;
         if (!missing) break;
         calls++;
@@ -762,7 +785,24 @@ module.exports = async function handler(req, res) {
         } catch (error) {
           failures.push(error.code || "upstream");
           diagnostic(provider,"generation",error,model);
-          if (["auth","billing","quota"].includes(error.code)) { coolProvider(provider,error,"generation"); break; }
+          if (error.code === "quota") {
+            // Gemini limits may apply per model. Try another discovered free model first.
+            if (provider === "gemini") {
+              const until = Date.now() + Math.max(30,error.retryAfter || 60)*1000;
+              modelCooldowns.set(provider+":"+modelKey(model),until);
+              quotaWaits.push(until);
+              models.splice(cursor % models.length,1);
+              continue;
+            }
+            coolProvider(provider,error,"generation");
+            quotaWaits.push(cooldowns.get(provider).until);
+            break;
+          }
+          if (["auth","billing","local_budget"].includes(error.code)) {
+            coolProvider(provider,error,"generation");
+            if (error.code === "local_budget") localWaits.push(cooldowns.get(provider).until);
+            break;
+          }
           if (["unavailable","bad_request"].includes(error.code)) {
             workingModels.delete(provider);
             plan.models = plan.models.filter(m=>modelKey(m)!==modelKey(model));
@@ -774,15 +814,22 @@ module.exports = async function handler(req, res) {
           cursor++;
         }
       }
+      if (provider === "gemini" && quotaWaits.length && models.some(m=>!attempted.has(modelKey(m))))
+        quotaFallbackPending = true;
     }
-    if (accepted.length) return res.status(200).json({dls:accepted,provider:[...used].join(" + "),partial:true,
-      warnings:[`Generated ${accepted.length} of ${count} valid DLs. Use More to request additional lines.`]});
     const quota = failures.includes("quota");
     const invalid = failures.includes("validation");
-    if (quota) {
-      const times = providers.map(p=>cooldowns.get(p)).filter(c=>c?.code==="quota" && c.until>Date.now()).map(c=>c.until);
-      return limited(res,"AI quota is temporarily exhausted. Please try again later.",times.length ? retrySeconds(Math.min(...times)) : 60);
-    }
+    const local = failures.includes("local_budget");
+    // Only an upstream 429 (or its active cooldown) can trigger the free API message.
+    // A successful but invalid AI response or local safety limit has its own diagnosis.
+    const quotaOnly = quota && !invalid && !local && !quotaFallbackPending;
+    if (accepted.length) return res.status(200).json({dls:accepted,provider:[...used].join(" + "),partial:true,
+      warnings:[`Generated ${accepted.length} of ${count} valid DLs. Use More to request additional lines.`,
+        ...(quotaOnly?["Free API limit reached. Please try again later."]:[])]});
+    if (local && !invalid) return limited(res,"The website is temporarily slowing requests. Please try again shortly.",
+      localWaits.length ? retrySeconds(Math.min(...localWaits)) : 60,"site_throttle");
+    if (quotaOnly) return limited(res,"Free API limit reached. Please try again later.",
+      quotaWaits.length ? retrySeconds(Math.min(...quotaWaits)) : 60,"provider_quota");
     return res.status(invalid ? 422 : 503).json({error:invalid ?
       "AI could not produce valid 60–65 character DLs. Try adding more source details or requesting fewer DLs." :
       "AI providers are currently unavailable. Please try again later."});

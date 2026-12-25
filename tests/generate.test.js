@@ -15,7 +15,7 @@ const lines = [
 "Our local support services connect residents with useful information"
 ].map(s=>s.slice(0,65).trim());
 assert.ok(lines.every(s=>s.length>=60 && s.length<=65),JSON.stringify(lines.map(s=>[s,s.length])));
-function setup({llama=true,gemini=true,scenario,discoveryFailure}){
+function setup({llama=true,gemini=true,scenario,discoveryFailure,extraGemini=false,manyGemini=false}){
   delete require.cache[path];
   for(const k of ['LLMA_API_KEY','LLAMA_API_KEY','GEMINI_API_KEY','LLAMA_MODEL','LLMA_MODEL','LLAMA_BASE_URL','LLMA_BASE_URL','LLAMA_API_BASE_URL','GEMINI_MODEL','DL_REQUESTS_PER_MINUTE','DL_REQUESTS_PER_HOUR','DL_GEMINI_CALLS_PER_MINUTE','DL_LLAMA_CALLS_PER_MINUTE']) delete process.env[k];
   if(llama) {process.env.LLAMA_API_KEY='gsk_mock';}
@@ -28,9 +28,11 @@ function setup({llama=true,gemini=true,scenario,discoveryFailure}){
     if(discovery && discoveryFailure?.(provider)) return new Response("",{status:discoveryFailure(provider)});
     if(discovery) return Response.json(provider==="gemini"?{models:[
       {name:"models/gemini-pro-paid",supportedGenerationMethods:["generateContent"]},
-      {name:"models/gemini-3.5-flash-lite",supportedGenerationMethods:["generateContent"]}
+      {name:"models/gemini-3.5-flash-lite",supportedGenerationMethods:["generateContent"]},
+      ...(extraGemini?[{name:"models/gemini-3.1-flash-lite",supportedGenerationMethods:["generateContent"]}]:[]),
+      ...(manyGemini?["gemini-2.5-flash-lite","gemini-3-flash"].map(name=>({name:"models/"+name,supportedGenerationMethods:["generateContent"]})):[])
     ]}:{data:[{id:"llama-3.3-70b-versatile"}]});
-    const result=await scenario({provider,calls,body:JSON.parse(opts.body)});
+    const result=await scenario({provider,calls,url,body:JSON.parse(opts.body)});
     if(typeof result==="number") return new Response("private upstream error",{status:result});
     return Response.json(provider==="gemini"?{candidates:[{content:{parts:[{text:result}]}}]}:{choices:[{message:{content:result}}]});
   };
@@ -55,7 +57,7 @@ test('healthy Gemini preferred, repeat excludes previous',async()=>{
   assert.ok(calls.filter(c=>!c.discovery&&c.provider==="gemini").every(c=>c.url.includes("gemini-3.5-flash-lite")));
 });
 test('quota stops retries and returns readable sanitized error',async()=>{
-  const {run,calls}=setup({scenario:()=>429});const r=await run(2);assert.equal(r.status,429);assert.match(r.body.error,/quota/);assert.equal(calls.filter(c=>!c.discovery).length,2);assert.ok(!r.body.error.includes("private"));
+  const {run,calls}=setup({scenario:()=>429});const r=await run(2);assert.equal(r.status,429);assert.equal(r.body.error,"Free API limit reached. Please try again later.");assert.equal(r.body.code,"provider_quota");assert.equal(calls.filter(c=>!c.discovery).length,2);assert.ok(!r.body.error.includes("private"));
 });
 test('partial result returned rather than losing valid lines',async()=>{
   const {run}=setup({scenario:()=>lines[0]});const r=await run(3);assert.equal(r.status,200);assert.equal(r.body.partial,true);assert.deepEqual(r.body.dls,[lines[0]]);assert.ok(r.body.warnings.length);
@@ -90,7 +92,7 @@ test("request rate limit, Retry-After, and per-IP isolation",async()=>{
   process.env.DL_REQUESTS_PER_MINUTE="2";
   for(let i=0;i<2;i++) assert.equal((await run(1)).status,200);
   const n=calls.length, limited=await run(1);
-  assert.equal(limited.status,429); assert.ok(Number(limited.headers["Retry-After"])>0);
+  assert.equal(limited.status,429); assert.equal(limited.body.code,"site_throttle"); assert.doesNotMatch(limited.body.error,/Free API limit reached/); assert.ok(Number(limited.headers["Retry-After"])>0);
   assert.equal(calls.length,n);
   assert.equal((await run(1,[],{socket:{remoteAddress:"127.0.0.2"}})).status,200);
 });
@@ -98,8 +100,10 @@ test("provider budget prevents further paid/quota-consuming calls",async()=>{
   const {run,calls}=setup({llama:false,scenario:()=>lines[0]});
   process.env.DL_GEMINI_CALLS_PER_MINUTE="1";
   assert.equal((await run(1)).status,200);
-  assert.equal((await run(1)).status,429);
-  assert.equal((await run(1)).status,429);
+  for (let i=0;i<2;i++) {
+    const r=await run(1); assert.equal(r.status,429);
+    assert.equal(r.body.code,"site_throttle"); assert.doesNotMatch(r.body.error,/Free API limit reached/);
+  }
   assert.equal(calls.filter(c=>!c.discovery).length,1);
 });
 test("concurrent requests share discovery and reject third from same client",async()=>{
@@ -121,4 +125,41 @@ test("individual replacement includes original in prompt and avoids duplicates",
   const r=await run(1,[],{body:{content:source,count:1,previous:[lines[0]],replace:lines[0]}});
   assert.equal(r.body.dls[0],lines[1]);
   assert.match(calls.find(c=>!c.discovery).body,/Regenerate the supplied DL/);
+});
+
+test("Gemini model quota falls back to another free model without a false error",async()=>{
+  const {run,calls}=setup({llama:false,extraGemini:true,scenario:({url})=>url.includes("3.5-flash-lite")?429:lines.join("\n")});
+  const r=await run(3); assert.equal(r.status,200);assert.equal(r.body.dls.length,3);
+  assert.equal((await run(2)).status,200);
+  assert.equal(calls.filter(c=>!c.discovery&&c.url.includes("3.5-flash-lite")).length,1);
+});
+test("confirmed provider quota message persists during provider cooldown",async()=>{
+  const {run,calls}=setup({llama:false,extraGemini:true,scenario:()=>429});
+  for(let i=0;i<2;i++){
+    const r=await run(1);assert.equal(r.status,429);assert.equal(r.body.code,"provider_quota");
+    assert.equal(r.body.error,"Free API limit reached. Please try again later.");
+  }
+  assert.equal(calls.filter(c=>!c.discovery).length,2);
+});
+test("discovery rate limit is not a confirmed generation quota error",async()=>{
+  const {run}=setup({llama:false,discoveryFailure:()=>429,scenario:()=>lines[0]});
+  for(let i=0;i<2;i++){
+    const r=await run(1);assert.equal(r.status,503);
+    assert.doesNotMatch(r.body.error,/Free API limit reached/);
+  }
+});
+test("validation or unavailable errors are not called free quota exhaustion",async()=>{
+  const {run}=setup({extraGemini:true,scenario:({url,provider})=>provider==="llama"?503:url.includes("3.5-flash-lite")?429:"too short"});
+  const r=await run(1);assert.equal(r.status,422);assert.doesNotMatch(r.body.error,/Free API limit reached/);
+});
+
+test("retry budget does not claim all free models exhausted while another remains",async()=>{
+  const {run}=setup({llama:false,extraGemini:true,manyGemini:true,scenario:({url})=>url.includes("/gemini-3-flash:")?lines.join("\n"):429});
+  const first=await run(1);assert.equal(first.status,503);assert.doesNotMatch(first.body.error,/Free API limit reached/);
+  const next=await run(1);assert.equal(next.status,200);assert.equal(next.body.dls.length,1);
+});
+test("valid partial results stay visible when provider quota is reached",async()=>{
+  let i=0;const {run}=setup({llama:false,scenario:()=>++i===1?lines[0]:429});
+  const r=await run(2);assert.equal(r.status,200);assert.deepEqual(r.body.dls,[lines[0]]);
+  assert.ok(r.body.warnings.some(w=>w.includes("Free API limit reached")));
 });

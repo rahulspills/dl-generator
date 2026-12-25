@@ -99,6 +99,7 @@ let allDlSources = [];
 let isBusy = false;
 let editingIndex = -1;
 let retryUntil = 0;
+let retryReason = "";
 
 /* ---------------- Storage Keys ---------------- */
 
@@ -651,7 +652,10 @@ function dlFormatError(line, index = -1) {
 function canGenerate() {
   if (isBusy || editingIndex !== -1) return false;
   if (Date.now() < retryUntil) {
-    setStatus(`Please wait ${Math.ceil((retryUntil-Date.now())/1000)} seconds before trying again.`,"error");
+    const wait = Math.ceil((retryUntil-Date.now())/1000);
+    setStatus(retryReason === "provider_quota"
+      ? `Free API limit reached. Please try again in ${wait} seconds.`
+      : `Please wait ${wait} seconds before trying again.`,"error");
     return false;
   }
   return true;
@@ -667,6 +671,7 @@ async function requestDls(payload) {
     const data = await response.json().catch(()=>({}));
     if (!response.ok) {
       if (response.status === 429) {
+        retryReason = data.code || "";
         const raw = Number(response.headers.get("Retry-After") || data.retryAfter || 60);
         retryUntil = Date.now() + (Number.isFinite(raw) && raw>0 ? raw : 60)*1000;
       }

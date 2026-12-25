@@ -39,7 +39,7 @@ function setup(){
   const requests=[];let mode="normal";
   const context=vm.createContext({document,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval:()=>0,clearInterval(){},setTimeout,clearTimeout,AbortController,Intl,Date,Math,console,JSON,fetch:async(url,opts)=>{
     const payload=JSON.parse(opts.body);requests.push(payload);
-    return mode==="error"?Response.json({error:"Provider unavailable."},{status:503}):mode==="quota"?Response.json({error:"Quota exhausted."},{status:429,headers:{"Retry-After":"60"}}):Response.json({dls:payload.replace?[lines[3]]:lines.slice(0,payload.count)});
+    return mode==="error"?Response.json({error:"Provider unavailable."},{status:503}):mode==="quota"?Response.json({error:"Free API limit reached. Please try again later.",code:"provider_quota"},{status:429,headers:{"Retry-After":"60"}}):mode==="throttle"?Response.json({error:"The website is temporarily slowing requests.",code:"site_throttle"},{status:429,headers:{"Retry-After":"5"}}):Response.json({dls:payload.replace?[lines[3]]:lines.slice(0,payload.count)});
   }});
   vm.runInContext(fs.readFileSync(require.resolve("../app.js"),"utf8"),context);
   return {nodes,document,requests,storage,context,mode:m=>mode=m,eval:code=>vm.runInContext(code,context)};
@@ -79,5 +79,16 @@ test("regeneration uses original source, replaces only target, preserves old his
   assert.equal(s.nodes.statusMsg.textContent,"Provider unavailable.");
   s.mode("quota");await s.eval("regenerateDl(0,{textContent:''})");
   const before=s.requests.length;await s.eval("regenerateDl(0,{textContent:''})");
+  assert.equal(s.requests.length,before);assert.match(s.nodes.statusMsg.textContent,/Free API limit reached.*seconds/);
+});
+
+test("website throttle is never shown as a free API quota error",async()=>{
+  const s=setup();s.nodes.contentInput.value=source;
+  s.mode("throttle");await s.eval("generateDls()");
+  assert.equal(s.nodes.statusMsg.textContent,"The website is temporarily slowing requests.");
+  const before=s.requests.length;await s.eval("generateDls()");
   assert.equal(s.requests.length,before);assert.match(s.nodes.statusMsg.textContent,/Please wait/);
+  assert.doesNotMatch(s.nodes.statusMsg.textContent,/Free API limit reached/);
+  s.eval("retryUntil=0");s.mode("normal");await s.eval("generateDls()");
+  assert.equal(s.nodes.statusMsg.textContent,"Done.");
 });
