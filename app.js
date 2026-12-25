@@ -775,7 +775,7 @@ async function generateDls({ more = false } = {}) {
 
   const header = els.header.value.trim();
   const content = els.content.value.trim();
-  const previous = more ? [...allDls] : [];
+  const previous = more ? allDls.slice(-500) : [];
 
   if (!content) {
     setStatus("Please enter content first.", "error");
@@ -828,7 +828,7 @@ async function generateDls({ more = false } = {}) {
 
     renderResults();
     showWarnings(data.warnings);
-    setStatus("Done.", "success");
+    setStatus(data.partial ? `Generated ${dls.length} valid DLs (partial result).` : "Done.", data.partial ? "info" : "success");
   } catch (error) {
     renderResults();
     setStatus(error.message || "Something went wrong.", "error");
@@ -1178,3 +1178,4 @@ updateHistoryFilterButton();
 resetTimerPreview();
 updateSelectedCountLabel();
 renderResults();
+

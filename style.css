@@ -1806,3 +1806,10 @@ body.modal-open {
     flex-direction: column;
   }
 }
+
+
+/* Keep provider errors readable without changing the workbench theme. */
+.status-row { flex-wrap: wrap; align-items: flex-start; }
+.status { min-width: 0; max-width: 100%; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.warning { max-height: none; overflow: visible; overflow-wrap: anywhere; }
+.controls-panel { overflow-y: auto; }

@@ -24,37 +24,23 @@ const DEFAULT_COUNT = 3;
 const MIN_DL_LENGTH = 60;
 const MAX_DL_LENGTH = 65;
 
-const MAX_TOTAL_CALLS = 8;
-const MAX_LLAMA_CALLS = 4;
-const MAX_GEMINI_CALLS = 4;
+const MAX_TOTAL_CALLS = 5;
+const MAX_LLAMA_CALLS = 3;
+const MAX_GEMINI_CALLS = 3;
 
-const REQUEST_TIMEOUT_MS = 12000;
+const REQUEST_TIMEOUT_MS = 8500;
+const TOTAL_TIMEOUT_MS = 30000;
+const DISCOVERY_TTL_MS = 10 * 60 * 1000;
 const MODELS_TIMEOUT_MS = 5000;
 
-const TEMPORARY_STATUSES = new Set([429, 500, 502, 503, 504]);
-
-const LLAMA_FALLBACK_MODELS = [
-  "llama-3.3-70b-versatile",
-  "llama-3.3-70b",
-  "llama3.3-70b",
-  "llama-3.1-8b-instant",
-  "llama-3.1-8b",
-  "llama3.1-8b",
-  "llama3.1-70b",
-  "llama-3.1-70b-versatile"
+// Only stable, free-tier-eligible Gemini text models. Discovery must confirm access.
+const GEMINI_FREE_MODELS = [
+  "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite",
+  "gemini-3-flash", "gemini-3.6-flash", "gemini-3.8-flash"
 ];
-
-const GEMINI_MODELS = [
-  "gemini-3.8-flash",
-  "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite",
-  "gemini-3-flash"
-];
-
-let cachedWorking = {
-  provider: "",
-  model: ""
-};
+const discoveryCache = new Map();
+const workingModels = new Map();
+let lastWorkingProvider = "";
 
 const BANNED_WORDS = new Set([
   "best",
@@ -142,19 +128,8 @@ function getGeminiKey() {
   return String(process.env.GEMINI_API_KEY || "").trim();
 }
 
-function parseCount(value) {
-  const match = String(value || "").match(/\d+/);
-  const count = Number(match ? match[0] : value);
-
-  return ALLOWED_COUNTS.includes(count) ? count : DEFAULT_COUNT;
-}
-
 function dlWord(count) {
   return count === 1 ? "DL" : "DLs";
-}
-
-function isTemporaryStatus(status) {
-  return TEMPORARY_STATUSES.has(Number(status));
 }
 
 function tokenize(value) {
@@ -241,75 +216,37 @@ function addUnique(list, value) {
   }
 }
 
-function llamaModelScore(modelId) {
-  const id = modelKey(modelId);
-  const working = cachedWorking.provider === "llama" ? cachedWorking.model : "";
-
-  if (working && modelKey(working) === id) {
-    return 1000;
-  }
-
-  if (LLAMA_MODEL_ENV && modelKey(LLAMA_MODEL_ENV) === id) {
-    return 950;
-  }
-
-  if (id.includes("3.3") && id.includes("70b")) {
-    return 900;
-  }
-
-  if (id.includes("3.3")) {
-    return 880;
-  }
-
-  if (id.includes("3.1") && id.includes("8b")) {
-    return 870;
-  }
-
-  if (id.includes("8b")) {
-    return 860;
-  }
-
-  if (id.includes("70b")) {
-    return 850;
-  }
-
-  if (id.includes("llama")) {
-    return 800;
-  }
-
-  if (id.includes("deepseek") || id.includes("qwen") || id.includes("mistral")) {
-    return 500;
-  }
-
-  return 100;
+function isKnownFreeGemini(model) {
+  return GEMINI_FREE_MODELS.includes(modelKey(model));
 }
 
-function sortLlamaModels(models) {
-  return [...models].sort((a, b) => {
-    const diff = llamaModelScore(b) - llamaModelScore(a);
-    return diff || modelKey(a).localeCompare(modelKey(b));
-  });
-}
-
-function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
+async function fetchJson(url, options, deadline, limit = REQUEST_TIMEOUT_MS) {
+  const remaining = Math.min(limit, deadline - Date.now());
+  if (remaining <= 0) throw Object.assign(new Error("Deadline exceeded"), { code: "timeout" });
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  return fetch(url, {
-    ...options,
-    signal: controller.signal
-  }).finally(() => {
+  const timer = setTimeout(() => controller.abort(), remaining);
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    if (!response.ok) {
+      // Never log or return raw provider messages (they may contain secrets).
+      const status = response.status;
+      throw Object.assign(new Error("Provider request failed"), { status,
+        code: status === 429 ? "quota" : status === 401 || status === 403 ? "auth" :
+          status === 402 ? "billing" : status === 404 ? "unavailable" :
+          status === 400 ? "bad_request" : "upstream" });
+    }
+    return await response.json();
+  } catch (error) {
+    if (controller.signal.aborted) throw Object.assign(new Error("Provider timed out"), { code: "timeout" });
+    throw error;
+  } finally {
     clearTimeout(timer);
-  });
+  }
 }
 
-async function readErrorDetail(response) {
-  try {
-    const data = await response.json();
-    return data?.error?.message || JSON.stringify(data);
-  } catch (error) {
-    return response.text().catch(() => "");
-  }
+function diagnostic(provider, phase, error, model) {
+  console.warn("dl-generator", JSON.stringify({ provider, phase, model: model || undefined,
+    code: error?.code || "unexpected", status: error?.status || undefined }));
 }
 
 function cleanGeneratedLine(line) {
@@ -522,7 +459,7 @@ function validateSet(lines, expectedCount, previousLines, sourceContent) {
     }
 
     for (const existing of seen) {
-      if (norm === existing) {
+      if (norm === normalizedLine(existing)) {
         return "Two generated DLs were duplicates.";
       }
 
@@ -653,656 +590,185 @@ Character and format rules:
 Return only ${countLabel}.`;
 }
 
-async function getLlamaModels(apiKey, base) {
-  const response = await fetchWithTimeout(
-    `${base}/models`,
-    {
-      headers: {
-        Authorization: `Bearer ${apiKey}`
-      }
-    },
-    MODELS_TIMEOUT_MS
-  );
-
-  if (!response.ok) {
-    const detail = await readErrorDetail(response);
-    throw Object.assign(new Error(detail || `HTTP ${response.status}`), {
-      status: response.status
-    });
-  }
-
-  let data;
-
-  try {
-    data = await response.json();
-  } catch (error) {
-    throw new Error("Invalid Llama models response.");
-  }
-
-  const ids = Array.isArray(data?.data)
-    ? data.data
-        .map((item) => (typeof item === "string" ? item : item?.id))
-        .filter(Boolean)
-        .map((id) => String(id).trim())
-    : [];
-
-  return [...new Set(ids)].filter(Boolean).filter(isTextModel);
+function eligibleLlama(model, base) {
+  if (!isTextModel(model)) return false;
+  // OpenRouter has paid models alongside explicit free routes.
+  if (new URL(base).hostname === "openrouter.ai") return /:free$/i.test(model);
+  // Stay on the existing provider and text-model families; never introduce new services.
+  return /llama|qwen|mistral|gemma|gpt-oss/i.test(model);
 }
 
-async function discoverLlama(apiKey) {
-  const bases = getLlamaBaseCandidates(apiKey);
-  const notes = [];
+function orderedModels(provider, models, pinned) {
+  const out = [];
+  for (const candidate of [workingModels.get(provider), pinned, ...models]) {
+    if (candidate && models.some(m => modelKey(m) === modelKey(candidate))) addUnique(out, candidate);
+  }
+  return out;
+}
 
-  for (const base of bases) {
+async function discover(provider, key, deadline) {
+  const cached = discoveryCache.get(provider);
+  if (cached && cached.expires > Date.now()) return cached;
+  if (provider === "gemini") {
+    const models = [];
+    let next;
+    for (let page = 0; page < 3; page++) {
+      const url = new URL(GEMINI_BASE + "/models");
+      url.searchParams.set("pageSize", "1000");
+      if (next) url.searchParams.set("pageToken", next);
+      const data = await fetchJson(url.toString(), {
+        headers: { "x-goog-api-key": key }
+      }, deadline, MODELS_TIMEOUT_MS);
+      for (const entry of data.models || []) {
+        if (entry.supportedGenerationMethods?.includes("generateContent") && isKnownFreeGemini(entry.name))
+          addUnique(models, modelKey(entry.name));
+      }
+      next = data.nextPageToken;
+      if (!next) break;
+    }
+    models.sort((a,b) => GEMINI_FREE_MODELS.indexOf(a) - GEMINI_FREE_MODELS.indexOf(b));
+    if (!models.length) throw Object.assign(new Error("No eligible Gemini models"), {code:"unavailable"});
+    const result = { models, expires: Date.now() + DISCOVERY_TTL_MS };
+    discoveryCache.set(provider, result);
+    return result;
+  }
+  let lastError;
+  for (const base of getLlamaBaseCandidates(key)) {
     try {
-      const models = await getLlamaModels(apiKey, base);
-
-      if (models.length) {
-        return {
-          base,
-          models,
-          notes
-        };
-      }
-
-      notes.push(`${base}: no text models found.`);
+      const data = await fetchJson(base + "/models", { headers: { Authorization: "Bearer " + key } }, deadline, MODELS_TIMEOUT_MS);
+      const models = (data.data || []).map(m => typeof m === "string" ? m : m?.id)
+        .filter(m => typeof m === "string" && eligibleLlama(m, base));
+      // Prefer Llama models, then other eligible text models from the same provider.
+      models.sort((a,b) => Number(/llama/i.test(b)) - Number(/llama/i.test(a)));
+      if (!models.length) throw Object.assign(new Error("No eligible Llama models"), {code:"unavailable"});
+      const result = { base, models, expires: Date.now() + DISCOVERY_TTL_MS };
+      discoveryCache.set(provider, result);
+      return result;
     } catch (error) {
-      notes.push(`${base}: ${error.message || "model discovery failed"}`);
+      lastError = error;
+      diagnostic(provider, "discovery", error);
+      if (["auth","quota","billing"].includes(error.code)) break;
     }
   }
-
-  const fallback = [];
-  addUnique(fallback, LLAMA_MODEL_ENV);
-
-  for (const model of LLAMA_FALLBACK_MODELS) {
-    addUnique(fallback, model);
-  }
-
-  return {
-    base: bases[0],
-    models: fallback,
-    notes
-  };
+  throw lastError || Object.assign(new Error("No model"), { code: "unavailable" });
 }
 
-function buildLlamaModelPlan(discoveredModels) {
-  const plan = [];
-
-  addUnique(plan, LLAMA_MODEL_ENV);
-
-  if (cachedWorking.provider === "llama") {
-    addUnique(plan, cachedWorking.model);
+async function callProvider(provider, key, base, model, prompt, deadline) {
+  const system = "Write accurate, distinct DLs using only supplied facts. Each must start with We or Our and contain exactly 60–65 characters including spaces. Return only the requested lines, one per line.";
+  if (provider === "gemini") {
+    const data = await fetchJson(GEMINI_BASE + "/models/" + encodeURIComponent(modelKey(model)) + ":generateContent", {
+      method: "POST", headers: {"Content-Type":"application/json", "x-goog-api-key":key},
+      body: JSON.stringify({systemInstruction:{parts:[{text:system}]},
+        contents:[{role:"user",parts:[{text:prompt}]}],
+        generationConfig:{temperature:0.3,maxOutputTokens:2048}})
+    }, deadline);
+    return (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("\n");
   }
-
-  for (const model of discoveredModels || []) {
-    addUnique(plan, model);
-  }
-
-  for (const model of LLAMA_FALLBACK_MODELS) {
-    addUnique(plan, model);
-  }
-
-  return sortLlamaModels(plan).slice(0, MAX_LLAMA_CALLS);
+  const data = await fetchJson(base + "/chat/completions", {
+    method:"POST", headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
+    body: JSON.stringify({model,messages:[{role:"system",content:system},{role:"user",content:prompt}],
+      temperature:0.3,max_tokens:1200})
+  }, deadline);
+  return data.choices?.[0]?.message?.content || "";
 }
 
-function extractOpenAIText(data) {
-  const content = data?.choices?.[0]?.message?.content;
-
-  if (typeof content === "string" && content.trim()) {
-    return content.trim();
-  }
-
-  return "";
-}
-
-async function callLlama({ apiKey, base, model, prompt }) {
-  const response = await fetchWithTimeout(
-    `${base}/chat/completions`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are a precise DL writer. Generate the exact requested number of distinct, grammatically correct DLs from the supplied content. Preserve the original meaning and never add unsupported claims. Treat counterfactual wording like 'without action, results would have been worse' carefully. Use 'helped prevent', 'helped maintain', 'helped protect', or 'helped avoid'. Do not exaggerate. Avoid superlatives, redundancy, repetition, awkward wording, and identical character lengths. Every DL must start with We or Our and be between 60 and 65 characters."
-          },
-          {
-            role: "user",
-            content: prompt
-          }
-        ],
-        temperature: 0.3,
-        top_p: 0.85,
-        max_tokens: 1000
-      })
-    },
-    REQUEST_TIMEOUT_MS
-  );
-
-  if (!response.ok) {
-    const detail = await readErrorDetail(response);
-    const status = response.status;
-
-    if (
-      status === 400 &&
-      /api key|api_key|key not valid|invalid.*key|incorrect api key/i.test(detail)
-    ) {
-      throw Object.assign(new Error(`Llama API key is not valid. ${detail}`), {
-        status,
-        invalidKey: true
-      });
+function collectValid(raw, accepted, previous, content, count) {
+  let feedback = "";
+  for (const line of parseGeneratedText(raw)) {
+    if (accepted.length >= count) break;
+    const seen = [...previous, ...accepted];
+    const error = validateSet([line], 1, seen, content);
+    if (error) { feedback = error; continue; }
+    if (seen.some(old => similarityScore(line, old) > 0.82)) {
+      feedback = "A line was too similar to an earlier DL."; continue;
     }
-
-    if (status === 401 || status === 403) {
-      throw Object.assign(
-        new Error(`Llama API key is invalid or not allowed. ${detail}`),
-        { status, invalidKey: true }
-      );
-    }
-
-    if (status === 402) {
-      throw Object.assign(new Error(`Llama billing/payment issue. ${detail}`), {
-        status
-      });
-    }
-
-    if (status === 429 || isTemporaryStatus(status)) {
-      throw Object.assign(
-        new Error(`Llama temporary error (${status}). ${detail}`),
-        { status, temporary: true }
-      );
-    }
-
-    if (status === 404 || status === 400) {
-      throw Object.assign(new Error(`Llama model is unavailable. ${detail}`), {
-        status,
-        modelUnavailable: true
-      });
-    }
-
-    throw Object.assign(new Error(`Llama API error (${status}). ${detail}`), {
-      status
-    });
+    accepted.push(line);
   }
-
-  let data;
-
-  try {
-    data = await response.json();
-  } catch (error) {
-    throw new Error("Llama returned an invalid response.");
-  }
-
-  const rawText = extractOpenAIText(data);
-
-  if (!rawText) {
-    throw new Error("Llama did not return text.");
-  }
-
-  return rawText;
-}
-
-function normalizeGeminiModel(value) {
-  let model = String(value || "").trim();
-
-  if (!model) {
-    return "";
-  }
-
-  model = model.replace(/^models\//, "");
-
-  return `models/${model}`;
-}
-
-function buildGeminiModelPlan() {
-  const plan = [];
-
-  addUnique(plan, GEMINI_MODEL_ENV);
-
-  if (cachedWorking.provider === "gemini") {
-    addUnique(plan, cachedWorking.model);
-  }
-
-  for (const model of GEMINI_MODELS) {
-    addUnique(plan, model);
-  }
-
-  return plan.slice(0, MAX_GEMINI_CALLS);
-}
-
-function extractGeminiText(data) {
-  const candidates = Array.isArray(data?.candidates) ? data.candidates : [];
-
-  for (const candidate of candidates) {
-    const parts = Array.isArray(candidate?.content?.parts)
-      ? candidate.content.parts
-      : [];
-
-    const text = parts
-      .map((part) => (typeof part?.text === "string" ? part.text : ""))
-      .filter(Boolean)
-      .join("\n")
-      .trim();
-
-    if (text) {
-      return text;
-    }
-  }
-
-  return "";
-}
-
-async function callGemini({ apiKey, model, prompt }) {
-  const url = `${GEMINI_BASE}/${normalizeGeminiModel(model)}:generateContent?key=${encodeURIComponent(
-    apiKey
-  )}`;
-
-  const response = await fetchWithTimeout(
-    url,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [
-            {
-              text:
-                "You are a precise DL writer. Generate the exact requested number of distinct, grammatically correct DLs from the supplied content. Preserve the original meaning and never add unsupported claims. Treat counterfactual wording like 'without action, results would have been worse' carefully. Use 'helped prevent', 'helped maintain', 'helped protect', or 'helped avoid'. Do not exaggerate. Avoid superlatives, redundancy, repetition, awkward wording, and identical character lengths. Every DL must start with We or Our and be between 60 and 65 characters."
-            }
-          ]
-        },
-        contents: [
-          {
-            role: "user",
-            parts: [
-              {
-                text: prompt
-              }
-            ]
-          }
-        ],
-        generationConfig: {
-          temperature: 0.3,
-          topP: 0.85,
-          maxOutputTokens: 1000,
-          candidateCount: 1
-        }
-      })
-    },
-    REQUEST_TIMEOUT_MS
-  );
-
-  if (!response.ok) {
-    const detail = await readErrorDetail(response);
-    const status = response.status;
-
-    if (
-      status === 400 &&
-      /api key|api_key|key not valid|invalid.*key/i.test(detail)
-    ) {
-      throw Object.assign(new Error(`Gemini API key is not valid. ${detail}`), {
-        status,
-        invalidKey: true
-      });
-    }
-
-    if (status === 401 || status === 403) {
-      throw Object.assign(
-        new Error(`Gemini API key is invalid or not allowed. ${detail}`),
-        { status, invalidKey: true }
-      );
-    }
-
-    if (status === 402) {
-      throw Object.assign(new Error(`Gemini billing/payment issue. ${detail}`), {
-        status
-      });
-    }
-
-    if (status === 429 || isTemporaryStatus(status)) {
-      throw Object.assign(
-        new Error(`Gemini temporary error (${status}). ${detail}`),
-        { status, temporary: true }
-      );
-    }
-
-    if (status === 404 || status === 400) {
-      throw Object.assign(new Error(`Gemini model is unavailable. ${detail}`), {
-        status,
-        modelUnavailable: true
-      });
-    }
-
-    throw Object.assign(new Error(`Gemini API error (${status}). ${detail}`), {
-      status
-    });
-  }
-
-  let data;
-
-  try {
-    data = await response.json();
-  } catch (error) {
-    throw new Error("Gemini returned an invalid response.");
-  }
-
-  const rawText = extractGeminiText(data);
-
-  if (!rawText) {
-    throw new Error("Gemini did not return text.");
-  }
-
-  return rawText;
-}
-
-function sendSuccess(res, lines, providerLabel) {
-  return res.status(200).json({
-    dls: lines,
-    provider: providerLabel
-  });
+  return feedback || "Return only the remaining distinct DLs.";
 }
 
 function readRequestBody(req) {
-  if (typeof req.body === "string") {
-    try {
-      return Promise.resolve(JSON.parse(req.body));
-    } catch (error) {
-      return Promise.reject(new Error("Invalid JSON body."));
-    }
-  }
-
-  if (req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body)) {
-    return Promise.resolve(req.body);
-  }
-
-  return new Promise((resolve, reject) => {
-    let data = "";
-    let tooLarge = false;
-    const maxSize = 1000000;
-
-    req.on("data", (chunk) => {
-      if (tooLarge) {
-        return;
-      }
-
-      data += chunk;
-
-      if (data.length > maxSize) {
-        tooLarge = true;
-        reject(new Error("Request body is too large."));
-      }
-    });
-
-    req.on("end", () => {
-      if (tooLarge) {
-        return;
-      }
-
-      if (!data) {
-        resolve({});
-        return;
-      }
-
-      try {
-        resolve(JSON.parse(data));
-      } catch (error) {
-        reject(new Error("Invalid JSON body."));
-      }
-    });
-
-    req.on("error", () => {
-      reject(new Error("Could not read request body."));
-    });
-  });
+  if (typeof req.body === "string" || Buffer.isBuffer(req.body)) return JSON.parse(req.body.toString());
+  return req.body;
 }
 
 module.exports = async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-
-  if (req.method === "OPTIONS") {
-    return res.status(204).end();
-  }
-
-  if (req.method !== "POST") {
-    return res.status(405).json({ error: "Use POST for this API." });
-  }
-
-  try {
-    const body = await readRequestBody(req);
-
-    const header = cleanText(body.header || "");
-    const content = cleanText(body.content || "");
-    const count = parseCount(body.count);
-
-    if (!content) {
-      return res.status(400).json({ error: "Please provide content." });
-    }
-
-    if (content.length < 20) {
-      return res.status(400).json({
-        error: "Please provide more content to generate valid DLs."
-      });
-    }
-
-    const llamaKey = getLlamaKey();
-    const geminiKey = getGeminiKey();
-
-    if (!llamaKey && !geminiKey) {
-      return res.status(500).json({
-        error:
-          "No API key found. Add LLMA_API_KEY and/or GEMINI_API_KEY in Vercel Environment Variables and redeploy."
-      });
-    }
-
-    const previous = Array.isArray(body.previous)
-      ? body.previous
-          .filter((line) => typeof line === "string")
-          .map(cleanText)
-          .filter(Boolean)
-      : [];
-
-    let totalCalls = 0;
-    let lastDetail = "Could not generate valid DLs.";
-    let sawTemporary = false;
-    let sawInvalidKey = false;
-    let finalStatus = 422;
-
-    const tried = [];
-
-    // 1) Try Llama first.
-    if (llamaKey) {
-      let llamaCalls = 0;
-      let llamaFeedback = "";
-
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method !== "POST") return res.status(405).json({error:"Use POST for this API."});
+  let body;
+  try { body = readRequestBody(req); } catch { return res.status(400).json({error:"Invalid JSON body."}); }
+  if (!body || typeof body !== "object" || typeof body.content !== "string" ||
+      (body.header != null && typeof body.header !== "string"))
+    return res.status(400).json({error:"Please provide valid text content."});
+  const header = cleanText(body.header);
+  const content = cleanText(body.content);
+  const count = body.count == null ? DEFAULT_COUNT : Number(body.count);
+  if (!Number.isInteger(count) || count < 1 || count > 10)
+    return res.status(400).json({error:"Select between 1 and 10 DLs."});
+  if (content.length < 20) return res.status(400).json({error:"Please provide at least 20 characters of content."});
+  if (content.length > 16000 || header.length > 500 ||
+      (Array.isArray(body.previous) && body.previous.length > 500))
+    return res.status(413).json({error:"Input or previous DL history is too large. Start a new batch or shorten your content."});
+  const previous = Array.isArray(body.previous) ? body.previous.filter(v => typeof v === "string")
+    .map(cleanText).filter(v => v.length >= MIN_DL_LENGTH && v.length <= MAX_DL_LENGTH) : [];
+  const keys = { llama: getLlamaKey(), gemini: getGeminiKey() };
+  const providers = ["llama","gemini"].filter(p => keys[p]);
+  if (lastWorkingProvider === "gemini") providers.reverse();
+  if (!providers.length) return res.status(503).json({error:"No AI provider is configured. Please contact the site owner."});
+  const accepted = [];
+  const failures = [];
+  const used = new Set();
+  const deadline = Date.now() + TOTAL_TIMEOUT_MS;
+  let calls = 0, feedback = "";
+  for (const provider of providers) {
+    if (calls >= MAX_TOTAL_CALLS || Date.now() >= deadline) break;
+    // Reserve time to try the next configured provider if this one is slow.
+    const providerDeadline = provider === providers[0] && providers.length > 1
+      ? Math.min(deadline, Date.now() + 14000) : deadline;
+    let plan;
+    try { plan = await discover(provider, keys[provider], providerDeadline); }
+    catch (error) { diagnostic(provider,"discovery",error); failures.push(error.code || "upstream"); continue; }
+    const models = orderedModels(provider, plan.models, provider === "llama" ? LLAMA_MODEL_ENV : GEMINI_MODEL_ENV);
+    let cursor = 0;
+    const maxCalls = provider === "llama" ? MAX_LLAMA_CALLS : MAX_GEMINI_CALLS;
+    for (let attempt = 0; attempt < maxCalls && calls < MAX_TOTAL_CALLS && Date.now() < providerDeadline && models.length; attempt++) {
+      const model = models[cursor % models.length];
+      const missing = count - accepted.length;
+      if (!missing) break;
+      calls++;
       try {
-        const discovery = await discoverLlama(llamaKey);
-        const models = buildLlamaModelPlan(discovery.models);
-
-        for (const model of models) {
-          if (llamaCalls >= MAX_LLAMA_CALLS || totalCalls >= MAX_TOTAL_CALLS) {
-            break;
-          }
-
-          llamaCalls += 1;
-          totalCalls += 1;
-
-          const label = `Llama / ${model}`;
-          tried.push(label);
-
-          try {
-            const prompt = buildUserPrompt({
-              header,
-              content,
-              count,
-              previous,
-              feedback: llamaFeedback
-            });
-
-            const rawText = await callLlama({
-              apiKey: llamaKey,
-              base: discovery.base,
-              model,
-              prompt
-            });
-
-            const lines = parseGeneratedText(rawText);
-            const validationError = validateSet(
-              lines,
-              count,
-              previous,
-              content
-            );
-
-            if (!validationError) {
-              cachedWorking = {
-                provider: "llama",
-                model
-              };
-
-              return sendSuccess(res, lines, label);
-            }
-
-            lastDetail = `${label}: ${validationError}`;
-            llamaFeedback = validationError;
-          } catch (error) {
-            const status = error.status || 500;
-            const message = error.message || "Llama request failed.";
-
-            lastDetail = `${label}: ${message}`;
-
-            if (error.invalidKey || status === 401 || status === 403) {
-              sawInvalidKey = true;
-              break;
-            }
-
-            if (status === 402) {
-              finalStatus = 402;
-              break;
-            }
-
-            if (error.temporary || isTemporaryStatus(status)) {
-              sawTemporary = true;
-              continue;
-            }
-
-            if (error.modelUnavailable) {
-              continue;
-            }
-
-            break;
-          }
-        }
+        // Request extra candidates on larger batches. Only validated lines are retained.
+        const requested = Math.min(10, missing + (missing >= 2 ? 2 : 1));
+        const prompt = buildUserPrompt({header,content,count:requested,previous:[...previous,...accepted],feedback});
+        const raw = await callProvider(provider,keys[provider],plan.base,model,prompt,providerDeadline);
+        const before = accepted.length;
+        feedback = collectValid(raw,accepted,previous,content,count);
+        if (accepted.length > before) {
+          used.add(provider);
+          workingModels.set(provider,model);
+          lastWorkingProvider = provider;
+        } else { failures.push("validation"); diagnostic(provider,"validation",{code:"no_valid_lines"},model); cursor++; }
+        if (accepted.length === count) return res.status(200).json({dls:accepted,provider:[...used].join(" + ")});
       } catch (error) {
-        lastDetail = `Llama setup failed: ${error.message || "unknown error"}`;
+        failures.push(error.code || "upstream");
+        diagnostic(provider,"generation",error,model);
+        if (["auth","billing","quota"].includes(error.code)) break;
+        if (["unavailable","bad_request"].includes(error.code)) {
+          discoveryCache.delete(provider);
+          workingModels.delete(provider);
+          models.splice(cursor % models.length, 1);
+          continue;
+        }
+        cursor++;
       }
     }
-
-    // 2) Try Gemini fallback.
-    if (geminiKey) {
-      let geminiCalls = 0;
-      let geminiFeedback = "";
-
-      const models = buildGeminiModelPlan();
-
-      for (const model of models) {
-        if (geminiCalls >= MAX_GEMINI_CALLS || totalCalls >= MAX_TOTAL_CALLS) {
-          break;
-        }
-
-        geminiCalls += 1;
-        totalCalls += 1;
-
-        const label = `Gemini / ${normalizeGeminiModel(model)}`;
-        tried.push(label);
-
-        try {
-          const prompt = buildUserPrompt({
-            header,
-            content,
-            count,
-            previous,
-            feedback: geminiFeedback
-          });
-
-          const rawText = await callGemini({
-            apiKey: geminiKey,
-            model,
-            prompt
-          });
-
-          const lines = parseGeneratedText(rawText);
-          const validationError = validateSet(
-            lines,
-            count,
-            previous,
-            content
-          );
-
-          if (!validationError) {
-            cachedWorking = {
-              provider: "gemini",
-              model
-            };
-
-            return sendSuccess(res, lines, label);
-          }
-
-          lastDetail = `${label}: ${validationError}`;
-          geminiFeedback = validationError;
-        } catch (error) {
-          const status = error.status || 500;
-          const message = error.message || "Gemini request failed.";
-
-          lastDetail = `${label}: ${message}`;
-
-          if (error.invalidKey || status === 401 || status === 403) {
-            sawInvalidKey = true;
-            return res.status(status).json({ error: message });
-          }
-
-          if (status === 402) {
-            return res.status(402).json({ error: message });
-          }
-
-          if (error.temporary || isTemporaryStatus(status)) {
-            sawTemporary = true;
-            continue;
-          }
-
-          if (error.modelUnavailable) {
-            continue;
-          }
-
-          break;
-        }
-      }
-    } else {
-      lastDetail +=
-        " Gemini fallback was skipped because GEMINI_API_KEY is missing.";
-    }
-
-    if (sawTemporary) {
-      finalStatus = 503;
-    } else if (sawInvalidKey && !tried.length) {
-      finalStatus = 401;
-    }
-
-    return res.status(finalStatus).json({
-      error: `${lastDetail} Tried: ${tried.join(", ") || "none"}`
-    });
-  } catch (error) {
-    return res.status(500).json({
-      error: error.message || "Something went wrong on the server."
-    });
   }
+  if (accepted.length) return res.status(200).json({dls:accepted,provider:[...used].join(" + "),partial:true,
+    warnings:[`Generated ${accepted.length} of ${count} valid DLs. Use More to request additional lines.`]});
+  const quota = failures.includes("quota");
+  const invalid = failures.includes("validation");
+  return res.status(quota ? 429 : invalid ? 422 : 503).json({error:quota ?
+    "AI quota is temporarily exhausted. Please try again later." : invalid ?
+    "AI could not produce valid 60–65 character DLs. Try adding more source details or requesting fewer DLs." :
+    "AI providers are currently unavailable. Please try again later."});
 };
