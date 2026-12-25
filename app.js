@@ -94,7 +94,11 @@ const els = {
 let selectedCount = 3;
 let isCustomCount = false;
 let allDls = [];
+let allDlIds = [];
+let allDlSources = [];
 let isBusy = false;
+let editingIndex = -1;
+let retryUntil = 0;
 
 /* ---------------- Storage Keys ---------------- */
 
@@ -446,6 +450,7 @@ function recordGeneratedDls(lines) {
   saveStats();
   renderDashboard();
   renderHistory();
+  return newItems.map(item=>item.id);
 }
 
 function recordTimerCompletion() {
@@ -617,14 +622,63 @@ function setStatus(message, type = "") {
 
 function setBusy(value) {
   isBusy = value;
-
-  els.generateBtn.disabled = value;
-  els.moreBtn.disabled = value || allDls.length === 0;
-  els.clearBtn.disabled = value;
-  els.copyAllBtn.disabled = value || allDls.length === 0;
-
+  updateControls();
   els.createBtnLabel.textContent = value ? "Generating..." : "Create";
   els.moreBtnLabel.textContent = value ? "Please wait" : "More";
+}
+function updateControls() {
+  const locked = isBusy || editingIndex !== -1;
+  els.generateBtn.disabled = locked;
+  els.moreBtn.disabled = locked || !allDls.length;
+  els.clearBtn.disabled = locked;
+  els.copyAllBtn.disabled = locked || !allDls.length;
+  [...els.presetCountButtons,els.customCountBtn,els.customCountInput,els.customMinusBtn,
+    els.customPlusBtn,els.customApplyBtn].forEach(button=>button.disabled = locked);
+  els.dlList.querySelectorAll("[data-dl-mutate]").forEach(button=>button.disabled = locked);
+}
+function dlFormatError(line, index = -1) {
+  if (typeof line !== "string" || line.length < 60 || line.length > 65)
+    return "Use 60–65 characters.";
+  if (!/^(We|Our) /.test(line)) return "Start with We or Our.";
+  if (line !== line.trim() || /[\n\r\t"`]|\s{2,}/.test(line)) return "Use one plain line without extra spaces or quotes.";
+  const tokens = line.toLowerCase().match(/[a-z0-9+#-]+/g) || [];
+  if (tokens.some(w=>["best","most","top","#1","leading","ultimate","world-class","guaranteed","fastest","newest","perfect","greatest","finest","superb","unmatched","unbeatable"].includes(w)) || /world class/i.test(line))
+    return "Avoid superlatives and promotional claims.";
+  const norm = text => (text.toLowerCase().match(/[a-z0-9+#-]+/g)||[]).join(" ");
+  if (index !== -1 && allDls.some((old,i)=>i!==index && norm(old)===norm(line))) return "This DL already exists.";
+  return "";
+}
+function canGenerate() {
+  if (isBusy || editingIndex !== -1) return false;
+  if (Date.now() < retryUntil) {
+    setStatus(`Please wait ${Math.ceil((retryUntil-Date.now())/1000)} seconds before trying again.`,"error");
+    return false;
+  }
+  return true;
+}
+async function requestDls(payload) {
+  const controller = new AbortController();
+  const timer = setTimeout(()=>controller.abort(),36000);
+  try {
+    const response = await fetch("/api/generate", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(payload), signal:controller.signal
+    });
+    const data = await response.json().catch(()=>({}));
+    if (!response.ok) {
+      if (response.status === 429) {
+        const raw = Number(response.headers.get("Retry-After") || data.retryAfter || 60);
+        retryUntil = Date.now() + (Number.isFinite(raw) && raw>0 ? raw : 60)*1000;
+      }
+      throw new Error(data.error || (response.status===429 ? "Request limit reached. Try again later." : "Could not generate DLs. Please try again."));
+    }
+    const dls = [...new Set(Array.isArray(data.dls) ? data.dls.filter(line=>!dlFormatError(line)) : [])].slice(0,payload.count);
+    if (!dls.length) throw new Error("No valid 60–65 character DLs were returned.");
+    return {...data,dls,partial:Boolean(data.partial || dls.length<payload.count)};
+  } catch(error) {
+    if (controller.signal.aborted) throw new Error("Generation timed out. Your existing DLs are unchanged. Try again.");
+    throw error;
+  } finally { clearTimeout(timer); }
 }
 
 function showWarnings(warnings) {
@@ -694,7 +748,7 @@ function renderLoadingSkeleton() {
   els.dlList.appendChild(fragment);
 }
 
-function createDlRow(dl, index) {
+function createDlRow(dl, index, absoluteIndex) {
   const row = document.createElement("div");
   row.className = "dl-row result-in";
 
@@ -717,7 +771,7 @@ function createDlRow(dl, index) {
 
   charCount.className = `dl-count ${outsidePreferred ? "warn" : "ok"}`;
   charCount.textContent = `${dl.length} chars`;
-  charCount.title = "Preferred range: 60 to 65 characters";
+  charCount.title = "Required range: 60 to 65 characters";
 
   meta.appendChild(charCount);
   body.appendChild(text);
@@ -743,98 +797,134 @@ function createDlRow(dl, index) {
 
   row.appendChild(number);
   row.appendChild(body);
-  row.appendChild(copyBtn);
+  const actions = document.createElement("div");
+  actions.className = "dl-actions";
+  const edit = document.createElement("button");
+  edit.type = "button"; edit.className = "dl-action"; edit.dataset.dlMutate = "";
+  edit.textContent = "Edit"; edit.setAttribute("aria-label",`Edit DL ${index+1}`);
+  edit.addEventListener("click",()=>editDl(absoluteIndex,body,text,charCount,row));
+  const regen = document.createElement("button");
+  regen.type = "button"; regen.className = "dl-action"; regen.dataset.dlMutate = "";
+  regen.textContent = "Retry"; regen.title = "Regenerate only this DL";
+  regen.setAttribute("aria-label",`Regenerate DL ${index+1}`);
+  regen.addEventListener("click",()=>regenerateDl(absoluteIndex,regen));
+  actions.append(edit,regen,copyBtn);
+  row.appendChild(actions);
 
   return row;
 }
 
+function editDl(index, body, text, charCount, row) {
+  if (isBusy || editingIndex !== -1) return;
+  editingIndex = index;
+  updateControls();
+  const editor = document.createElement("textarea");
+  editor.className = "dl-editor";
+  editor.value = allDls[index];
+  editor.setAttribute("aria-label","Edit DL text");
+  const message = document.createElement("span");
+  message.className = "dl-edit-message";
+  message.setAttribute("aria-live","polite");
+  const controls = document.createElement("div");
+  controls.className = "dl-edit-controls";
+  const save = document.createElement("button");
+  save.type="button"; save.className="dl-action"; save.textContent="Save";
+  const cancel = document.createElement("button");
+  cancel.type="button"; cancel.className="dl-action"; cancel.textContent="Cancel";
+  controls.append(save,cancel);
+  text.hidden = true;
+  body.insertBefore(editor,text);
+  body.append(message,controls);
+  row.classList.add("editing");
+  function check() {
+    const error = dlFormatError(editor.value,index);
+    charCount.textContent = `${editor.value.length} chars`;
+    charCount.className = "dl-count " + (editor.value.length>=60 && editor.value.length<=65 ? "ok" : "warn");
+    message.textContent = error || "Ready to save.";
+    save.disabled = Boolean(error);
+  }
+  function finish() { editingIndex=-1; renderResults(); }
+  editor.addEventListener("input",check);
+  editor.addEventListener("keydown",e=>{if(e.key==="Escape") {e.preventDefault();finish();}});
+  cancel.addEventListener("click",finish);
+  save.addEventListener("click",()=>{
+    if (dlFormatError(editor.value,index)) return;
+    const updated = editor.value;
+    allDls[index] = updated;
+    const item = historyItems.find(entry=>entry.id===allDlIds[index]);
+    if (item) { item.text=updated; item.chars=updated.length; saveHistory(); renderHistory(); renderDashboard(); }
+    finish();
+    setStatus("DL updated.","success");
+  });
+  check(); editor.focus();
+}
+async function regenerateDl(index, button) {
+  if (!canGenerate()) return;
+  const source = allDlSources[index];
+  if (!source) return;
+  const original = allDls[index];
+  setBusy(true); button.textContent="Working…";
+  setStatus("Regenerating one DL…","info");
+  showWarnings([]);
+  try {
+    const previous = [...new Set([...allDls.slice(-499),original])];
+    const data = await requestDls({...source,count:1,previous,replace:original});
+    const replacement = data.dls[0];
+    if (replacement===original || dlFormatError(replacement,index)) throw new Error("No distinct replacement was returned. Your original DL was kept.");
+    allDls[index]=replacement;
+    allDlIds[index]=recordGeneratedDls([replacement])[0];
+    showWarnings(data.warnings);
+    setStatus("DL regenerated.","success");
+  } catch(error) {
+    setStatus(error.message || "Could not regenerate. Your original DL was kept.","error");
+  } finally { renderResults(); setBusy(false); }
+}
+
 function renderResults() {
   els.dlList.innerHTML = "";
-
   const visibleDls = allDls.slice(-selectedCount);
-
+  const offset = allDls.length-visibleDls.length;
   setDenseOutput(visibleDls.length >= 6);
   els.emptyState.hidden = visibleDls.length > 0;
-
-  if (allDls.length === 0) {
-    els.resultCount.textContent = "0 DLs";
-  } else {
-    els.resultCount.textContent = `${visibleDls.length} shown / ${allDls.length} saved`;
-  }
-
-  visibleDls.forEach((dl, index) => {
-    els.dlList.appendChild(createDlRow(dl, index));
-  });
-
-  els.moreBtn.disabled = isBusy || allDls.length === 0;
-  els.copyAllBtn.disabled = isBusy || allDls.length === 0;
+  els.resultCount.textContent = allDls.length ? `${visibleDls.length} shown / ${allDls.length} saved` : "0 DLs";
+  visibleDls.forEach((dl,index)=>els.dlList.appendChild(createDlRow(dl,index,offset+index)));
+  updateControls();
 }
 
 async function generateDls({ more = false } = {}) {
-  if (isBusy) return;
-
+  if (!canGenerate()) return;
   const header = els.header.value.trim();
   const content = els.content.value.trim();
   const previous = more ? allDls.slice(-500) : [];
-
-  if (!content) {
-    setStatus("Please enter content first.", "error");
+  const count = selectedCount;
+  if (!content || content.length < 20) {
+    setStatus("Please add at least 20 characters of content before generating DLs.","error");
     return;
   }
-
-  if (content.length < 20) {
-    setStatus("Please add more content before generating DLs.", "error");
-    return;
+  if (content.length>16000 || header.length>500) {
+    setStatus("Please shorten your content or header.","error"); return;
   }
-
   setBusy(true);
-  renderLoadingSkeleton();
+  if (!allDls.length) renderLoadingSkeleton();
   setStatus(more ? "Generating more DLs..." : "Generating...", "info");
   showWarnings([]);
-
   try {
-    const response = await fetch("/api/generate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        header,
-        content,
-        count: selectedCount,
-        previous
-      })
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      throw new Error(data.error || "Could not generate DLs.");
-    }
-
-    const dls = Array.isArray(data.dls)
-      ? data.dls
-          .map((line) => String(line || "").trim())
-          .filter(Boolean)
-      : [];
-
-    if (!dls.length) {
-      throw new Error("No DLs were returned.");
-    }
-
-    allDls = more ? [...allDls, ...dls] : dls;
-
-    recordGeneratedDls(dls);
-
+    const data = await requestDls({header,content,count,previous});
+    const dls = data.dls.filter(line=>!previous.includes(line));
+    if (!dls.length) throw new Error("No new valid DLs were returned.");
+    const ids = recordGeneratedDls(dls);
+    const sources = dls.map(()=>({header,content}));
+    allDls = more ? [...allDls,...dls] : dls;
+    allDlIds = more ? [...allDlIds,...ids] : ids;
+    allDlSources = more ? [...allDlSources,...sources] : sources;
     renderResults();
     showWarnings(data.warnings);
-    setStatus(data.partial ? `Generated ${dls.length} valid DLs (partial result).` : "Done.", data.partial ? "info" : "success");
-  } catch (error) {
+    const partial = data.partial || dls.length<count;
+    setStatus(partial ? `Generated ${dls.length} valid DLs (partial result).` : "Done.",partial?"info":"success");
+  } catch(error) {
     renderResults();
-    setStatus(error.message || "Something went wrong.", "error");
-  } finally {
-    setBusy(false);
-  }
+    setStatus(error.message || "Something went wrong.","error");
+  } finally { setBusy(false); }
 }
 
 els.generateBtn.addEventListener("click", () => {
@@ -862,6 +952,8 @@ els.copyAllBtn.addEventListener("click", async () => {
 
 els.clearBtn.addEventListener("click", () => {
   allDls = [];
+  allDlIds = [];
+  allDlSources = [];
   els.content.value = "";
   els.header.value = "";
   showWarnings([]);
@@ -1178,4 +1270,5 @@ updateHistoryFilterButton();
 resetTimerPreview();
 updateSelectedCountLabel();
 renderResults();
+
 

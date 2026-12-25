@@ -15,9 +15,9 @@ const lines = [
 "Our local support services connect residents with useful information"
 ].map(s=>s.slice(0,65).trim());
 assert.ok(lines.every(s=>s.length>=60 && s.length<=65),JSON.stringify(lines.map(s=>[s,s.length])));
-function setup({llama=true,gemini=true,scenario}){
+function setup({llama=true,gemini=true,scenario,discoveryFailure}){
   delete require.cache[path];
-  for(const k of ['LLMA_API_KEY','LLAMA_API_KEY','GEMINI_API_KEY','LLAMA_MODEL','LLMA_MODEL','LLAMA_BASE_URL','LLMA_BASE_URL','LLAMA_API_BASE_URL','GEMINI_MODEL']) delete process.env[k];
+  for(const k of ['LLMA_API_KEY','LLAMA_API_KEY','GEMINI_API_KEY','LLAMA_MODEL','LLMA_MODEL','LLAMA_BASE_URL','LLMA_BASE_URL','LLAMA_API_BASE_URL','GEMINI_MODEL','DL_REQUESTS_PER_MINUTE','DL_REQUESTS_PER_HOUR','DL_GEMINI_CALLS_PER_MINUTE','DL_LLAMA_CALLS_PER_MINUTE']) delete process.env[k];
   if(llama) {process.env.LLAMA_API_KEY='gsk_mock';}
   if(gemini) process.env.GEMINI_API_KEY='mock';
   const calls=[];
@@ -25,16 +25,17 @@ function setup({llama=true,gemini=true,scenario}){
     url=String(url); const provider=url.includes("googleapis")?"gemini":"llama";
     const discovery=!opts.method;
     calls.push({provider, discovery, url, body:opts.body});
+    if(discovery && discoveryFailure?.(provider)) return new Response("",{status:discoveryFailure(provider)});
     if(discovery) return Response.json(provider==="gemini"?{models:[
       {name:"models/gemini-pro-paid",supportedGenerationMethods:["generateContent"]},
       {name:"models/gemini-3.5-flash-lite",supportedGenerationMethods:["generateContent"]}
     ]}:{data:[{id:"llama-3.3-70b-versatile"}]});
-    const result=scenario({provider,calls,body:JSON.parse(opts.body)});
+    const result=await scenario({provider,calls,body:JSON.parse(opts.body)});
     if(typeof result==="number") return new Response("private upstream error",{status:result});
     return Response.json(provider==="gemini"?{candidates:[{content:{parts:[{text:result}]}}]}:{choices:[{message:{content:result}}]});
   };
   const handler=require(path);
-  async function run(count,previous=[]){let status,body;const res={setHeader(){},status(n){status=n;return this;},json(x){body=x;return this;}};await handler({method:"POST",body:{content:source,count,previous}},res);return {status,body};}
+  async function run(count,previous=[],overrides={}){let status,body;const headers={};const res={setHeader(k,v){headers[k]=v;},status(n){status=n;return this;},json(x){body=x;return this;}};await handler({method:"POST",body:{content:source,count,previous},...overrides},res);return {status,body,headers};}
   return {run,calls};
 }
 test('counts 1–10 are strict and exact, discovery cached',async()=>{
@@ -46,10 +47,11 @@ test('retain valid lines then repair missing from subsequent calls',async()=>{
   let i=0;const {run}=setup({scenario:()=>++i===1?lines[0]+"\nToo short":lines.slice(1,4).join("\n")});
   const r=await run(3);assert.equal(r.status,200);assert.equal(r.body.dls.length,3);assert.equal(r.body.dls[0],lines[0]);assert.equal(i,2);
 });
-test('Llama unavailable -> discovered Gemini only, repeat excludes previous',async()=>{
+test('healthy Gemini preferred, repeat excludes previous',async()=>{
   const {run,calls}=setup({scenario:({provider})=>provider==="llama"?404:lines.join("\n")});
   const r=await run(3);assert.equal(r.status,200);assert.equal(r.body.provider,"gemini");
   const r2=await run(3,r.body.dls);assert.equal(r2.status,200);assert.equal(r2.body.dls.length,3);assert.ok(r2.body.dls.every(s=>!r.body.dls.includes(s)));
+  assert.equal(calls.filter(c=>c.provider==="llama").length,0);
   assert.ok(calls.filter(c=>!c.discovery&&c.provider==="gemini").every(c=>c.url.includes("gemini-3.5-flash-lite")));
 });
 test('quota stops retries and returns readable sanitized error',async()=>{
@@ -57,4 +59,66 @@ test('quota stops retries and returns readable sanitized error',async()=>{
 });
 test('partial result returned rather than losing valid lines',async()=>{
   const {run}=setup({scenario:()=>lines[0]});const r=await run(3);assert.equal(r.status,200);assert.equal(r.body.partial,true);assert.deepEqual(r.body.dls,[lines[0]]);assert.ok(r.body.warnings.length);
+});
+
+
+test("provider cooldown skips quota-failed Gemini on repeat, Llama fallback succeeds",async()=>{
+  const {run,calls}=setup({scenario:({provider})=>provider==="gemini"?429:lines.join("\n")});
+  assert.equal((await run(2)).body.provider,"llama");
+  assert.equal((await run(2)).body.provider,"llama");
+  assert.equal(calls.filter(c=>!c.discovery&&c.provider==="gemini").length,1);
+});
+test("both provider discovery failures are cooled down",async()=>{
+  const {run,calls}=setup({discoveryFailure:()=>404,scenario:()=>lines[0]});
+  assert.equal((await run(1)).status,503);
+  const n=calls.length;
+  assert.equal((await run(1)).status,503);
+  assert.equal(calls.length,n);
+});
+test("malformed, cross-origin, wrong method, and oversized requests never use AI",async()=>{
+  const {run,calls}=setup({scenario:()=>lines[0]});
+  assert.equal((await run(1,[],{method:"GET"})).status,405);
+  assert.equal((await run(1,[],{headers:{host:"example.test",origin:"https://evil.test"}})).status,403);
+  assert.equal((await run(1,[],{headers:{"content-type":"text/plain"}})).status,415);
+  assert.equal((await run(1,[],{body:"{"})).status,400);
+  assert.equal((await run(1,[],{body:{content:" ".repeat(16001)}})).status,413);
+  assert.equal((await run(11)).status,400);
+  assert.equal(calls.length,0);
+});
+test("request rate limit, Retry-After, and per-IP isolation",async()=>{
+  const {run,calls}=setup({scenario:()=>lines[0]});
+  process.env.DL_REQUESTS_PER_MINUTE="2";
+  for(let i=0;i<2;i++) assert.equal((await run(1)).status,200);
+  const n=calls.length, limited=await run(1);
+  assert.equal(limited.status,429); assert.ok(Number(limited.headers["Retry-After"])>0);
+  assert.equal(calls.length,n);
+  assert.equal((await run(1,[],{socket:{remoteAddress:"127.0.0.2"}})).status,200);
+});
+test("provider budget prevents further paid/quota-consuming calls",async()=>{
+  const {run,calls}=setup({llama:false,scenario:()=>lines[0]});
+  process.env.DL_GEMINI_CALLS_PER_MINUTE="1";
+  assert.equal((await run(1)).status,200);
+  assert.equal((await run(1)).status,429);
+  assert.equal((await run(1)).status,429);
+  assert.equal(calls.filter(c=>!c.discovery).length,1);
+});
+test("concurrent requests share discovery and reject third from same client",async()=>{
+  let release;const gate=new Promise(r=>release=r);
+  const {run,calls}=setup({scenario:async()=>{await gate;return lines[0];}});
+  const a=run(1),b=run(1);
+  assert.equal((await run(1)).status,429);
+  release(); assert.equal((await a).status,200);assert.equal((await b).status,200);
+  assert.equal(calls.filter(c=>c.discovery).length,1);
+});
+test("unsupported numbers are rejected, valid candidates retained",async()=>{
+  const invented="We provide 50 accessible training workshops for local residents";
+  assert.ok(invented.length>=60&&invented.length<=65);
+  const {run}=setup({scenario:()=>invented+"\n"+lines[0]});
+  assert.deepEqual((await run(1)).body.dls,[lines[0]]);
+});
+test("individual replacement includes original in prompt and avoids duplicates",async()=>{
+  const {run,calls}=setup({scenario:()=>lines.slice(0,3).join("\n")});
+  const r=await run(1,[],{body:{content:source,count:1,previous:[lines[0]],replace:lines[0]}});
+  assert.equal(r.body.dls[0],lines[1]);
+  assert.match(calls.find(c=>!c.discovery).body,/Regenerate the supplied DL/);
 });

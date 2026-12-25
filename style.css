@@ -1813,3 +1813,22 @@ body.modal-open {
 .status { min-width: 0; max-width: 100%; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .warning { max-height: none; overflow: visible; overflow-wrap: anywhere; }
 .controls-panel { overflow-y: auto; }
+
+
+/* Individual result controls — use existing Liquid Workbench colors. */
+.dl-list { overflow-y: auto; overflow-x: hidden; }
+.dl-row { flex-shrink: 0; }
+.dl-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
+.dl-action { padding: 7px 9px; font-size: 11px; white-space: nowrap; }
+.dl-list.dense .dl-action { padding: 4px 7px; font-size: 10px; }
+.dl-editor { width: 100%; min-height: 65px; height: auto; resize: vertical; font: inherit; font-size: 14px; line-height: 1.4; }
+.dl-edit-message { display: block; color: var(--muted); font-size: 10px; margin-top: 4px; overflow-wrap: anywhere; }
+.dl-edit-controls { display: flex; gap: 5px; margin-top: 5px; }
+.dl-row.editing { align-items: start; }
+@media (max-width: 720px) {
+  .dl-list.dense .dl-row, .dl-row { grid-template-columns: 24px minmax(0,1fr); gap: 6px; }
+  .dl-actions { grid-column: 2; justify-content: flex-start; }
+  .dl-action, .dl-list.dense .dl-action, .dl-list.dense .copy-btn, .copy-btn { min-height: 34px; padding: 7px 10px; font-size: 11px; }
+  .dl-list.dense .dl-text { font-size: 13px; }
+}
+.warning { max-height: none; overflow: visible; overflow-wrap: anywhere; }
