@@ -223,3 +223,33 @@ test("SmartSplit is only a prompt preference, not extra requests or rejection of
   assert.equal(calls.filter(c=>!c.discovery).length,2);
   assert.doesNotMatch(calls.filter(c=>!c.discovery)[1].body,/natural space near the middle/);
 });
+
+test("efficient candidate buffer asks for four for three, then only remaining plus one",async()=>{
+  let call=0;
+  const {run,calls}=setup({scenario:()=>++call===1?lines[0]+"\n"+lines[1]+"\nToo short":lines[2]});
+  const r=await run(3);
+  assert.equal(r.status,200); assert.deepEqual(r.body.dls,lines.slice(0,3));
+  const generated=calls.filter(c=>!c.discovery);
+  assert.equal(generated.length,2);
+  assert.match(generated[0].body,/Write 4 distinct/);
+  assert.match(generated[1].body,/Write 2 distinct/);
+  assert.match(generated[1].body,/Fix:/);
+  assert.ok(generated[1].body.includes(lines[0]));
+});
+test("efficient initial buffer for five and ten, retains strict validation",async()=>{
+  const {run,calls}=setup({scenario:()=>lines.join("\n")});
+  assert.equal((await run(5)).body.dls.length,5);
+  assert.equal((await run(10)).body.dls.length,10);
+  const generated=calls.filter(c=>!c.discovery);
+  assert.equal(generated.length,2);
+  assert.match(generated[0].body,/Write 6 distinct/);
+  assert.match(generated[1].body,/Write 12 distinct/);
+});
+test("zero useful candidates increase next buffer rather than silently relaxing validation",async()=>{
+  let n=0; const {run,calls}=setup({scenario:()=>++n===1?"Too short":lines.join("\n")});
+  assert.equal((await run(3)).body.dls.length,3);
+  const generated=calls.filter(c=>!c.discovery);
+  assert.equal(generated.length,2);
+  assert.match(generated[0].body,/Write 4 distinct/);
+  assert.match(generated[1].body,/Write 5 distinct/);
+});

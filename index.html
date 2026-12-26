@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css?v=smart-split-1" />
+  <link rel="stylesheet" href="style.css?v=efficiency-1" />
 </head>
 
 <body>
@@ -167,7 +167,7 @@
                 <path d="M12 5v14M5 12h14"></path>
               </svg>
             </span>
-            <span id="moreBtnLabel">More</span>
+            <span id="moreBtnLabel">More +2</span>
           </button>
 
           <button id="clearBtn" class="tool-action clear-action" type="button">
@@ -205,6 +205,14 @@
             Copy All
           </button>
         </div>
+      </div>
+
+      <div class="daily-review" aria-label="Daily content selection progress">
+        <div class="daily-review-head">
+          <span>Selected today</span>
+          <strong id="reviewCount">0 / 140</strong>
+        </div>
+        <progress id="reviewProgress" max="140" value="0" aria-label="Daily content selection goal"></progress>
       </div>
 
       <div id="emptyState" class="empty-state">
@@ -459,7 +467,7 @@
 
   <script src="title-case.js?v=smart-split-1"></script>
   <script src="smart-split.js?v=1"></script>
-  <script src="app.js?v=smart-split-1"></script>
+  <script src="app.js?v=efficiency-1"></script>
 </body>
 </html>
 

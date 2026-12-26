@@ -33,16 +33,17 @@ class Element {
   descendants(){return this.children.flatMap(c=>[c,...c.descendants()]);}
   focus(){}
 }
-function setup(outputMode="normal"){
+function setup(outputMode="normal",savedReview=null){
   const nodes={};
   const html=fs.readFileSync(require.resolve("../index.html"),"utf8");
   for(const m of html.matchAll(/id="([^"]+)"/g))nodes[m[1]]=new Element();
   const storage=new Map([["dlHistoryV2",JSON.stringify([{id:"old",text:lines[6],chars:lines[6].length,createdAt:"2026-12-01T10:00:00Z",favorite:true}])],["dlStatsV2",JSON.stringify({total:42})],["dlThemePreset","dark"],["dlOutputMode",outputMode]]);
+  if(savedReview) storage.set("dlDailySelectionV1",savedReview);
   const document={body:new Element(),getElementById:id=>nodes[id]||null,querySelectorAll:()=>[],createElement:t=>new Element(t),createDocumentFragment:()=>new Element("fragment"),addEventListener(){}};
   const requests=[];let mode="normal";let clipboard="";
   const context=vm.createContext({document,navigator:{clipboard:{writeText:async text=>{clipboard=text;}}},window:{isSecureContext:true},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval:()=>0,clearInterval(){},setTimeout,clearTimeout,AbortController,Intl,Date,Math,console,JSON,fetch:async(url,opts)=>{
     const payload=JSON.parse(opts.body);requests.push(payload);
-    return mode==="error"?Response.json({error:"Provider unavailable."},{status:503}):mode==="quota"?Response.json({error:"Free API limit reached. Please try again later.",code:"provider_quota"},{status:429,headers:{"Retry-After":"60"}}):mode==="throttle"?Response.json({error:"The website is temporarily slowing requests.",code:"site_throttle"},{status:429,headers:{"Retry-After":"5"}}):Response.json({dls:payload.replace?[lines[3]]:lines.slice(0,payload.count)});
+    return mode==="error"?Response.json({error:"Provider unavailable."},{status:503}):mode==="quota"?Response.json({error:"Free API limit reached. Please try again later.",code:"provider_quota"},{status:429,headers:{"Retry-After":"60"}}):mode==="throttle"?Response.json({error:"The website is temporarily slowing requests.",code:"site_throttle"},{status:429,headers:{"Retry-After":"5"}}):Response.json({dls:payload.replace?[lines[3]]:lines.filter(line=>!payload.previous?.includes(line)).slice(0,payload.count)});
   }});
   // Reuse the same conversion and split functions as the browser, without mounting the independent studio.
   context.convertTitleCase=require("../title-case.js").convertTitleCase;
@@ -203,4 +204,76 @@ test("SmartSplit renders counts 1–10 and repeated generations with no extra cl
     }
   }
   assert.equal(s.requests.length,10);
+});
+
+test("daily goal counts one selected valid DL per content, reselects without duplicates, persists and undoes",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value=source;
+  await s.eval("generateDls()");
+  assert.equal(s.nodes.reviewCount.textContent,"0 / 140");
+  const find=(idx)=>s.nodes.dlList.children[idx].descendants().find(e=>/^Select best DL|^Undo selection/.test(e.attrs["aria-label"]||""));
+  assert.equal(find(1).disabled,true); // no valid split
+  assert.ok(s.nodes.dlList.descendants().some(e=>e.textContent==="Suggested"));
+  await find(0).fire("click");
+  assert.equal(s.nodes.reviewCount.textContent,"1 / 140");
+  assert.equal(s.requests.length,1);
+  await s.eval("generateDls()"); // identical content, new IDs
+  await find(0).fire("click");
+  assert.equal(s.nodes.reviewCount.textContent,"1 / 140");
+  const stored=s.storage.get("dlDailySelectionV1");
+  const fresh=setup("smart",stored);
+  assert.equal(fresh.nodes.reviewCount.textContent,"1 / 140");
+  s.nodes.contentInput.value=source+" New content.";
+  await s.eval("generateDls()");
+  await find(0).fire("click");assert.equal(s.nodes.reviewCount.textContent,"2 / 140");
+  await find(0).fire("click");assert.equal(s.nodes.reviewCount.textContent,"1 / 140");
+  const yesterday=JSON.parse(stored);yesterday.date="2000-01-01";
+  assert.equal(setup("smart",JSON.stringify(yesterday)).nodes.reviewCount.textContent,"0 / 140");
+});
+test("More requests only two after the default three and keeps five candidates visible",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
+  assert.equal(s.requests[0].count,3);
+  await s.eval("generateDls({more:true})");
+  assert.equal(s.requests[1].count,2);
+  assert.deepEqual(arr(s.eval("allDls")),lines.slice(0,5));
+  assert.equal(s.nodes.dlList.children.length,5);
+  s.nodes.contentInput.value=source+" Changed.";
+  await s.eval("generateDls({more:true})");
+  assert.equal(s.requests.length,2);
+  assert.match(s.nodes.statusMsg.textContent,/Content changed/);
+});
+test("selected DL edit retains selection if split is valid; invalid edit or regeneration clears it",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
+  const row=()=>s.nodes.dlList.children[0];
+  const edit=()=>row().descendants().find(e=>e.textContent==="Edit");
+  const select=()=>row().descendants().find(e=>e.textContent==="Select best");
+  await select().fire("click");
+  await edit().fire("click");
+  row().descendants().find(e=>e.tag==="textarea").value=lines[4];
+  await row().descendants().find(e=>e.textContent==="Save").fire("click");
+  assert.equal(s.nodes.reviewCount.textContent,"1 / 140");
+  assert.equal(Object.values(JSON.parse(s.storage.get("dlDailySelectionV1")).items)[0].text,lines[4]);
+  await s.eval("regenerateDl(0,{textContent:''})");
+  assert.equal(s.nodes.reviewCount.textContent,"0 / 140");
+});
+
+test("140-content workday simulation selects 140 unique contents and retains all 420 candidates",async()=>{
+  const s=setup("smart");
+  for(let i=0;i<140;i++){
+    s.nodes.contentInput.value=source+" Content "+i;
+    await s.eval("generateDls()");
+    const row=s.nodes.dlList.children[0];
+    const select=row.descendants().find(e=>e.attrs["aria-label"]==="Select best DL 1");
+    assert.ok(select&&!select.disabled);
+    await select.fire("click");
+  }
+  assert.equal(s.nodes.reviewCount.textContent,"140 / 140");
+  assert.equal(s.nodes.reviewProgress.value,140);
+  assert.equal(s.requests.length,140);
+  assert.equal(JSON.parse(s.storage.get("dlHistoryV2")).length,421);
+  assert.equal(Object.keys(JSON.parse(s.storage.get("dlDailySelectionV1")).items).length,140);
+  assert.equal(s.nodes.historyList.children.length,51);
+  const load=s.nodes.historyList.children.at(-1);
+  assert.match(load.textContent,/Show older/);
+  await load.fire("click");
+  assert.equal(s.nodes.historyList.children.length,101);
 });

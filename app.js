@@ -45,6 +45,8 @@ const els = {
   emptyState: document.getElementById("emptyState"),
   dlList: document.getElementById("dlList"),
   resultCount: document.getElementById("resultCount"),
+  reviewCount: document.getElementById("reviewCount"),
+  reviewProgress: document.getElementById("reviewProgress"),
 
   presetCountButtons: Array.from(document.querySelectorAll(".preset-count")),
   customCountBtn: document.getElementById("customCountBtn"),
@@ -112,13 +114,18 @@ const FOCUS_KEY = "dlFocusMode";
 const HISTORY_KEY = "dlHistoryV2";
 const STATS_KEY = "dlStatsV2";
 const OUTPUT_MODE_KEY = "dlOutputMode";
+const REVIEW_KEY = "dlDailySelectionV1";
+const REVIEW_GOAL = 140;
+let reviewDay = null;
 function getOutputMode() {
   try { return localStorage.getItem(OUTPUT_MODE_KEY) === "normal" ? "normal" : "smart"; }
   catch { return "smart"; }
 }
 let outputMode = getOutputMode();
 
-const HISTORY_LIMIT = 120;
+const HISTORY_LIMIT = 1000;
+const HISTORY_PAGE = 50;
+let historyVisible = HISTORY_PAGE;
 
 /* ---------------- Theme Presets ---------------- */
 
@@ -451,6 +458,8 @@ function recordGeneratedDls(lines) {
 
   historyItems = [...historyItems, ...newItems].slice(-HISTORY_LIMIT);
 
+  const today = getTodayKey();
+  if (stats.date !== today) { stats.date = today; stats.today = 0; }
   stats.today += lines.length;
   stats.total += lines.length;
   stats.lastGeneratedAt = now;
@@ -600,15 +609,29 @@ function renderHistory() {
 
   const fragment = document.createDocumentFragment();
 
-  visibleItems.forEach((item) => {
+  visibleItems.slice(0,historyVisible).forEach((item) => {
     fragment.appendChild(createHistoryRow(item));
   });
+  if (visibleItems.length > historyVisible) {
+    const load = document.createElement("button");
+    load.type = "button";
+    load.className = "small-btn history-load";
+    load.textContent = "Show older (" + (visibleItems.length - historyVisible) + ")";
+    load.addEventListener("click", () => {
+      const scroll = els.historyList.scrollTop;
+      historyVisible += HISTORY_PAGE;
+      renderHistory();
+      els.historyList.scrollTop = scroll;
+    });
+    fragment.appendChild(load);
+  }
 
   els.historyList.appendChild(fragment);
 }
 
 els.historyFilterBtn.addEventListener("click", () => {
   historyFilter = historyFilter === "all" ? "favorites" : "all";
+  historyVisible = HISTORY_PAGE;
   updateHistoryFilterButton();
   renderHistory();
 });
@@ -635,7 +658,7 @@ function setBusy(value) {
   isBusy = value;
   updateControls();
   els.createBtnLabel.textContent = value ? "Generating..." : "Create";
-  els.moreBtnLabel.textContent = value ? "Please wait" : "More";
+  els.moreBtnLabel.textContent = value ? "Please wait" : "More +" + moreRequestCount();
 }
 function updateControls() {
   const locked = isBusy || editingIndex !== -1;
@@ -647,7 +670,8 @@ function updateControls() {
   els.copyAllBtn.disabled = locked || !allDls.length;
   [...els.presetCountButtons,els.customCountBtn,els.customCountInput,els.customMinusBtn,
     els.customPlusBtn,els.customApplyBtn].forEach(button=>button.disabled = locked);
-  els.dlList.querySelectorAll("[data-dl-mutate]").forEach(button=>button.disabled = locked);
+  els.dlList.querySelectorAll("[data-dl-mutate]").forEach(button=>button.disabled = locked || "reviewUnavailable" in button.dataset);
+  if (!isBusy) els.moreBtnLabel.textContent = "More +" + moreRequestCount();
 }
 function dlFormatError(line, index = -1) {
   if (typeof line !== "string" || line.length < 60 || line.length > 65)
@@ -893,7 +917,91 @@ function renderSplitStages(body, text, dl, index, absoluteIndex) {
   }
 }
 
-function createDlRow(dl, index, absoluteIndex) {
+// A content fingerprint avoids double-counting regeneration or selecting another candidate.
+function contentKey(content) {
+  const normalized = String(content || "").trim().replace(/\s+/g," ");
+  if (!normalized) return "";
+  let a = 2166136261, b = 0x9e3779b9;
+  for (let i=0;i<normalized.length;i++) {
+    const n = normalized.charCodeAt(i);
+    a = Math.imul(a ^ n,16777619);
+    b = Math.imul(b ^ n,0x85ebca6b);
+  }
+  return "c" + (a>>>0).toString(16).padStart(8,"0") + (b>>>0).toString(16).padStart(8,"0");
+}
+function currentReview() {
+  const date = getTodayKey();
+  if (!reviewDay || reviewDay.date !== date) {
+    const saved = readStorage(REVIEW_KEY,null);
+    reviewDay = saved?.date === date && saved.items && typeof saved.items === "object" && !Array.isArray(saved.items)
+      ? saved : {date,items:{}};
+  }
+  return reviewDay;
+}
+function renderReviewProgress() {
+  const n = Object.keys(currentReview().items).length;
+  els.reviewCount.textContent = n + " / " + REVIEW_GOAL;
+  els.reviewProgress.value = Math.min(n,REVIEW_GOAL);
+}
+function persistReview() {
+  writeStorage(REVIEW_KEY,currentReview());
+  renderReviewProgress();
+}
+function selectedFor(index) {
+  const key = contentKey(allDlSources[index]?.content);
+  return key && currentReview().items[key]?.id === allDlIds[index];
+}
+function validWorkSplit(text) {
+  return smartSplitOptions(convertTitleCase(text)).length > 0;
+}
+function chooseBest(index) {
+  if (isBusy || editingIndex !== -1) return;
+  const key = contentKey(allDlSources[index]?.content);
+  const text = allDls[index];
+  if (!key || !validWorkSplit(text)) return;
+  const items = currentReview().items;
+  if (items[key]?.id === allDlIds[index]) {
+    delete items[key];
+    setStatus("Selection undone.","info");
+  } else {
+    items[key] = {id:allDlIds[index],text};
+    setStatus("Best DL selected. Daily content progress updated.","success");
+  }
+  persistReview();
+  const scroll = els.dlList.scrollTop;
+  renderResults();
+  els.dlList.scrollTop = scroll;
+}
+function reviseSelection(index, updated) {
+  const key = contentKey(allDlSources[index]?.content);
+  const items = currentReview().items;
+  if (!key || items[key]?.id !== allDlIds[index]) return;
+  if (updated && validWorkSplit(updated)) items[key].text = updated;
+  else delete items[key];
+  persistReview();
+}
+// Local suggestion, not an AI fact checker: prefer valid split and source vocabulary.
+function suggestedIndex(start,end) {
+  const stop = new Set("we our a an the of for to with in on at by and or from is are be as this that it its".split(" "));
+  const words = text => (String(text).toLowerCase().match(/[a-z0-9]+/g)||[]).filter(w=>!stop.has(w));
+  let best=-1, bestScore=-Infinity;
+  for(let i=start;i<end;i++) {
+    const dl = allDls[i];
+    if (!validWorkSplit(dl)) continue;
+    const src = new Set(words(allDlSources[i]?.content || ""));
+    const tokens = [...new Set(words(dl))];
+    const overlap = tokens.filter(w=>src.has(w)).length;
+    const score = overlap + overlap/Math.max(1,tokens.length);
+    if (score>bestScore) {best=i;bestScore=score;}
+  }
+  return best;
+}
+function moreRequestCount() {
+  return allDls.length && allDls.length < selectedCount
+    ? selectedCount - allDls.length : Math.min(2,selectedCount);
+}
+
+function createDlRow(dl, index, absoluteIndex, suggested = false) {
   const row = document.createElement("div");
   row.className = "dl-row result-in" + (outputMode === "smart" ? " smart-split-row" : "");
 
@@ -941,6 +1049,15 @@ function createDlRow(dl, index, absoluteIndex) {
     }
   });
 
+  if (suggested) {
+    const hint = document.createElement("span");
+    hint.className = "dl-count review-suggested";
+    hint.textContent = "Suggested";
+    hint.title = "Local suggestion: valid split and source-word overlap. Check meaning yourself.";
+    meta.appendChild(hint);
+  }
+  const chosen = selectedFor(absoluteIndex);
+  if (chosen) row.classList.add("review-selected");
   row.appendChild(number);
   row.appendChild(body);
   const actions = document.createElement("div");
@@ -954,7 +1071,19 @@ function createDlRow(dl, index, absoluteIndex) {
   regen.textContent = "Retry"; regen.title = "Regenerate only this DL";
   regen.setAttribute("aria-label",`Regenerate DL ${index+1}`);
   regen.addEventListener("click",()=>regenerateDl(absoluteIndex,regen));
-  actions.append(edit,regen);
+  const select = document.createElement("button");
+  select.type = "button"; select.className = "dl-action review-select";
+  select.dataset.dlMutate = "";
+  select.textContent = chosen ? "Selected ✓" : "Select best";
+  select.setAttribute("aria-label",(chosen ? "Undo selection of DL " : "Select best DL ")+(index+1));
+  select.setAttribute("aria-pressed",String(Boolean(chosen)));
+  if (!validWorkSplit(dl)) {
+    select.dataset.reviewUnavailable = "";
+    select.disabled = true;
+    select.title = "Choose a DL that fits both work boxes, or edit this DL first.";
+  } else select.title = chosen ? "Undo selected DL" : "Select one final DL for this content";
+  select.addEventListener("click",()=>chooseBest(absoluteIndex));
+  actions.append(select,edit,regen);
   if (outputMode === "normal") actions.appendChild(copyBtn);
   row.appendChild(actions);
 
@@ -997,6 +1126,7 @@ function editDl(index, body, text, charCount, row) {
   save.addEventListener("click",()=>{
     if (dlFormatError(editor.value,index)) return;
     const updated = editor.value;
+    reviseSelection(index,updated);
     splitStates.delete(allDlIds[index]);
     allDls[index] = updated;
     const item = historyItems.find(entry=>entry.id===allDlIds[index]);
@@ -1019,6 +1149,7 @@ async function regenerateDl(index, button) {
     const data = await requestDls({...source,count:1,previous,replace:original});
     const replacement = data.dls[0];
     if (replacement===original || dlFormatError(replacement,index)) throw new Error("No distinct replacement was returned. Your original DL was kept.");
+    reviseSelection(index,null);
     splitStates.delete(allDlIds[index]);
     allDls[index]=replacement;
     allDlIds[index]=recordGeneratedDls([replacement])[0];
@@ -1031,12 +1162,14 @@ async function regenerateDl(index, button) {
 
 function renderResults() {
   els.dlList.innerHTML = "";
-  const visibleDls = allDls.slice(-selectedCount);
+  const visibleDls = allDls.slice(-10);
   const offset = allDls.length-visibleDls.length;
   setDenseOutput(outputMode === "normal" && visibleDls.length >= 6);
   els.emptyState.hidden = visibleDls.length > 0;
   els.resultCount.textContent = allDls.length ? `${visibleDls.length} shown / ${allDls.length} saved` : "0 DLs";
-  visibleDls.forEach((dl,index)=>els.dlList.appendChild(createDlRow(dl,index,offset+index)));
+  const suggested = suggestedIndex(offset,allDls.length);
+  visibleDls.forEach((dl,index)=>els.dlList.appendChild(createDlRow(dl,index,offset+index,suggested===offset+index)));
+  renderReviewProgress();
   updateControls();
 }
 
@@ -1045,7 +1178,14 @@ async function generateDls({ more = false } = {}) {
   const header = els.header.value.trim();
   const content = els.content.value.trim();
   const previous = more ? allDls.slice(-500) : [];
-  const count = selectedCount;
+  const count = more ? moreRequestCount() : selectedCount;
+  if (more && allDlSources.length) {
+    const active = allDlSources.at(-1);
+    if (active.header !== header || active.content !== content) {
+      setStatus("Content changed. Use Create to start a new content.","info");
+      return;
+    }
+  }
   if (!content || content.length < 20) {
     setStatus("Please add at least 20 characters of content before generating DLs.","error");
     return;
@@ -1145,6 +1285,10 @@ function updateClock() {
 
   els.clockTime.textContent = time;
   els.clockDate.textContent = `${date} IST`;
+  if (!reviewDay || reviewDay.date !== getTodayKey()) {
+    renderReviewProgress();
+    if (allDls.length && !isBusy && editingIndex === -1) renderResults();
+  }
 }
 
 updateClock();
