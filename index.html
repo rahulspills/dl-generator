@@ -25,6 +25,9 @@
         </div>
 
         <div class="top-actions">
+          <button id="titleCaseOpen" class="small-btn title-case-launch" type="button" aria-haspopup="dialog">
+            Title Case
+          </button>
           <button
             id="focusBtn"
             class="focus-toggle icon-btn"
@@ -426,7 +429,32 @@
     </div>
   </div>
 
+  <dialog id="titleCaseDialog" class="title-case-dialog" aria-labelledby="titleCaseHeading">
+    <header class="title-case-head">
+      <h2 id="titleCaseHeading">Title Case Studio</h2>
+      <button id="titleCaseClose" class="small-btn" type="button" aria-label="Close Title Case Studio">×</button>
+    </header>
+    <div class="field title-case-field">
+      <label for="titleCaseInput">Text</label>
+      <textarea id="titleCaseInput" placeholder="Paste or type your text here..." spellcheck="false" autofocus>the quick brown fox jumps over a lazy dog</textarea>
+    </div>
+    <div class="title-case-options">
+      <label class="title-case-toggle">
+        <input id="titleCaseMinor" type="checkbox" checked />
+        Keep minor words (a, an, the) lowercase where applicable
+      </label>
+      <output id="titleCaseCount" for="titleCaseInput">0 characters</output>
+    </div>
+    <div class="title-case-actions">
+      <button id="titleCaseConvert" class="primary-btn" type="button">Convert to Title Case</button>
+      <button id="titleCaseCopy" class="small-btn" type="button">Copy</button>
+      <button id="titleCaseClear" class="small-btn" type="button">Clear</button>
+    </div>
+    <div id="titleCaseStatus" class="title-case-status" role="status" aria-live="polite"></div>
+  </dialog>
+
   <script src="app.js"></script>
+  <script src="title-case.js"></script>
 </body>
 </html>
 

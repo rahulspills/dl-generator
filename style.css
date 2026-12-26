@@ -1862,3 +1862,38 @@ body.modal-open {
 }
 .model-control select:disabled { opacity: 0.65; }
 .model-control select option { background: var(--input-bg); color: var(--text); }
+
+/* Title Case Studio — uses the current workbench theme without changing DL controls. */
+.title-case-launch { white-space: nowrap; min-height: 36px; }
+.title-case-dialog {
+  width: min(660px, calc(100% - 28px));
+  max-height: calc(100% - 28px);
+  max-height: calc(100dvh - 28px);
+  padding: clamp(15px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  color: var(--text);
+  background: var(--panel-bg);
+  backdrop-filter: blur(24px) saturate(165%);
+  box-shadow: var(--shadow);
+  overflow-y: auto;
+}
+.title-case-dialog::backdrop { background: rgba(8, 3, 10, .48); backdrop-filter: blur(8px); }
+.title-case-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+.title-case-head h2 { font-size: 23px; }
+.title-case-head button { font-size: 22px; min-width: 38px; min-height: 38px; line-height: 1; }
+.title-case-field { margin: 0; }
+.title-case-dialog #titleCaseInput { height: clamp(140px, 33dvh, 270px); min-height: 100px; resize: vertical; font-size: 16px; }
+.title-case-options { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin: 12px 0 16px; }
+.title-case-toggle { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); cursor: pointer; }
+.title-case-toggle input { width: 17px; height: 17px; padding: 0; margin: 0; flex-shrink: 0; accent-color: var(--accent); box-shadow: none; }
+#titleCaseCount { font-size: 12px; font-weight: 900; color: var(--accent); white-space: nowrap; }
+.title-case-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.title-case-actions button { min-height: 42px; }
+.title-case-actions .primary-btn { flex: 1 1 180px; }
+.title-case-actions .small-btn { flex: 1 1 70px; }
+.title-case-status { min-height: 1.3em; margin-top: 10px; color: var(--muted); font-size: 12px; }
+@media (max-width: 420px) {
+  .title-case-actions .primary-btn { flex-basis: 100%; }
+  .title-case-options { align-items: flex-start; }
+}
