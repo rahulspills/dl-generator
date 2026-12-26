@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=smart-split-1" />
 </head>
 
 <body>
@@ -196,6 +196,10 @@
         </div>
 
         <div class="results-tools">
+          <select id="outputMode" aria-label="DL output mode">
+            <option value="smart" selected>SmartSplit</option>
+            <option value="normal">Normal</option>
+          </select>
           <span id="resultCount">0 DLs</span>
           <button id="copyAllBtn" class="small-btn" type="button" disabled>
             Copy All
@@ -453,8 +457,9 @@
     <div id="titleCaseStatus" class="title-case-status" role="status" aria-live="polite"></div>
   </dialog>
 
-  <script src="app.js"></script>
-  <script src="title-case.js"></script>
+  <script src="title-case.js?v=smart-split-1"></script>
+  <script src="smart-split.js?v=1"></script>
+  <script src="app.js?v=smart-split-1"></script>
 </body>
 </html>
 

@@ -209,3 +209,17 @@ test("Groq key stays on issuer host even with stale OpenRouter URL",async()=>{
   assert.equal(payload.reasoning_effort,"low");
   assert.equal(payload.max_completion_tokens,2048);
 });
+
+test("SmartSplit is only a prompt preference, not extra requests or rejection of otherwise valid DLs",async()=>{
+  const {run,calls}=setup({scenario:()=>lines.join("\n")});
+  const smart=await run(3,[],{body:{content:source,count:3,smartSplit:true}});
+  assert.equal(smart.status,200);
+  assert.equal(smart.body.dls.length,3);
+  const smartCalls=calls.filter(c=>!c.discovery);
+  assert.equal(smartCalls.length,1);
+  assert.match(smartCalls[0].body,/natural space near the middle/);
+  const normal=await run(3,[],{body:{content:source,count:3,smartSplit:false}});
+  assert.equal(normal.status,200);
+  assert.equal(calls.filter(c=>!c.discovery).length,2);
+  assert.doesNotMatch(calls.filter(c=>!c.discovery)[1].body,/natural space near the middle/);
+});

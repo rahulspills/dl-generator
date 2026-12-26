@@ -12,8 +12,11 @@ const lines=[
 "Our mentors offer practical guidance to local community members",
 "We provide public outreach services for local community members",
 "Our education programs support local people with useful guidance",
-"We offer information services for residents in our local community"
-];
+"We offer information services for residents in our local community",
+"Our workshops provide useful learning opportunities for residents",
+"We support community members through accessible resource guides",
+"Our local support services connect residents with useful information"
+].map(s=>s.slice(0,65).trim());
 class Element {
   constructor(tag="div"){
     this.tag=tag;this.children=[];this.dataset={};this.style={};this.events={};this.attrs={};this.value="";this.disabled=false;this.hidden=false;this.textContent="";this.className="";
@@ -30,19 +33,22 @@ class Element {
   descendants(){return this.children.flatMap(c=>[c,...c.descendants()]);}
   focus(){}
 }
-function setup(){
+function setup(outputMode="normal"){
   const nodes={};
   const html=fs.readFileSync(require.resolve("../index.html"),"utf8");
   for(const m of html.matchAll(/id="([^"]+)"/g))nodes[m[1]]=new Element();
-  const storage=new Map([["dlHistoryV2",JSON.stringify([{id:"old",text:lines[6],chars:lines[6].length,createdAt:"2026-12-01T10:00:00Z",favorite:true}])],["dlStatsV2",JSON.stringify({total:42})],["dlThemePreset","dark"]]);
+  const storage=new Map([["dlHistoryV2",JSON.stringify([{id:"old",text:lines[6],chars:lines[6].length,createdAt:"2026-12-01T10:00:00Z",favorite:true}])],["dlStatsV2",JSON.stringify({total:42})],["dlThemePreset","dark"],["dlOutputMode",outputMode]]);
   const document={body:new Element(),getElementById:id=>nodes[id]||null,querySelectorAll:()=>[],createElement:t=>new Element(t),createDocumentFragment:()=>new Element("fragment"),addEventListener(){}};
-  const requests=[];let mode="normal";
-  const context=vm.createContext({document,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval:()=>0,clearInterval(){},setTimeout,clearTimeout,AbortController,Intl,Date,Math,console,JSON,fetch:async(url,opts)=>{
+  const requests=[];let mode="normal";let clipboard="";
+  const context=vm.createContext({document,navigator:{clipboard:{writeText:async text=>{clipboard=text;}}},window:{isSecureContext:true},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval:()=>0,clearInterval(){},setTimeout,clearTimeout,AbortController,Intl,Date,Math,console,JSON,fetch:async(url,opts)=>{
     const payload=JSON.parse(opts.body);requests.push(payload);
     return mode==="error"?Response.json({error:"Provider unavailable."},{status:503}):mode==="quota"?Response.json({error:"Free API limit reached. Please try again later.",code:"provider_quota"},{status:429,headers:{"Retry-After":"60"}}):mode==="throttle"?Response.json({error:"The website is temporarily slowing requests.",code:"site_throttle"},{status:429,headers:{"Retry-After":"5"}}):Response.json({dls:payload.replace?[lines[3]]:lines.slice(0,payload.count)});
   }});
+  // Reuse the same conversion and split functions as the browser, without mounting the independent studio.
+  context.convertTitleCase=require("../title-case.js").convertTitleCase;
+  context.smartSplitOptions=require("../smart-split.js").smartSplitOptions;
   vm.runInContext(fs.readFileSync(require.resolve("../app.js"),"utf8"),context);
-  return {nodes,document,requests,storage,context,mode:m=>mode=m,eval:code=>vm.runInContext(code,context)};
+  return {nodes,document,requests,storage,context,clipboard:()=>clipboard,mode:m=>mode=m,eval:code=>vm.runInContext(code,context)};
 }
 const arr=value=>JSON.parse(JSON.stringify(value));
 test("edit rejects short text, saves history, preserves favorites and cancels",async()=>{
@@ -110,4 +116,91 @@ test("quota cooldown is isolated by model choice; site throttle remains global",
   s.nodes.modelMode.value="gemini";s.mode("normal");await s.eval("generateDls()");assert.equal(s.requests.at(-1).mode,"gemini");
   s.mode("throttle");await s.eval("generateDls()");const n=s.requests.length;
   s.nodes.modelMode.value="auto";await s.eval("generateDls()");assert.equal(s.requests.length,n);
+});
+
+test("SmartSplit shows original, title case, split and independently copied boxes without calls",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value=source;
+  assert.equal(s.nodes.outputMode.value,"smart");
+  await s.eval("generateDls()");
+  assert.equal(s.requests[0].smartSplit,true);
+  const row=()=>s.nodes.dlList.children[0];
+  const find=(r,aria)=>r.descendants().find(e=>e.attrs["aria-label"]===aria);
+  assert.ok(row().descendants().some(e=>e.textContent===lines[0]));
+  assert.ok(row().descendants().some(e=>e.textContent==="We Provide Accessible Training For Members Of Our Community Today"));
+  await find(row(),"Copy box 1 of DL 1").fire("click");
+  assert.equal(s.clipboard(),"We Provide Accessible Training");
+  assert.equal(find(row(),"Copy box 1 of DL 1").textContent,"Copied ✓");
+  await find(row(),"Copy box 2 of DL 1").fire("click");
+  assert.equal(s.clipboard(),"For Members Of Our Community Today");
+  await find(row(),"Copy original DL 1").fire("click");
+  assert.equal(s.clipboard(),lines[0]);
+  await find(row(),"Copy title case DL 1").fire("click");
+  assert.equal(s.clipboard(),"We Provide Accessible Training For Members Of Our Community Today");
+  const badRow=s.nodes.dlList.children[1];
+  assert.ok(badRow.descendants().some(e=>/No whole-word split/.test(e.textContent)));
+  assert.equal(find(badRow,"Copy box 1 of DL 2"),undefined);
+  s.nodes.outputMode.value="normal";await s.nodes.outputMode.fire("change");
+  assert.equal(s.storage.get("dlOutputMode"),"normal");
+  assert.ok(row().descendants().some(e=>e.textContent==="Copy"));
+  s.nodes.outputMode.value="smart";await s.nodes.outputMode.fire("change");
+  assert.equal(find(row(),"Copy box 1 of DL 1").textContent,"Copied ✓");
+  assert.equal(s.requests.length,1);
+  assert.deepEqual(arr(s.eval("allDls")),lines.slice(0,3));
+});
+test("SmartSplit resets copy state when editing or retrying and keeps valid results",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
+  const row=()=>s.nodes.dlList.children[0];
+  const copy=()=>row().descendants().find(e=>e.attrs["aria-label"]==="Copy original DL 1");
+  await copy().fire("click");
+  await row().descendants().find(e=>e.textContent==="Edit").fire("click");
+  row().descendants().find(e=>e.tag==="textarea").value=lines[4];
+  await row().descendants().find(e=>e.textContent==="Save").fire("click");
+  assert.equal(s.eval("allDls[0]"),lines[4]);
+  assert.equal(copy().textContent,"Copy original");
+  assert.equal(s.requests.length,1);
+  await copy().fire("click");
+  await s.eval("regenerateDl(0,{textContent:''})");
+  assert.equal(s.eval("allDls[0]"),lines[3]);
+  assert.equal(copy().textContent,"Copy original");
+  assert.equal(s.requests.length,2);
+  assert.equal(s.requests[1].smartSplit,true);
+  assert.equal(s.eval("allDls[1]"),lines[1]);
+});
+
+test("adjust split cycles valid choices, resets copied status and uses no API",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
+  s.eval('allDls[0]="We offer local support and care to our community members today"; renderResults();');
+  const row=()=>s.nodes.dlList.children[0];
+  const copy=(n)=>row().descendants().find(e=>e.attrs["aria-label"]==="Copy box "+n+" of DL 1");
+  const adjust=()=>row().descendants().find(e=>e.textContent.startsWith("Adjust split"));
+  assert.equal(adjust().textContent,"Adjust split (1/3)");
+  await copy(1).fire("click"); const original=s.clipboard();
+  await adjust().fire("click");
+  assert.equal(adjust().textContent,"Adjust split (2/3)");
+  assert.equal(copy(1).textContent,"Copy Box 1");
+  await copy(1).fire("click"); assert.notEqual(s.clipboard(),original);
+  const first=s.clipboard(); await copy(2).fire("click");
+  assert.equal(first+" "+s.clipboard(),"We Offer Local Support And Care To Our Community Members Today");
+  assert.ok(first.length<=35&&s.clipboard().length<=35);
+  assert.equal(s.requests.length,1);
+});
+
+test("SmartSplit renders counts 1–10 and repeated generations with no extra client requests",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value=source;
+  for(let count=1;count<=10;count++){
+    s.eval("selectedCount="+count);
+    await s.eval("generateDls()");
+    assert.equal(s.eval("allDls.length"),count);
+    assert.equal(s.nodes.dlList.children.length,count);
+    for(const row of s.nodes.dlList.children) {
+      assert.ok(row.descendants().some(e=>e.className==="dl-text"));
+      // either validated split data or an informative warning, never a misleading result
+      const valid=row.descendants().some(e=>e.className==="split-boxes");
+      const warning=row.descendants().some(e=>e.className==="split-warning");
+      assert.notEqual(valid,warning);
+      for(const v of row.descendants().filter(e=>e.className==="split-value"))
+        assert.ok(v.textContent.length>=20&&v.textContent.length<=35);
+    }
+  }
+  assert.equal(s.requests.length,10);
 });

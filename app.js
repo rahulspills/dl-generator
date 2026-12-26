@@ -30,6 +30,7 @@ const els = {
   header: document.getElementById("headerInput"),
   content: document.getElementById("contentInput"),
   modelMode: document.getElementById("modelMode"),
+  outputMode: document.getElementById("outputMode"),
 
   generateBtn: document.getElementById("generateBtn"),
   moreBtn: document.getElementById("moreBtn"),
@@ -97,6 +98,7 @@ let isCustomCount = false;
 let allDls = [];
 let allDlIds = [];
 let allDlSources = [];
+const splitStates = new Map();
 let isBusy = false;
 let editingIndex = -1;
 let retryUntil = 0;
@@ -109,6 +111,12 @@ const THEME_KEY = "dlThemePreset";
 const FOCUS_KEY = "dlFocusMode";
 const HISTORY_KEY = "dlHistoryV2";
 const STATS_KEY = "dlStatsV2";
+const OUTPUT_MODE_KEY = "dlOutputMode";
+function getOutputMode() {
+  try { return localStorage.getItem(OUTPUT_MODE_KEY) === "normal" ? "normal" : "smart"; }
+  catch { return "smart"; }
+}
+let outputMode = getOutputMode();
 
 const HISTORY_LIMIT = 120;
 
@@ -633,6 +641,7 @@ function updateControls() {
   const locked = isBusy || editingIndex !== -1;
   els.generateBtn.disabled = locked;
   els.modelMode.disabled = locked;
+  els.outputMode.disabled = locked;
   els.moreBtn.disabled = locked || !allDls.length;
   els.clearBtn.disabled = locked;
   els.copyAllBtn.disabled = locked || !allDls.length;
@@ -678,7 +687,7 @@ async function requestDls(payload) {
   try {
     const response = await fetch("/api/generate", {
       method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({...payload,mode:selectedModelMode()}), signal:controller.signal
+      body:JSON.stringify({...payload,mode:selectedModelMode(),smartSplit:outputMode === "smart"}), signal:controller.signal
     });
     const data = await response.json().catch(()=>({}));
     if (!response.ok) {
@@ -726,7 +735,7 @@ function copyText(text) {
     try {
       textarea.focus();
       textarea.select();
-      document.execCommand("copy");
+      if (!document.execCommand("copy")) throw new Error("Clipboard copy unavailable");
       resolve();
     } catch (error) {
       reject(error);
@@ -767,9 +776,126 @@ function renderLoadingSkeleton() {
   els.dlList.appendChild(fragment);
 }
 
+// Per-DL state survives mode changes and re-rendering, but is reset on edits and regeneration.
+function splitStateFor(id, text) {
+  let state = splitStates.get(id);
+  if (!state || state.text !== text) {
+    state = { text, choice: 0, copied: new Set() };
+    splitStates.set(id, state);
+  }
+  return state;
+}
+
+function splitCopyButton(label, value, key, state, ariaLabel) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "dl-action split-copy";
+  button.setAttribute("aria-label", ariaLabel);
+  function update() {
+    const copied = state.copied.has(key);
+    button.textContent = copied ? "Copied ✓" : label;
+    button.classList.toggle("split-copied", copied);
+  }
+  button.addEventListener("click", async () => {
+    try {
+      await copyText(value);
+      state.copied.add(key);
+      update();
+      setStatus(ariaLabel.replace(/^Copy /, "") + " copied.", "success");
+    } catch { setStatus("Could not copy this text. Please try again.", "error"); }
+  });
+  update();
+  return button;
+}
+
+function renderSplitStages(body, text, dl, index, absoluteIndex) {
+  const title = convertTitleCase(dl);
+  const state = splitStateFor(allDlIds[absoluteIndex], dl);
+  const options = smartSplitOptions(title);
+  if (state.choice >= options.length) state.choice = 0;
+  const split = options[state.choice];
+  const titleValid = title.length >= 60 && title.length <= 65;
+  const caption = document.createElement("div");
+  caption.className = "split-stage-head";
+  caption.textContent = "Before conversion";
+  caption.appendChild(splitCopyButton("Copy original",dl,"original",state,"Copy original DL "+(index+1)));
+  body.insertBefore(caption,text);
+  const titleHead = document.createElement("div");
+  titleHead.className = "split-stage-head";
+  titleHead.textContent = "Title Case · Before splitting";
+  const copyTitle = splitCopyButton("Copy title case",title,"title",state,"Copy title case DL "+(index+1));
+  copyTitle.disabled = !titleValid;
+  titleHead.appendChild(copyTitle);
+  const titleText = document.createElement("p");
+  titleText.className = "dl-text split-title";
+  titleText.textContent = title;
+  const titleCount = document.createElement("span");
+  titleCount.className = "dl-count " + (titleValid ? "ok" : "warn");
+  titleCount.textContent = title.length + " chars";
+  const titleMeta = document.createElement("div");
+  titleMeta.className = "dl-meta split-title-meta";
+  titleMeta.appendChild(titleCount);
+  body.append(titleHead,titleText,titleMeta);
+  const finalHead = document.createElement("div");
+  finalHead.className = "split-stage-head";
+  finalHead.textContent = "Final split";
+  const badge = document.createElement("span");
+  badge.className = "dl-count " + (split ? "ok" : "warn");
+  badge.textContent = split ? "Valid · " + (split.first.length + split.second.length) + " chars" : "Needs adjustment";
+  finalHead.appendChild(badge);
+  body.appendChild(finalHead);
+  if (!split) {
+    const warning = document.createElement("p");
+    warning.className = "split-warning";
+    warning.textContent = titleValid
+      ? "No whole-word split fits 20–35 characters per box. Edit or Retry this DL."
+      : "Title Case changed the length outside 60–65 characters. Edit or Retry this DL.";
+    body.appendChild(warning);
+    return;
+  }
+  const boxes = document.createElement("div");
+  boxes.className = "split-boxes";
+  [split.first, split.second].forEach((part, i) => {
+    const box = document.createElement("div");
+    box.className = "split-box";
+    const label = document.createElement("div");
+    label.className = "split-box-label";
+    label.textContent = "Box " + (i+1);
+    const count = document.createElement("span");
+    count.className = "dl-count ok";
+    count.textContent = part.length + "/35";
+    label.appendChild(count);
+    const value = document.createElement("p");
+    value.className = "split-value";
+    value.textContent = part;
+    const copy = splitCopyButton("Copy Box "+(i+1),part,"box"+i+":"+split.boundary,state,"Copy box "+(i+1)+" of DL "+(index+1));
+    box.append(label,value,copy);
+    boxes.appendChild(box);
+  });
+  body.appendChild(boxes);
+  if (options.length > 1) {
+    const adjust = document.createElement("button");
+    adjust.type = "button";
+    adjust.className = "dl-action split-adjust";
+    adjust.dataset.dlMutate = "";
+    adjust.textContent = "Adjust split ("+(state.choice+1)+"/"+options.length+")";
+    adjust.title = "Cycle through valid whole-word split points";
+    adjust.addEventListener("click", () => {
+      if (isBusy || editingIndex !== -1) return;
+      state.choice = (state.choice + 1) % options.length;
+      for (const key of state.copied) if (key.startsWith("box")) state.copied.delete(key);
+      const scroll = els.dlList.scrollTop;
+      renderResults();
+      els.dlList.scrollTop = scroll;
+      setStatus("Split adjusted. Both boxes remain valid.", "success");
+    });
+    body.appendChild(adjust);
+  }
+}
+
 function createDlRow(dl, index, absoluteIndex) {
   const row = document.createElement("div");
-  row.className = "dl-row result-in";
+  row.className = "dl-row result-in" + (outputMode === "smart" ? " smart-split-row" : "");
 
   const number = document.createElement("span");
   number.className = "dl-number";
@@ -795,6 +921,7 @@ function createDlRow(dl, index, absoluteIndex) {
   meta.appendChild(charCount);
   body.appendChild(text);
   body.appendChild(meta);
+  if (outputMode === "smart") renderSplitStages(body,text,dl,index,absoluteIndex);
 
   const copyBtn = document.createElement("button");
   copyBtn.className = "copy-btn";
@@ -827,7 +954,8 @@ function createDlRow(dl, index, absoluteIndex) {
   regen.textContent = "Retry"; regen.title = "Regenerate only this DL";
   regen.setAttribute("aria-label",`Regenerate DL ${index+1}`);
   regen.addEventListener("click",()=>regenerateDl(absoluteIndex,regen));
-  actions.append(edit,regen,copyBtn);
+  actions.append(edit,regen);
+  if (outputMode === "normal") actions.appendChild(copyBtn);
   row.appendChild(actions);
 
   return row;
@@ -869,6 +997,7 @@ function editDl(index, body, text, charCount, row) {
   save.addEventListener("click",()=>{
     if (dlFormatError(editor.value,index)) return;
     const updated = editor.value;
+    splitStates.delete(allDlIds[index]);
     allDls[index] = updated;
     const item = historyItems.find(entry=>entry.id===allDlIds[index]);
     if (item) { item.text=updated; item.chars=updated.length; saveHistory(); renderHistory(); renderDashboard(); }
@@ -890,6 +1019,7 @@ async function regenerateDl(index, button) {
     const data = await requestDls({...source,count:1,previous,replace:original});
     const replacement = data.dls[0];
     if (replacement===original || dlFormatError(replacement,index)) throw new Error("No distinct replacement was returned. Your original DL was kept.");
+    splitStates.delete(allDlIds[index]);
     allDls[index]=replacement;
     allDlIds[index]=recordGeneratedDls([replacement])[0];
     showWarnings(data.warnings);
@@ -903,7 +1033,7 @@ function renderResults() {
   els.dlList.innerHTML = "";
   const visibleDls = allDls.slice(-selectedCount);
   const offset = allDls.length-visibleDls.length;
-  setDenseOutput(visibleDls.length >= 6);
+  setDenseOutput(outputMode === "normal" && visibleDls.length >= 6);
   els.emptyState.hidden = visibleDls.length > 0;
   els.resultCount.textContent = allDls.length ? `${visibleDls.length} shown / ${allDls.length} saved` : "0 DLs";
   visibleDls.forEach((dl,index)=>els.dlList.appendChild(createDlRow(dl,index,offset+index)));
@@ -933,6 +1063,7 @@ async function generateDls({ more = false } = {}) {
     if (!dls.length) throw new Error("No new valid DLs were returned.");
     const ids = recordGeneratedDls(dls);
     const sources = dls.map(()=>({header,content}));
+    if (!more) splitStates.clear();
     allDls = more ? [...allDls,...dls] : dls;
     allDlIds = more ? [...allDlIds,...ids] : ids;
     allDlSources = more ? [...allDlSources,...sources] : sources;
@@ -947,6 +1078,14 @@ async function generateDls({ more = false } = {}) {
   } finally { setBusy(false); }
 }
 
+els.copyAllBtn.title = "Copy all original DLs";
+els.outputMode.value = outputMode;
+els.outputMode.addEventListener("change", () => {
+  if (isBusy || editingIndex !== -1) return;
+  outputMode = els.outputMode.value === "normal" ? "normal" : "smart";
+  try { localStorage.setItem(OUTPUT_MODE_KEY, outputMode); } catch {}
+  renderResults();
+});
 els.modelMode.value = "auto";
 els.generateBtn.addEventListener("click", () => {
   generateDls({ more: false });
@@ -972,6 +1111,7 @@ els.copyAllBtn.addEventListener("click", async () => {
 });
 
 els.clearBtn.addEventListener("click", () => {
+  splitStates.clear();
   allDls = [];
   allDlIds = [];
   allDlSources = [];
