@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-  <title>DL Generator - Liquid Workbench</title>
+  <title>DL Generator - Workbench Pro</title>
 
   <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml" />
   <link rel="shortcut icon" href="/favicon.svg?v=3" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css?v=efficiency-1" />
+  <link rel="stylesheet" href="style.css?v=workbench-pro-1" />
 </head>
 
 <body>
@@ -20,7 +20,7 @@
     <section class="panel controls-panel">
       <header class="topbar">
         <div>
-          <p class="eyebrow">Liquid Workbench</p>
+          <p class="eyebrow">Workbench Pro</p>
           <h1>DL Generator</h1>
         </div>
 
@@ -145,7 +145,7 @@
         <!-- CREATE BUTTON -->
         <div class="primary-dock">
           <button
-            id="generateBtn"
+            id="generateBtn" aria-keyshortcuts="Control+Enter" title="Create (Ctrl+Enter)"
             class="tool-action create-action bottom-create"
             type="button"
           >
@@ -161,7 +161,7 @@
 
         <!-- MORE + CLEAR UNDER CREATE -->
         <div class="secondary-dock">
-          <button id="moreBtn" class="tool-action more-action" type="button" disabled>
+          <button id="moreBtn" aria-keyshortcuts="Alt+M" title="More (Alt+M)" class="tool-action more-action" type="button" disabled>
             <span class="action-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24">
                 <path d="M12 5v14M5 12h14"></path>
@@ -170,7 +170,7 @@
             <span id="moreBtnLabel">More +2</span>
           </button>
 
-          <button id="clearBtn" class="tool-action clear-action" type="button">
+          <button id="clearBtn" aria-keyshortcuts="Alt+N" title="New content (Alt+N)" class="tool-action clear-action" type="button">
             <span class="action-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24">
                 <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path>
@@ -191,7 +191,7 @@
     <section class="panel results-panel">
       <div class="results-head">
         <div>
-          <p class="eyebrow">Output Deck</p>
+          <p class="eyebrow">Results</p>
           <h2>DLs</h2>
         </div>
 
@@ -207,155 +207,67 @@
         </div>
       </div>
 
-      <div class="daily-review" aria-label="Daily content selection progress">
-        <div class="daily-review-head">
-          <span>Selected today</span>
-          <strong id="reviewCount">0 / 140</strong>
-        </div>
-        <progress id="reviewProgress" max="140" value="0" aria-label="Daily content selection goal"></progress>
-      </div>
-
       <div id="emptyState" class="empty-state">
         Generated DLs will appear here.
       </div>
 
       <div id="dlList" class="dl-list"></div>
 
-      <div class="results-footer">
-        <span>Latest DLs shown</span>
-        <span>Old DLs saved</span>
-        <span>Char count visible</span>
-      </div>
+      <div class="results-footer"><span>60–65 characters · 20–35 per box</span></div>
     </section>
 
-    <!-- RIGHT: MORE TOOLS -->
-    <aside class="tools-column">
-      <!-- MORE TOOLS / THEME HIDDEN OPTION -->
-      <section class="panel side-panel tools-card">
-        <div class="side-head">
-          <div>
-            <p class="eyebrow">More Tools</p>
-            <h2>Control</h2>
-          </div>
-          <span class="mini-label">Compact</span>
+    <aside class="panel tools-column work-hub" aria-label="Work Hub">
+      <div class="side-head">
+        <h2>Work Hub</h2>
+        <button id="themePanelToggle" class="small-btn" type="button" aria-expanded="false" aria-controls="themePanel">Settings</button>
+      </div>
+      <div id="themePanel" class="theme-panel" hidden>
+        <div class="theme-grid">
+          <button class="theme-preset active" type="button" data-theme-preset="pastel">Pastel</button>
+          <button class="theme-preset" type="button" data-theme-preset="dark">Dark</button>
+          <button class="theme-preset" type="button" data-theme-preset="ruby">Royal Red</button>
+          <button class="theme-preset" type="button" data-theme-preset="ocean">Ocean Blue</button>
         </div>
-
-        <button
-          id="themePanelToggle"
-          class="theme-reveal-btn"
-          type="button"
-          aria-expanded="false"
-        >
-          Theme Presets
-        </button>
-
-        <div id="themePanel" class="theme-panel" hidden>
-          <div class="theme-grid">
-            <button class="theme-preset active" type="button" data-theme-preset="pastel">
-              Pastel
-            </button>
-            <button class="theme-preset" type="button" data-theme-preset="dark">
-              Dark
-            </button>
-            <button class="theme-preset" type="button" data-theme-preset="ruby">
-              Royal Red
-            </button>
-            <button class="theme-preset" type="button" data-theme-preset="ocean">
-              Ocean Blue
-            </button>
-          </div>
+        <div class="shortcut-list">
+          <span>Create <kbd>Ctrl+Enter</kbd></span>
+          <span>More <kbd>Alt+M</kbd></span>
+          <span>New content <kbd>Alt+N</kbd></span>
+          <span>Copy selected boxes <kbd>Alt+1 / 2</kbd></span>
         </div>
+        <div class="hub-stats secondary-stats">
+          <div class="hub-stat"><span>Session DLs</span><strong id="hubSession">0</strong></div>
+          <div class="hub-stat"><span>Total DLs</span><strong id="hubTotal">0</strong></div>
+          <div class="hub-stat"><span>Timers done</span><strong id="hubTimer">0</strong></div>
+          <div class="hub-stat"><span>Avg chars</span><strong id="hubAvg">—</strong></div>
+          <div class="hub-stat"><span>Last generated</span><strong id="hubLast">—</strong></div>
+        </div>
+      </div>
+      <div class="hub-stats">
+        <div class="hub-stat primary-stat"><span>Selected today</span><strong id="reviewCount">0</strong></div>
+        <div class="hub-stat"><span>DLs today</span><strong id="hubToday">0</strong></div>
+        <div class="hub-stat"><span>Session time</span><strong id="sessionElapsed">00:00:00</strong></div>
+        <div class="hub-stat"><span>Selected / hr</span><strong id="sessionRate">—</strong></div>
+      </div>
+      <section class="selected-card" aria-label="Selected DL quick copy">
+        <h3>Selected DL</h3>
+        <div id="currentSelection" class="current-selection"><p class="hub-hint">Select best on a result to copy its two boxes here.</p></div>
       </section>
-
-      <!-- WORK HUB: DASHBOARD + HISTORY -->
-      <section class="panel side-panel hub-card">
-        <div class="side-head">
-          <div>
-            <p class="eyebrow">Work Hub</p>
-            <h2>Session</h2>
-          </div>
-          <span class="mini-label">Saved</span>
-        </div>
-
-        <div class="hub-stats">
-          <div class="hub-stat">
-            <span>Today</span>
-            <strong id="hubToday">0</strong>
-          </div>
-
-          <div class="hub-stat">
-            <span>Session</span>
-            <strong id="hubSession">0</strong>
-          </div>
-
-          <div class="hub-stat">
-            <span>Total</span>
-            <strong id="hubTotal">0</strong>
-          </div>
-
-          <div class="hub-stat">
-            <span>Timer</span>
-            <strong id="hubTimer">0</strong>
-          </div>
-
-          <div class="hub-stat">
-            <span>Avg</span>
-            <strong id="hubAvg">—</strong>
-          </div>
-
-          <div class="hub-stat">
-            <span>Last</span>
-            <strong id="hubLast">—</strong>
-          </div>
-        </div>
-
+      <section class="history-section">
         <div class="history-head">
           <strong>DL History</strong>
-
           <div class="history-tools">
-            <button
-              id="historyFilterBtn"
-              class="history-filter"
-              type="button"
-              aria-pressed="false"
-            >
-              All
-            </button>
-
-            <button id="historyClearBtn" class="history-clear" type="button">
-              Clear
-            </button>
+            <select id="historyFilterBtn" class="history-filter" aria-label="Filter history">
+              <option value="all">All</option><option value="favorites">Favorites</option><option value="selected">Selected today</option>
+            </select>
+            <button id="historyClearBtn" class="history-clear" type="button">Clear</button>
           </div>
         </div>
-
+        <input id="historySearch" class="history-search" type="search" placeholder="Search saved DLs…" aria-label="Search saved DLs">
         <div id="historyList" class="history-list"></div>
-
-        <a
-          class="fun-link"
-          href="https://www.bored.com/"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img
-            src="https://www.google.com/s2/favicons?domain=www.bored.com&sz=32"
-            alt="Bored.com logo"
-          />
-          <span>Have fun</span>
-        </a>
       </section>
-
       <!-- TIMER -->
-      <section id="timerCard" class="panel side-panel timer-card">
-        <div class="side-head">
-          <div>
-            <p class="eyebrow">Work Timer</p>
-            <h2>Timer</h2>
-          </div>
-          <span class="mini-label">Max 24 hrs</span>
-        </div>
-
-        <div id="timerDisplay" class="timer-display">00:02:10</div>
-
+      <details id="timerCard" class="timer-card">
+        <summary><span>Timer</span><span id="timerDisplay" class="timer-display">00:02:10</span></summary>
         <div class="timer-progress">
           <span id="timerProgressBar"></span>
         </div>
@@ -403,14 +315,17 @@
             Reset
           </button>
         </div>
-      </section>
-
-      <!-- IST CLOCK -->
-      <section class="panel side-panel clock-card">
-        <p class="eyebrow">Current Time</p>
-        <div id="clockTime" class="clock-time">--:--:--</div>
-        <div id="clockDate" class="clock-date">IST</div>
-      </section>
+      </details>
+      <div class="hub-footer">
+        <div class="clock-card">
+          <div id="clockTime" class="clock-time">--:--:--</div>
+          <div id="clockDate" class="clock-date">IST</div>
+        </div>
+        <a class="fun-link" href="https://www.bored.com/" target="_blank" rel="noopener noreferrer">
+          <img src="https://www.google.com/s2/favicons?domain=www.bored.com&sz=32" alt="" />
+          <span>Have fun</span>
+        </a>
+      </div>
     </aside>
   </main>
 
@@ -467,7 +382,7 @@
 
   <script src="title-case.js?v=smart-split-1"></script>
   <script src="smart-split.js?v=1"></script>
-  <script src="app.js?v=efficiency-1"></script>
+  <script src="app.js?v=workbench-pro-1"></script>
 </body>
 </html>
 

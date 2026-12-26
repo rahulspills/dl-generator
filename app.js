@@ -46,7 +46,10 @@ const els = {
   dlList: document.getElementById("dlList"),
   resultCount: document.getElementById("resultCount"),
   reviewCount: document.getElementById("reviewCount"),
-  reviewProgress: document.getElementById("reviewProgress"),
+  currentSelection: document.getElementById("currentSelection"),
+  sessionElapsed: document.getElementById("sessionElapsed"),
+  sessionRate: document.getElementById("sessionRate"),
+  historySearch: document.getElementById("historySearch"),
 
   presetCountButtons: Array.from(document.querySelectorAll(".preset-count")),
   customCountBtn: document.getElementById("customCountBtn"),
@@ -115,7 +118,8 @@ const HISTORY_KEY = "dlHistoryV2";
 const STATS_KEY = "dlStatsV2";
 const OUTPUT_MODE_KEY = "dlOutputMode";
 const REVIEW_KEY = "dlDailySelectionV1";
-const REVIEW_GOAL = 140;
+const sessionStarted = Date.now();
+const sessionSelections = new Set();
 let reviewDay = null;
 function getOutputMode() {
   try { return localStorage.getItem(OUTPUT_MODE_KEY) === "normal" ? "normal" : "smart"; }
@@ -186,7 +190,7 @@ els.themePanelToggle.addEventListener("click", () => {
 
   els.themePanel.hidden = !willOpen;
   els.themePanelToggle.setAttribute("aria-expanded", String(willOpen));
-  els.themePanelToggle.textContent = willOpen ? "Hide Themes" : "Theme Presets";
+  els.themePanelToggle.textContent = willOpen ? "Close settings" : "Settings";
 });
 
 /* ---------------- Info Popup ---------------- */
@@ -502,11 +506,7 @@ function renderDashboard() {
 }
 
 function updateHistoryFilterButton() {
-  const favoriteOnly = historyFilter === "favorites";
-
-  els.historyFilterBtn.textContent = favoriteOnly ? "Favs" : "All";
-  els.historyFilterBtn.setAttribute("aria-pressed", String(favoriteOnly));
-  els.historyFilterBtn.classList.toggle("active", favoriteOnly);
+  els.historyFilterBtn.value = historyFilter;
 }
 
 function createHistoryRow(item) {
@@ -590,18 +590,18 @@ function createHistoryRow(item) {
 function renderHistory() {
   els.historyList.innerHTML = "";
 
-  const visibleItems =
-    historyFilter === "favorites"
-      ? historyItems.filter((item) => item.favorite)
-      : [...historyItems].reverse();
+  const selectedIds = new Set(Object.values(currentReview().items).map(item=>item.id));
+  const query = els.historySearch.value.trim().toLowerCase();
+  const visibleItems = [...historyItems].reverse().filter(item =>
+    (historyFilter !== "favorites" || item.favorite) &&
+    (historyFilter !== "selected" || selectedIds.has(item.id)) &&
+    (!query || item.text.toLowerCase().includes(query)));
 
   if (!visibleItems.length) {
     const empty = document.createElement("div");
     empty.className = "history-empty";
-    empty.textContent =
-      historyFilter === "favorites"
-        ? "No favorite DLs yet."
-        : "Generated DLs will appear here.";
+    empty.textContent = query ? "No matching DLs." : historyFilter === "favorites"
+      ? "No favorite DLs yet." : historyFilter === "selected" ? "No saved selections today." : "Generated DLs will appear here.";
 
     els.historyList.appendChild(empty);
     return;
@@ -629,12 +629,14 @@ function renderHistory() {
   els.historyList.appendChild(fragment);
 }
 
-els.historyFilterBtn.addEventListener("click", () => {
-  historyFilter = historyFilter === "all" ? "favorites" : "all";
+els.historyFilterBtn.addEventListener("change", () => {
+  historyFilter = els.historyFilterBtn.value;
   historyVisible = HISTORY_PAGE;
   updateHistoryFilterButton();
   renderHistory();
 });
+
+els.historySearch.addEventListener("input", () => { historyVisible = HISTORY_PAGE; renderHistory(); });
 
 els.historyClearBtn.addEventListener("click", () => {
   const ok = window.confirm("Clear all saved DL history?");
@@ -810,7 +812,7 @@ function splitStateFor(id, text) {
   return state;
 }
 
-function splitCopyButton(label, value, key, state, ariaLabel) {
+function splitCopyButton(label, value, key, state, ariaLabel, onCopied) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "dl-action split-copy";
@@ -825,6 +827,8 @@ function splitCopyButton(label, value, key, state, ariaLabel) {
       await copyText(value);
       state.copied.add(key);
       update();
+      if (onCopied) onCopied();
+      else if (key.startsWith("box")) renderCurrentSelection();
       setStatus(ariaLabel.replace(/^Copy /, "") + " copied.", "success");
     } catch { setStatus("Could not copy this text. Please try again.", "error"); }
   });
@@ -940,8 +944,8 @@ function currentReview() {
 }
 function renderReviewProgress() {
   const n = Object.keys(currentReview().items).length;
-  els.reviewCount.textContent = n + " / " + REVIEW_GOAL;
-  els.reviewProgress.value = Math.min(n,REVIEW_GOAL);
+  els.reviewCount.textContent = String(n);
+  renderSessionStats();
 }
 function persistReview() {
   writeStorage(REVIEW_KEY,currentReview());
@@ -962,12 +966,15 @@ function chooseBest(index) {
   const items = currentReview().items;
   if (items[key]?.id === allDlIds[index]) {
     delete items[key];
+    sessionSelections.delete(key);
     setStatus("Selection undone.","info");
   } else {
     items[key] = {id:allDlIds[index],text};
-    setStatus("Best DL selected. Daily content progress updated.","success");
+    sessionSelections.add(key);
+    setStatus("Best DL selected.","success");
   }
   persistReview();
+  if (historyFilter === "selected") renderHistory();
   const scroll = els.dlList.scrollTop;
   renderResults();
   els.dlList.scrollTop = scroll;
@@ -977,8 +984,9 @@ function reviseSelection(index, updated) {
   const items = currentReview().items;
   if (!key || items[key]?.id !== allDlIds[index]) return;
   if (updated && validWorkSplit(updated)) items[key].text = updated;
-  else delete items[key];
+  else { delete items[key]; sessionSelections.delete(key); }
   persistReview();
+  if (historyFilter === "selected") renderHistory();
 }
 // Local suggestion, not an AI fact checker: prefer valid split and source vocabulary.
 function suggestedIndex(start,end) {
@@ -1160,6 +1168,63 @@ async function regenerateDl(index, button) {
   } finally { renderResults(); setBusy(false); }
 }
 
+function renderSessionStats() {
+  const seconds = Math.max(0,Math.floor((Date.now()-sessionStarted)/1000));
+  els.sessionElapsed.textContent = [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,"0")).join(":");
+  els.sessionRate.textContent = seconds>=60 ? String(Math.round(sessionSelections.size*3600/seconds)) : "—";
+}
+function currentSelectedSplit() {
+  const index = allDls.findIndex((_,i)=>selectedFor(i));
+  if (index < 0) return null;
+  const text = allDls[index];
+  const state = splitStateFor(allDlIds[index],text);
+  const split = smartSplitOptions(convertTitleCase(text))[state.choice];
+  return split ? {text,state,split} : null;
+}
+function refreshCopyStates() {
+  const scroll = els.dlList.scrollTop;
+  if (!isBusy && editingIndex === -1) renderResults();
+  else renderCurrentSelection();
+  els.dlList.scrollTop = scroll;
+}
+function renderCurrentSelection() {
+  const selected = currentSelectedSplit();
+  els.currentSelection.innerHTML = "";
+  if (!selected) {
+    const hint = document.createElement("p");
+    hint.className = "hub-hint";
+    hint.textContent = "Select best on a result to copy its two boxes here.";
+    els.currentSelection.appendChild(hint);
+    return;
+  }
+  const {state,split} = selected;
+  [split.first,split.second].forEach((part,i)=>{
+    const box = document.createElement("div");
+    box.className = "quick-box";
+    const label = document.createElement("div");
+    label.className = "split-box-label";
+    label.textContent = "Box "+(i+1)+" · "+part.length+"/35";
+    const copy = splitCopyButton("Copy",part,"box"+i+":"+split.boundary,state,"Copy selected box "+(i+1),refreshCopyStates);
+    copy.setAttribute("aria-keyshortcuts","Alt+"+(i+1));
+    label.appendChild(copy);
+    const value = document.createElement("p");
+    value.className = "split-value";
+    value.textContent = part;
+    box.append(label,value);
+    els.currentSelection.appendChild(box);
+  });
+}
+async function copySelectedBox(i) {
+  const selected = currentSelectedSplit();
+  if (!selected) { setStatus("Select a valid DL first.","info"); return; }
+  const {state,split} = selected;
+  try {
+    await copyText(i===0 ? split.first : split.second);
+    state.copied.add("box"+i+":"+split.boundary);
+    refreshCopyStates();
+    setStatus("Selected box "+(i+1)+" copied.","success");
+  } catch { setStatus("Could not copy this text. Please try again.","error"); }
+}
 function renderResults() {
   els.dlList.innerHTML = "";
   const visibleDls = allDls.slice(-10);
@@ -1170,6 +1235,7 @@ function renderResults() {
   const suggested = suggestedIndex(offset,allDls.length);
   visibleDls.forEach((dl,index)=>els.dlList.appendChild(createDlRow(dl,index,offset+index,suggested===offset+index)));
   renderReviewProgress();
+  renderCurrentSelection();
   updateControls();
 }
 
@@ -1250,7 +1316,8 @@ els.copyAllBtn.addEventListener("click", async () => {
   }
 });
 
-els.clearBtn.addEventListener("click", () => {
+function clearCurrentContent() {
+  if (isBusy || editingIndex !== -1) return;
   splitStates.clear();
   allDls = [];
   allDlIds = [];
@@ -1260,7 +1327,24 @@ els.clearBtn.addEventListener("click", () => {
   showWarnings([]);
   setStatus("Cleared.", "success");
   renderResults();
-});
+  els.content.focus();
+}
+els.clearBtn.addEventListener("click",clearCurrentContent);
+async function handleWorkbenchShortcut(event) {
+  if (event.repeat || event.isComposing || isBusy || editingIndex !== -1 ||
+      document.getElementById("titleCaseDialog")?.open || !els.infoModal.hidden) return;
+  const key = event.key.toLowerCase();
+  if (event.ctrlKey && !event.altKey && !event.metaKey && key==="enter") {
+    event.preventDefault(); return generateDls();
+  }
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (!["1","2","n","m"].includes(key)) return;
+  event.preventDefault();
+  if (key==="1" || key==="2") return copySelectedBox(Number(key)-1);
+  if (key==="n") return clearCurrentContent();
+  if (key==="m" && allDls.length) return generateDls({more:true});
+}
+document.addEventListener("keydown",handleWorkbenchShortcut);
 
 /* ---------------- IST Clock ---------------- */
 
@@ -1285,9 +1369,14 @@ function updateClock() {
 
   els.clockTime.textContent = time;
   els.clockDate.textContent = `${date} IST`;
-  if (!reviewDay || reviewDay.date !== getTodayKey()) {
+  renderSessionStats();
+  const today = getTodayKey();
+  if (stats.date && stats.date !== today) { stats.date = today; stats.today = 0; saveStats(); renderDashboard(); }
+  if (!reviewDay || reviewDay.date !== today) {
     renderReviewProgress();
+    if (historyFilter === "selected") renderHistory();
     if (allDls.length && !isBusy && editingIndex === -1) renderResults();
+    else renderCurrentSelection();
   }
 }
 
