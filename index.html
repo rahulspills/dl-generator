@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css?v=minimal-2" />
+  <link rel="stylesheet" href="style.css?v=verified-case-1" />
   <link rel="stylesheet" href="breakroom.css?v=3" />
 </head>
 
@@ -234,6 +234,18 @@
           <button class="theme-preset" type="button" data-theme-preset="ruby">Royal Red</button>
           <button class="theme-preset" type="button" data-theme-preset="ocean">Ocean Blue</button>
         </div>
+        <section class="case-settings" aria-label="Verified Case Protection">
+          <label class="case-setting-toggle"><input type="checkbox" id="caseProtectionEnabled" checked /> Verified Case Protection</label>
+          <p>Protect exact spellings with evidence. Review uncertain words.</p>
+          <label for="caseSpellingInput">Personal dictionary</label>
+          <div class="case-setting-add">
+            <input id="caseSpellingInput" type="text" maxlength="40" placeholder="e.g. ShopClues" autocomplete="off" spellcheck="false" />
+            <button id="caseSpellingAdd" type="button" class="small-btn">Add</button>
+          </div>
+          <p>Approved spellings apply to every matching word on this device.</p>
+          <div id="caseSpellingList" class="case-spelling-list"></div>
+          <p id="caseSettingsStatus" role="status" aria-live="polite"></p>
+        </section>
         <div class="shortcut-list">
           <span>Create <kbd>Ctrl+Enter</kbd></span>
           <span>More <kbd>Alt+M</kbd></span>
@@ -424,8 +436,8 @@
 
   <script src="title-case.js?v=smart-split-1"></script>
   <script src="smart-split.js?v=1"></script>
-  <script src="case-reminders.js?v=1"></script>
-  <script src="app.js?v=minimal-2"></script>
+  <script src="case-reminders.js?v=2"></script>
+  <script src="app.js?v=verified-case-1"></script>
   <script src="breakroom.js?v=1"></script>
 </body>
 </html>

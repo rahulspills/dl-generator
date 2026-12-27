@@ -47,7 +47,7 @@ function setup(outputMode="normal",savedReview=null){
   }});
   // Reuse the same conversion and split functions as the browser, without mounting the independent studio.
   context.convertTitleCase=require("../title-case.js").convertTitleCase;
-  context.findCaseReminders=require("../case-reminders.js").findCaseReminders;
+  Object.assign(context,require("../case-reminders.js"));
   context.smartSplitOptions=require("../smart-split.js").smartSplitOptions;
   vm.runInContext(fs.readFileSync(require.resolve("../app.js"),"utf8"),context);
   return {nodes,document,requests,storage,context,clipboard:()=>clipboard,clipboardWrites,mode:m=>mode=m,eval:code=>vm.runInContext(code,context)};
@@ -446,8 +446,8 @@ test("compact breakdown retains both previews, accurate box count and single-row
   assert.equal(revised.descendants().find(e=>e.classList.contains("conversion-preview")).hidden,false);
 });
 
-test("manual case hints are non-editable, original visible and both clipboard writes unchanged",async()=>{
-  const s=setup("smart");s.nodes.contentInput.value="We provide iPhone support and AI training for businesses.";
+test("protection off retains manual case hints and unchanged clipboard writes",async()=>{
+  const s=setup("smart");s.nodes.caseProtectionEnabled.checked=false;await s.nodes.caseProtectionEnabled.fire("change");s.nodes.contentInput.value="We provide iPhone support and AI training for businesses.";
   await s.eval("generateDls()");
   const original="We offer iPhone support and AI training for local businesses.";
   s.eval("allDls[0]="+JSON.stringify(original)+";renderResults();");
@@ -456,7 +456,7 @@ test("manual case hints are non-editable, original visible and both clipboard wr
   const findAll=cls=>row.descendants().filter(e=>e.classList.contains(cls));
   const hints=findAll("case-reminder-mark");
   assert.deepEqual(hints.map(e=>e.textContent),["Iphone","Ai"]);
-  assert.equal(find("case-reminder-hints").textContent,"Remember: iPhone · AI");
+  assert.equal(find("case-reminder-hints").textContent,"Review: iPhone · AI");
   assert.equal(find("dl-text").textContent,original);
   assert.equal(find("dl-text").hidden,false);
   assert.equal(find("conversion-preview").hidden,true);
@@ -468,5 +468,50 @@ test("manual case hints are non-editable, original visible and both clipboard wr
   await find("copy-both").fire("click");
   assert.deepEqual(s.clipboardWrites.map(w=>w.text),[split.second,split.first]);
   assert.equal(s.eval("allDls[0]"),original);
+  assert.equal(s.requests.length,1);
+});
+
+test("verified casing is applied before splitting, preserves original and validates both clipboard writes",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value="We provide iPhone support and AI training for businesses.";
+  await s.eval("generateDls()");
+  const original="We offer iPhone support and AI training for local businesses.";
+  s.eval("allDls[0]="+JSON.stringify(original)+";renderResults();");
+  const row=s.nodes.dlList.children[0];
+  const find=cls=>row.descendants().find(e=>e.classList.contains(cls));
+  const findAll=cls=>row.descendants().filter(e=>e.classList.contains(cls));
+  assert.equal(find("case-protected-hints").textContent,"Protected: iPhone · AI");
+  assert.equal(findAll("case-reminder-mark").length,0);
+  assert.equal(find("dl-text").textContent,original);
+  assert.equal(find("dl-text").hidden,false);
+  const values=findAll("split-value").map(e=>e.textContent);
+  assert.equal(values.join(" "),find("split-title").textContent);
+  assert.match(values.join(" "),/iPhone.*AI/);
+  assert.ok(values.every(v=>v.length>=20&&v.length<=35));
+  assert.ok(values.join(" ").length>=60&&values.join(" ").length<=65);
+  await find("copy-both").fire("click");
+  assert.deepEqual(s.clipboardWrites.map(w=>w.text),[values[1],values[0]]);
+  assert.equal(s.eval("allDls[0]"),original);
+  assert.equal(s.requests.length,1);
+  s.nodes.caseProtectionEnabled.checked=false;
+  await s.nodes.caseProtectionEnabled.fire("change");
+  assert.equal(s.storage.get("dlVerifiedCaseV1"),"false");
+  assert.ok(!s.nodes.dlList.children[0].descendants().find(e=>e.classList.contains("copy-both")).classList.contains("split-copied"));
+});
+test("personal case dictionary needs explicit input, persists, removes and leaves unknown cases review-only",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value="ShopClues offers customer support and services for local businesses.";
+  await s.eval("generateDls()");
+  const original="We offer ShopClues support and training for local businesses.";
+  s.eval("allDls[0]="+JSON.stringify(original)+";renderResults();");
+  const row=()=>s.nodes.dlList.children[0];
+  const find=cls=>row().descendants().find(e=>e.classList.contains(cls));
+  assert.equal(find("case-reminder-hints").textContent,"Review: ShopClues");
+  s.nodes.caseSpellingInput.value="ShopClues";
+  await s.nodes.caseSpellingAdd.fire("click");
+  assert.equal(find("case-protected-hints").textContent,"Protected: ShopClues");
+  assert.deepEqual(JSON.parse(s.storage.get("dlPersonalCaseV1")),["ShopClues"]);
+  assert.equal(find("case-reminder-hints"),undefined);
+  await s.nodes.caseSpellingList.children[0].fire("click");
+  assert.deepEqual(JSON.parse(s.storage.get("dlPersonalCaseV1")),[]);
+  assert.equal(find("case-reminder-hints").textContent,"Review: ShopClues");
   assert.equal(s.requests.length,1);
 });

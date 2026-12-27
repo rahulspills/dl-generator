@@ -114,6 +114,52 @@ const FOCUS_KEY = "dlFocusMode";
 const HISTORY_KEY = "dlHistoryV2";
 const STATS_KEY = "dlStatsV2";
 const OUTPUT_MODE_KEY = "dlOutputMode";
+const CASE_PROTECTION_KEY = "dlVerifiedCaseV1";
+const PERSONAL_CASE_KEY = "dlPersonalCaseV1";
+let caseProtectionEnabled = readStorage(CASE_PROTECTION_KEY,true) !== false;
+let personalCaseTerms = cleanPersonalCases(readStorage(PERSONAL_CASE_KEY,[]));
+const caseSettings = {
+  enabled: document.getElementById("caseProtectionEnabled"),
+  input: document.getElementById("caseSpellingInput"),
+  add: document.getElementById("caseSpellingAdd"),
+  list: document.getElementById("caseSpellingList"),
+  status: document.getElementById("caseSettingsStatus")
+};
+function renderCaseSettings() {
+  caseSettings.enabled.checked=caseProtectionEnabled;
+  caseSettings.list.innerHTML="";
+  for (const term of personalCaseTerms) {
+    const entry=document.createElement("button");
+    entry.type="button";entry.className="case-spelling-chip small-btn";
+    entry.textContent=term+" ×";entry.setAttribute("aria-label","Remove approved spelling "+term);
+    entry.addEventListener("click",()=>{
+      if (isBusy||pairCopyInProgress||editingIndex!==-1) return;
+      personalCaseTerms=personalCaseTerms.filter(t=>t!==term);
+      writeStorage(PERSONAL_CASE_KEY,personalCaseTerms);
+      renderCaseSettings();renderResults();
+      caseSettings.status.textContent="Removed "+term+".";
+    });
+    caseSettings.list.appendChild(entry);
+  }
+}
+caseSettings.enabled.addEventListener("change",()=>{
+  if (isBusy||pairCopyInProgress||editingIndex!==-1) {caseSettings.enabled.checked=caseProtectionEnabled;return;}
+  caseProtectionEnabled=caseSettings.enabled.checked;
+  writeStorage(CASE_PROTECTION_KEY,caseProtectionEnabled);
+  renderResults();
+  caseSettings.status.textContent=caseProtectionEnabled?"Verified protection on.":"Protection off. Visual reminders remain.";
+});
+caseSettings.add.addEventListener("click",()=>{
+  if (isBusy||pairCopyInProgress||editingIndex!==-1) return;
+  const term=caseSettings.input.value.trim();
+  if (!validPersonalCase(term)) {caseSettings.status.textContent="Use a single distinctive word (2–40 letters or digits), not an ambiguous common word.";return;}
+  if (personalCaseTerms.length>=200&&!personalCaseTerms.some(t=>t.toLowerCase()===term.toLowerCase())) {caseSettings.status.textContent="Dictionary is full; remove an entry first.";return;}
+  personalCaseTerms=[term,...personalCaseTerms.filter(t=>t.toLowerCase()!==term.toLowerCase())];
+  writeStorage(PERSONAL_CASE_KEY,personalCaseTerms);
+  caseSettings.input.value="";
+  renderCaseSettings();renderResults();
+  caseSettings.status.textContent="Approved "+term+" for future DLs.";
+});
 function getOutputMode() {
   try { return localStorage.getItem(OUTPUT_MODE_KEY) === "normal" ? "normal" : "smart"; }
   catch { return "smart"; }
@@ -674,6 +720,7 @@ function updateControls() {
   document.getElementById("pasteContentBtn").disabled = locked;
   els.modelMode.disabled = locked;
   els.outputMode.disabled = locked;
+  caseSettings.enabled.disabled=caseSettings.input.disabled=caseSettings.add.disabled=locked;
   els.moreBtn.disabled = locked || !allDls.length;
   els.clearBtn.disabled = locked;
   els.copyAllBtn.disabled = locked || !allDls.length;
@@ -888,8 +935,13 @@ function splitCopyButton(value, key, state, ariaLabel, both = false) {
 }
 
 function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
-  const title = convertTitleCase(dl);
+  const legacyTitle = convertTitleCase(dl);
+  const origin = allDlSources[absoluteIndex];
+  const source = origin ? origin.header+" "+origin.content : "";
+  const protection = protectVerifiedCase(legacyTitle, dl, source, personalCaseTerms, caseProtectionEnabled);
+  const title = protection.text;
   const state = splitStateFor(allDlIds[absoluteIndex], dl);
+  if (state.finalTitle!==title) { state.copied.clear();state.finalTitle=title; }
   const options = smartSplitOptions(title);
   if (state.choice >= options.length) state.choice = 0;
   const split = options[state.choice];
@@ -972,8 +1024,7 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
     label.appendChild(count);
     const value = document.createElement("p");
     value.className = "split-value";
-    const origin = allDlSources[absoluteIndex];
-    const reminders = findCaseReminders(part, dl, origin ? origin.header+" "+origin.content : "");
+    const reminders = findCaseReminders(part, dl, source, personalCaseTerms);
     if (!reminders.length) value.textContent = part;
     else {
       let offset = 0;
@@ -982,7 +1033,7 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
         const mark = document.createElement("span");
         mark.className = "case-reminder-mark";
         mark.textContent = reminder.actual;
-        mark.title = "In your work tool: "+reminder.expected;
+        mark.title = "Review spelling: "+reminder.expected;
         value.appendChild(mark);
         offset = reminder.end;
       }
@@ -994,8 +1045,16 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
     if (reminders.length) {
       const hint = document.createElement("div");
       hint.className = "case-reminder-hints";
-      hint.textContent = "Remember: "+[...new Set(reminders.map(r=>r.expected))].join(" · ");
+      hint.textContent = "Review: "+[...new Set(reminders.map(r=>r.expected))].join(" · ");
       box.appendChild(hint);
+    }
+    const offset = i===0?0:split.boundary+1;
+    const changed = [...new Set(protection.changes.filter(c=>c.start>=offset&&c.end<=offset+part.length).map(c=>c.expected))];
+    if (changed.length) {
+      const applied=document.createElement("div");
+      applied.className="case-protected-hints";
+      applied.textContent="Protected: "+changed.join(" · ");
+      box.appendChild(applied);
     }
     boxes.appendChild(box);
   });
@@ -1665,6 +1724,7 @@ updateHistoryFilterButton();
 
 resetTimerPreview();
 updateSelectedCountLabel();
+renderCaseSettings();
 renderResults();
 
 

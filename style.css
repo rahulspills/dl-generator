@@ -2259,3 +2259,14 @@ button:disabled { opacity:.42; }
 .smart-split-row .conversion-preview .split-converted-head { margin-top:0; }
 .smart-split-row .case-reminder-mark { text-decoration:underline; text-decoration-color:var(--warning);text-decoration-thickness:2px;text-underline-offset:3px; }
 .smart-split-row .case-reminder-hints { font-size:11px;line-height:1.35;color:var(--warning);font-weight:650;overflow-wrap:anywhere; }
+/* Compact, opt-in personal dictionary and verified casing feedback. */
+.case-settings { border-top:1px solid var(--ui-stroke);margin-top:8px;padding-top:9px;display:grid;gap:6px;color:var(--text);font-size:12px; }
+.case-settings p { margin:0;font-size:11px;color:var(--ui-muted);line-height:1.4; }
+.case-setting-toggle { display:flex;align-items:center;gap:7px;font-weight:700; }
+.case-setting-toggle input { width:16px;height:16px;margin:0;accent-color:var(--accent);flex:none; }
+.case-setting-add { display:flex;gap:5px;align-items:center; }
+.case-setting-add input { min-width:0;flex:1;padding:6px 7px;font-size:12px; }
+.case-setting-add button { flex:none;min-height:32px; }
+.case-spelling-list { display:flex;flex-wrap:wrap;gap:4px; }
+.case-spelling-chip { font-size:11px;padding:4px 7px;min-height:26px; }
+.case-protected-hints { font-size:11px;color:var(--success);font-weight:650;line-height:1.35;overflow-wrap:anywhere; }
