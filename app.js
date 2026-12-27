@@ -101,6 +101,8 @@ let allDlIds = [];
 let allDlSources = [];
 const splitStates = new Map();
 let isBusy = false;
+let pairCopyInProgress = false;
+const CLIPBOARD_PAIR_DELAY = 450;
 let editingIndex = -1;
 let retryUntil = 0;
 let retryReason = "";
@@ -667,7 +669,7 @@ function setBusy(value) {
   els.moreBtnLabel.textContent = value ? "Please wait" : "More +" + moreRequestCount();
 }
 function updateControls() {
-  const locked = isBusy || editingIndex !== -1;
+  const locked = isBusy || pairCopyInProgress || editingIndex !== -1;
   els.generateBtn.disabled = locked;
   els.modelMode.disabled = locked;
   els.outputMode.disabled = locked;
@@ -750,7 +752,8 @@ function showWarnings(warnings) {
   els.warningBox.textContent = "Note: " + warnings.join(" • ");
 }
 
-function copyText(text) {
+function copyText(text, pairWrite = false) {
+  if (pairCopyInProgress && !pairWrite) return Promise.reject(new Error("Clipboard pair copy in progress"));
   if (navigator.clipboard && window.isSecureContext) {
     return navigator.clipboard.writeText(text);
   }
@@ -840,6 +843,38 @@ function splitCopyButton(value, key, state, ariaLabel, both = false) {
     }
   }
   button.addEventListener("click", async () => {
+    if (pairCopyInProgress) return;
+    if (both) {
+      // ChromeOS can coalesce rapid clipboard writes. Give its history time
+      // to record Box 2 before copying Box 1, making Box 1 the latest item.
+      pairCopyInProgress = true;
+      button.disabled = true;
+      button.setAttribute("aria-busy","true");
+      state.copied.delete(key);
+      update();
+      updateControls();
+      setStatus("Copying both boxes separately…","info");
+      let box2Copied = false;
+      try {
+        await copyText(value[1],true);
+        box2Copied = true;
+        await new Promise(resolve=>setTimeout(resolve,CLIPBOARD_PAIR_DELAY));
+        await copyText(value[0],true);
+        state.copied.add(key);
+        update();
+        setStatus("Both boxes copied separately. Box 1 is latest; open clipboard history for Box 2.","success");
+      } catch {
+        setStatus(box2Copied
+          ? "Box 2 copied. Could not copy Box 1 automatically; use its copy icon."
+          : "Could not copy both boxes. Please use the individual copy icons.","error");
+      } finally {
+        pairCopyInProgress = false;
+        button.disabled = false;
+        button.setAttribute("aria-busy","false");
+        updateControls();
+      }
+      return;
+    }
     try {
       await copyText(value);
       state.copied.add(key);
@@ -890,7 +925,7 @@ function renderSplitStages(body, text, dl, index, absoluteIndex) {
   finalActions.appendChild(badge);
   if (split) {
     finalActions.appendChild(splitCopyButton(
-      split.first + "\n" + split.second,
+      [split.first, split.second],
       "box-both:" + split.boundary, state,
       "Copy both split boxes of DL " + (index+1), true
     ));
@@ -1319,7 +1354,7 @@ function clearCurrentContent() {
 }
 els.clearBtn.addEventListener("click",clearCurrentContent);
 async function handleWorkbenchShortcut(event) {
-  if (event.repeat || event.isComposing || isBusy || editingIndex !== -1 ||
+  if (event.repeat || event.isComposing || isBusy || pairCopyInProgress || editingIndex !== -1 ||
       document.getElementById("titleCaseDialog")?.open || historyDialog.open || !els.infoModal.hidden) return;
   const key = event.key.toLowerCase();
   if (event.ctrlKey && !event.altKey && !event.metaKey && key==="enter") {

@@ -40,8 +40,8 @@ function setup(outputMode="normal",savedReview=null){
   const storage=new Map([["dlHistoryV2",JSON.stringify([{id:"old",text:lines[6],chars:lines[6].length,createdAt:"2026-12-01T10:00:00Z",favorite:true}])],["dlStatsV2",JSON.stringify({total:42})],["dlThemePreset","dark"],["dlOutputMode",outputMode]]);
   if(savedReview) storage.set("dlDailySelectionV1",savedReview);
   const document={body:new Element(),getElementById:id=>nodes[id]||null,querySelectorAll:()=>[],createElement:t=>new Element(t),createDocumentFragment:()=>new Element("fragment"),addEventListener(){}};
-  const requests=[];let mode="normal";let clipboard="";
-  const context=vm.createContext({document,navigator:{clipboard:{writeText:async text=>{clipboard=text;}}},window:{isSecureContext:true},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval:()=>0,clearInterval(){},setTimeout,clearTimeout,AbortController,Intl,Date,Math,console,JSON,fetch:async(url,opts)=>{
+  const requests=[];let mode="normal";let clipboard="";const clipboardWrites=[];
+  const context=vm.createContext({document,navigator:{clipboard:{writeText:async text=>{clipboard=text;clipboardWrites.push({text,at:Date.now()});}}},window:{isSecureContext:true},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval:()=>0,clearInterval(){},setTimeout,clearTimeout,AbortController,Intl,Date,Math,console,JSON,fetch:async(url,opts)=>{
     const payload=JSON.parse(opts.body);requests.push(payload);
     return mode==="error"?Response.json({error:"Provider unavailable."},{status:503}):mode==="quota"?Response.json({error:"Free API limit reached. Please try again later.",code:"provider_quota"},{status:429,headers:{"Retry-After":"60"}}):mode==="throttle"?Response.json({error:"The website is temporarily slowing requests.",code:"site_throttle"},{status:429,headers:{"Retry-After":"5"}}):Response.json({dls:payload.replace?[lines[3]]:lines.filter(line=>!payload.previous?.includes(line)).slice(0,payload.count)});
   }});
@@ -49,7 +49,7 @@ function setup(outputMode="normal",savedReview=null){
   context.convertTitleCase=require("../title-case.js").convertTitleCase;
   context.smartSplitOptions=require("../smart-split.js").smartSplitOptions;
   vm.runInContext(fs.readFileSync(require.resolve("../app.js"),"utf8"),context);
-  return {nodes,document,requests,storage,context,clipboard:()=>clipboard,mode:m=>mode=m,eval:code=>vm.runInContext(code,context)};
+  return {nodes,document,requests,storage,context,clipboard:()=>clipboard,clipboardWrites,mode:m=>mode=m,eval:code=>vm.runInContext(code,context)};
 }
 const arr=value=>JSON.parse(JSON.stringify(value));
 test("edit rejects short text, saves history, preserves favorites and cancels",async()=>{
@@ -333,21 +333,39 @@ test("shortcuts create, more, copy selected boxes and reset content without clea
   assert.equal(s.requests.length,2);assert.equal(JSON.parse(s.storage.get("dlHistoryV2")).length,6);
 });
 
-test("Copy Both copies the exact split on separate lines, follows adjustments and never calls AI",async()=>{
+test("Copy Both makes two spaced clipboard writes in reverse order so Box 1 is latest",async()=>{
   const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
   s.eval('allDls[0]="We offer local support and care to our community members today"; renderResults();');
   const row=()=>s.nodes.dlList.children[0];
   const both=()=>row().descendants().find(e=>e.attrs["aria-label"]==="Copy both split boxes of DL 1");
   const boxes=()=>row().descendants().filter(e=>e.className==="split-value").map(e=>e.textContent);
   assert.match(both().html,/<svg/);assert.ok(both().children.some(e=>e.textContent==="Both"));
-  await both().fire("click");const first=s.clipboard();
-  assert.equal(first,boxes().join("\n"));assert.equal(first.split("\n").length,2);
-  assert.ok(first.split("\n").every(part=>part.length>=20&&part.length<=35));
+  const copying=both().fire("click");
+  assert.equal(both().disabled,true);
+  assert.equal(s.nodes.generateBtn.disabled,true);
+  await copying;
+  assert.equal(both().disabled,false);
+  assert.deepEqual(s.clipboardWrites.map(w=>w.text),boxes().reverse());
+  assert.ok(s.clipboardWrites[1].at-s.clipboardWrites[0].at>=400);
+  assert.equal(s.clipboard(),boxes()[0]);
   assert.ok(both().classList.contains("split-copied"));
+  const first=s.clipboard();
   await row().descendants().find(e=>e.textContent.startsWith("Adjust split")).fire("click");
   assert.ok(!both().classList.contains("split-copied"));
-  await both().fire("click");assert.equal(s.clipboard(),boxes().join("\n"));assert.notEqual(s.clipboard(),first);
+  await both().fire("click");
+  assert.deepEqual(s.clipboardWrites.slice(-2).map(w=>w.text),boxes().reverse());
+  assert.notEqual(s.clipboard(),first);
   assert.equal(s.nodes.dlList.children[1].descendants().find(e=>e.attrs["aria-label"]==="Copy both split boxes of DL 2"),undefined);
   await row().descendants().find(e=>e.attrs["aria-label"]==="Copy box 1 of DL 1").fire("click");
   assert.equal(s.clipboard(),boxes()[0]);assert.equal(s.requests.length,1);
+});
+test("Copy Both reports a partial clipboard failure without claiming success",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
+  const both=s.nodes.dlList.children[0].descendants().find(e=>e.attrs["aria-label"]==="Copy both split boxes of DL 1");
+  let writes=0;
+  s.context.navigator.clipboard.writeText=async()=>{if(++writes===2)throw new Error("Clipboard denied");};
+  await both.fire("click");
+  assert.equal(writes,2);assert.ok(!both.classList.contains("split-copied"));assert.equal(both.disabled,false);
+  assert.match(s.nodes.statusMsg.textContent,/Box 2 copied.*Box 1 automatically/);
+  assert.equal(s.nodes.generateBtn.disabled,false);assert.equal(s.requests.length,1);
 });
