@@ -11,8 +11,8 @@
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css?v=breakroom-1" />
-  <link rel="stylesheet" href="breakroom.css?v=1" />
+  <link rel="stylesheet" href="style.css?v=refinement-1" />
+  <link rel="stylesheet" href="breakroom.css?v=2" />
 </head>
 
 <body>
@@ -21,13 +21,12 @@
     <section class="panel controls-panel">
       <header class="topbar">
         <div>
-          <p class="eyebrow">Workbench Pro</p>
           <h1>DL Generator</h1>
         </div>
 
         <div class="top-actions">
           <button id="titleCaseOpen" class="small-btn title-case-launch" type="button" aria-haspopup="dialog">
-            Title Case
+            <span aria-hidden="true">Aa</span> Title Case
           </button>
           <button
             id="focusBtn"
@@ -68,22 +67,29 @@
       </header>
 
       <div class="form-grid">
-        <div class="field header-field">
-          <label for="headerInput">Header <span>optional</span></label>
+        <details id="headerDetails" class="field header-field">
+          <summary>Add header <span>(optional)</span></summary>
+          <label class="sr-only" for="headerInput">Header (optional)</label>
           <input
             id="headerInput"
             type="text"
             placeholder="Header"
             autocomplete="off"
           />
-        </div>
+        </details>
 
         <div class="field content-field">
-          <label for="contentInput">Content</label>
+          <div class="content-label-row">
+            <label for="contentInput">Website content</label>
+            <button id="pasteContentBtn" type="button" class="small-btn copy-icon paste-content" aria-label="Paste website content" title="Paste website content">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H6a2 2 0 0 0-2 2v13h16V7a2 2 0 0 0-2-2h-3"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M8 12h8M8 16h8"/></svg>
+            </button>
+          </div>
           <textarea
             id="contentInput"
             placeholder="Paste your content details here..."
           ></textarea>
+          <div id="contentCharCount" class="content-char-count">0 characters</div>
         </div>
 
         <!-- DL COUNT OPTIONS -->
@@ -108,7 +114,7 @@
             </div>
           </div>
 
-          <span id="selectedCountLabel" class="count-total">3 DLs selected</span>
+          <span id="selectedCountLabel" class="sr-only" aria-live="polite">3 DLs selected</span>
         </div>
 
         <div id="customCountBox" class="custom-count-box" hidden>
@@ -156,7 +162,7 @@
                 <path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8L18 15z"></path>
               </svg>
             </span>
-            <span id="createBtnLabel">Create</span>
+            <span id="createBtnLabel">Generate 3 DLs</span>
           </button>
         </div>
 
@@ -174,10 +180,10 @@
           <button id="clearBtn" aria-keyshortcuts="Alt+N" title="New content (Alt+N)" class="tool-action clear-action" type="button">
             <span class="action-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24">
-                <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path>
+                <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9M13 3v7h7M13 3l7 7M8 15h8M12 11v8"></path>
               </svg>
             </span>
-            <span>Clear</span>
+            <span>New Content</span>
           </button>
         </div>
 
@@ -192,8 +198,7 @@
     <section class="panel results-panel">
       <div class="results-head">
         <div>
-          <p class="eyebrow">Results</p>
-          <h2>DLs</h2>
+          <h2>DL Breakdown</h2>
         </div>
 
         <div class="results-tools">
@@ -221,6 +226,7 @@
         <h2>DL Breakroom</h2>
         <button id="themePanelToggle" class="small-btn" type="button" aria-expanded="false" aria-controls="themePanel">Settings</button>
       </div>
+      <div class="hub-scroll">
       <div id="themePanel" class="theme-panel" hidden>
         <div class="theme-grid">
           <button class="theme-preset active" type="button" data-theme-preset="pastel">Pastel</button>
@@ -327,6 +333,7 @@
           <button id="breakReturn" type="button" class="br-return">Return to DLs</button>
         </section>
       </div>
+      </div>
 
       <div class="hub-footer">
         <div class="clock-card">
@@ -418,7 +425,7 @@
 
   <script src="title-case.js?v=smart-split-1"></script>
   <script src="smart-split.js?v=1"></script>
-  <script src="app.js?v=breakroom-1"></script>
+  <script src="app.js?v=refinement-1"></script>
   <script src="breakroom.js?v=1"></script>
 </body>
 </html>

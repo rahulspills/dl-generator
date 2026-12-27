@@ -385,3 +385,42 @@ test("Breakroom presets use the existing timer and completion invokes the muted 
   assert.equal(s.eval("timerRunning"),false);
   assert.equal(s.requests.length,0);
 });
+
+test("refined input supports optional header, paste, live counts and new content without extra requests",async()=>{
+  const s=setup("smart");
+  assert.equal(s.nodes.createBtnLabel.textContent,"Generate 3 DLs");
+  s.eval("activatePresetCount(5)");
+  assert.equal(s.nodes.createBtnLabel.textContent,"Generate 5 DLs");
+  s.eval("activatePresetCount(3)");
+  s.nodes.headerDetails.open=true;
+  s.nodes.headerInput.value="Example";
+  s.context.navigator.clipboard.readText=async()=>source;
+  await s.nodes.pasteContentBtn.fire("click");
+  assert.equal(s.nodes.contentInput.value,source);
+  assert.equal(s.nodes.contentCharCount.textContent,source.length+" characters");
+  assert.equal(s.requests.length,0);
+  s.nodes.contentInput.value+="!";
+  await s.nodes.contentInput.fire("input");
+  assert.equal(s.nodes.contentCharCount.textContent,(source.length+1)+" characters");
+  await s.eval("generateDls()");
+  assert.equal(s.requests[0].header,"Example");
+  assert.equal(s.requests[0].content,source+"!");
+  assert.equal(s.nodes.createBtnLabel.textContent,"Generate 3 DLs");
+  await s.nodes.clearBtn.fire("click");
+  assert.equal(s.nodes.contentCharCount.textContent,"0 characters");
+  assert.equal(s.nodes.headerDetails.open,false);
+  assert.equal(s.nodes.headerInput.value,"");
+  assert.equal(s.requests.length,1);
+  s.context.navigator.clipboard.readText=async()=>{throw Error("Permission denied");};
+  await s.nodes.pasteContentBtn.fire("click");
+  assert.match(s.nodes.statusMsg.textContent,/Ctrl\+V/);
+});
+
+test("breakroom clock and Have fun are siblings of the independent activities scroller",()=>{
+  const html=fs.readFileSync(require.resolve("../index.html"),"utf8");
+  assert.match(html,/<div class="hub-scroll">[\s\S]*id="breakroomHome"[\s\S]*<\/section>\s*<\/div>\s*<\/div>\s*<div class="hub-footer">/);
+  assert.match(html,/<div class="hub-footer">[\s\S]*id="clockTime"[\s\S]*href="https:\/\/www.bored.com\//);
+  const css=fs.readFileSync(require.resolve("../breakroom.css"),"utf8");
+  assert.match(css,/\.work-hub > \.hub-scroll\s*\{[^}]*flex:1 1 auto;[^}]*overflow-y:auto/);
+  assert.match(css,/\.work-hub > \.hub-footer\s*\{[^}]*flex:0 0 auto/);
+});

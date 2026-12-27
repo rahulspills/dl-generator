@@ -97,3 +97,25 @@
   .breakroom-dialog .br-choices { grid-template-columns:1fr; }
 }
 @media(prefers-reduced-motion:reduce) {.br-tile { transition:none; }.br-tile:hover { transform:none; }}
+
+/* Only the activity/settings area scrolls; clock and fun link stay in view. */
+.work-hub { overflow:hidden; gap:7px; padding:10px; }
+.work-hub > .hub-scroll { min-height:0; min-width:0; flex:1 1 auto; overflow-y:auto; overflow-x:hidden; padding:0 2px 4px 0; scrollbar-width:thin; overscroll-behavior-y:contain; }
+.work-hub .hub-scroll > * + * { margin-top:8px; }
+.work-hub > .hub-footer { flex:0 0 auto; margin-top:0; border-top:1px solid var(--line); padding-top:8px; gap:5px; }
+.hub-footer .clock-time { font-size:14px; margin-top:0; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.hub-footer .clock-date { font-size:10px; white-space:nowrap; }
+.hub-footer .fun-link { min-height:32px;white-space:nowrap; box-shadow:none; }
+@media(min-width:1000px) {
+  .workbench { grid-template-columns:minmax(238px,.72fr) minmax(400px,1.65fr) minmax(235px,.74fr); grid-template-rows:minmax(0,1fr); }
+  .work-hub .breakroom { gap:7px; }
+  .work-hub .br-timer-shell { padding:8px; }
+  .work-hub .br-tile { min-height:53px;display:grid;grid-template-columns:24px minmax(0,1fr);grid-template-rows:auto auto;align-items:center;gap:2px 4px;padding:7px 5px;border-radius:9px; }
+  .work-hub .br-tile>span { grid-row:1/3;font-size:20px; }
+  .work-hub .br-tile>strong { font-size:11px;align-self:end; }
+  .work-hub .br-tile>small { font-size:9px;align-self:start; }
+  .work-hub .side-head { margin:0; }
+}
+@media(max-width:999px) {
+  .work-hub > .hub-scroll { flex:0 1 auto;overflow:auto;max-height:65dvh; }
+}

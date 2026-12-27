@@ -266,6 +266,12 @@ function updateSelectedCountLabel() {
   els.selectedCountLabel.textContent = `${selectedCount} DL${
     selectedCount === 1 ? "" : "s"
   } selected`;
+  if (!isBusy) els.createBtnLabel.textContent = generateButtonLabel();
+  els.presetCountButtons.forEach(button=>button.setAttribute("aria-pressed",String(!isCustomCount && Number(button.dataset.count) === selectedCount)));
+  els.customCountBtn.setAttribute("aria-pressed",String(isCustomCount));
+}
+function generateButtonLabel() {
+  return `Generate ${selectedCount} DL${selectedCount === 1 ? "" : "s"}`;
 }
 
 function setDenseOutput(value) {
@@ -663,12 +669,13 @@ function setStatus(message, type = "") {
 function setBusy(value) {
   isBusy = value;
   updateControls();
-  els.createBtnLabel.textContent = value ? "Generating..." : "Create";
+  els.createBtnLabel.textContent = value ? "Generating..." : generateButtonLabel();
   els.moreBtnLabel.textContent = value ? "Please wait" : "More +" + moreRequestCount();
 }
 function updateControls() {
   const locked = isBusy || pairCopyInProgress || editingIndex !== -1;
   els.generateBtn.disabled = locked;
+  document.getElementById("pasteContentBtn").disabled = locked;
   els.modelMode.disabled = locked;
   els.outputMode.disabled = locked;
   els.moreBtn.disabled = locked || !allDls.length;
@@ -884,7 +891,7 @@ function splitCopyButton(value, key, state, ariaLabel, both = false) {
   return button;
 }
 
-function renderSplitStages(body, text, dl, index, absoluteIndex) {
+function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
   const title = convertTitleCase(dl);
   const state = splitStateFor(allDlIds[absoluteIndex], dl);
   const options = smartSplitOptions(title);
@@ -892,8 +899,9 @@ function renderSplitStages(body, text, dl, index, absoluteIndex) {
   const split = options[state.choice];
   const titleValid = title.length >= 60 && title.length <= 65;
   const caption = document.createElement("div");
-  caption.className = "split-stage-head";
+  caption.className = "split-stage-head split-original-head";
   caption.textContent = "Before conversion";
+  caption.appendChild(meta);
   body.insertBefore(caption,text);
   const titleHead = document.createElement("div");
   titleHead.className = "split-stage-head";
@@ -907,7 +915,8 @@ function renderSplitStages(body, text, dl, index, absoluteIndex) {
   const titleMeta = document.createElement("div");
   titleMeta.className = "dl-meta split-title-meta";
   titleMeta.appendChild(titleCount);
-  body.append(titleHead,titleText,titleMeta);
+  titleHead.appendChild(titleMeta);
+  body.append(titleHead,titleText);
   const finalHead = document.createElement("div");
   finalHead.className = "split-stage-head";
   finalHead.textContent = "Final split";
@@ -1083,8 +1092,8 @@ function createDlRow(dl, index, absoluteIndex, suggested = false) {
 
   meta.appendChild(charCount);
   body.appendChild(text);
-  body.appendChild(meta);
-  if (outputMode === "smart") renderSplitStages(body,text,dl,index,absoluteIndex);
+  if (outputMode === "smart") renderSplitStages(body,text,meta,dl,index,absoluteIndex);
+  else body.appendChild(meta);
 
   const copyBtn = document.createElement("button");
   copyBtn.className = "copy-btn";
@@ -1337,12 +1346,35 @@ function clearCurrentContent() {
   allDlSources = [];
   els.content.value = "";
   els.header.value = "";
+  document.getElementById("headerDetails").open = false;
+  updateContentCharCount();
   showWarnings([]);
   setStatus("Cleared.", "success");
   renderResults();
   els.content.focus();
 }
 els.clearBtn.addEventListener("click",clearCurrentContent);
+function updateContentCharCount() {
+  document.getElementById("contentCharCount").textContent = els.content.value.length.toLocaleString("en-IN") + " characters";
+}
+els.content.addEventListener("input",updateContentCharCount);
+document.getElementById("pasteContentBtn").addEventListener("click",async()=>{
+  const field = els.content;
+  if (isBusy || editingIndex !== -1 || pairCopyInProgress) return;
+  field.focus();
+  try {
+    const pasted = await navigator.clipboard.readText();
+    if (isBusy || editingIndex !== -1 || pairCopyInProgress) return;
+    if (!pasted) {setStatus("Clipboard is empty.","info");return;}
+    if (typeof field.setRangeText === "function") field.setRangeText(pasted,field.selectionStart,field.selectionEnd,"end");
+    else field.value += pasted;
+    updateContentCharCount();
+    setStatus("Content pasted.","success");
+  } catch {
+    setStatus("Clipboard access unavailable. Use Ctrl+V in the content box.","info");
+  }
+});
+updateContentCharCount();
 async function handleWorkbenchShortcut(event) {
   if (event.repeat || event.isComposing || isBusy || pairCopyInProgress || editingIndex !== -1 ||
       document.getElementById("titleCaseDialog")?.open || historyDialog.open || document.getElementById("breakroomDialog")?.open || event.target?.closest?.("#breakroomRoot") || !els.infoModal.hidden) return;
