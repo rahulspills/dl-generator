@@ -40,3 +40,12 @@ test("rejects padded list endings even when source is mixed prose",()=>{
   assert.match(listingRuleError("We stock a selection of apples, bananas, cherries and mangoes.",mixed),/two or three/);
   assert.equal(listingRuleError("We stock a selection of apples, bananas and more.",mixed),"");
 });
+test("local catalog repair is limited to labelled lists, never general prose or invented items",()=>{
+  const {catalogRecovery}=require("../dl-writing-rules");
+  const c=catalogRecovery(fruits);
+  assert.ok(c.length>0);
+  assert.ok(c.every(x=>x.length>=60&&x.length<=65&&/and more\.$/.test(x)&&!listingRuleError(x,fruits)&&!writingRuleError(x)));
+  assert.deepEqual(catalogRecovery("Our website has a lot of information about fruits, people, places and animals."),[]);
+  assert.deepEqual(catalogRecovery("Fruits\nApples, Bananas, Cherries"),[]);
+  assert.deepEqual(catalogRecovery("Fruits\nApples, Bananas, Cherries, <script>"),[]);
+});
