@@ -1,0 +1,6 @@
+# Shared quota protection (optional)
+The existing zero-cost setup continues working without a database. It enforces per-instance limits and upstream quotas. For cross-instance protection, connect a Redis REST database on a verified free plan (for example Upstash's free plan, subject to its current terms). Do not enable paid or pay-as-you-go features.
+
+Set production environment variables in Vercel: UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN (never commit these). After verifying the connection, set DL_SHARED_QUOTA_REQUIRED=1 and redeploy.
+
+Redis atomically reserves per-client minute/hour limits and per-provider global minute limits. Optional DL_GEMINI_CALLS_PER_DAY and DL_LLAMA_CALLS_PER_DAY configure daily fixed UTC windows (set from actual account quotas, not guesses). Counts are request attempts, not DLs. Limits persist across instances/redeployments and are namespaced; use DL_QUOTA_NAMESPACE to deliberately isolate different environments. Storage failures fail closed with a website-specific error, not a false provider quota message. No content or provider keys are sent to storage; client identifiers are hashed. The existing provider quota response remains authoritative for actual API account limits.
