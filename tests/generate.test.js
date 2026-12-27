@@ -37,7 +37,7 @@ function setup({llama=true,gemini=true,scenario,discoveryFailure,extraGemini=fal
     ]}:{data:groq?[{id:"openai/gpt-oss-120b"},{id:"paid/model"},...(selectedModel?[{id:"openai/gpt-oss-20b"}]:[])]:[{id:"openai/gpt-oss-20b"}]});
     const result=await scenario({provider,calls,url,body:JSON.parse(opts.body)});
     if(typeof result==="number") return new Response("private upstream error",{status:result});
-    return Response.json(provider==="cloudflare"?{success:true,result:{choices:[{message:{content:result}}]}}:provider==="gemini"?{candidates:[{content:{parts:[{text:result}]}}]}:{choices:[{message:{content:result}}]});
+    return Response.json(provider==="cloudflare"?(url.includes("/v1/chat/completions")?{choices:[{message:{content:result}}]}:{success:true,result:{choices:[{message:{content:result}}]}}):provider==="gemini"?{candidates:[{content:{parts:[{text:result}]}}]}:{choices:[{message:{content:result}}]});
   };
   const handler=require(path);
   async function run(count,previous=[],overrides={}){let status,body;const headers={};const res={setHeader(k,v){headers[k]=v;},status(n){status=n;return this;},json(x){body=x;return this;}};await handler({method:"POST",body:{content:source,count,previous},...overrides},res);return {status,body,headers};}
@@ -387,12 +387,12 @@ test("URL mode never accepts DLs without an explicit positive match and valid cl
     assert.equal(r.status,422);assert.equal(r.body.dls,undefined);
   } finally {reader.getUrlSource=original;}
 });
-test("Cloudflare is opt-in and uses a fixed eligible model only after earlier providers fail",async()=>{
+test("Cloudflare is opt-in and uses eligible models only after earlier providers fail",async()=>{
   const {run,calls}=setup({cloudflare:true,scenario:({provider})=>provider==="cloudflare"?"SOURCE_REVIEW: NONE\n"+lines.join("\n"):429});
   const r=await run(3);
   assert.equal(r.status,200);assert.equal(r.body.provider,"cloudflare");assert.equal(r.body.dls.length,3);
   assert.equal(calls.filter(c=>c.provider==="cloudflare").length,1);
-  assert.ok(calls.at(-1).url.endsWith("/ai/run/@cf/google/gemma-4-26b-a4b-it"));
+  assert.ok(calls.at(-1).url.endsWith("/ai/v1/chat/completions"));assert.equal(JSON.parse(calls.at(-1).body).model,"@cf/openai/gpt-oss-20b");
   assert.ok(calls.some(c=>c.provider==="gemini")&&calls.some(c=>c.provider==="llama"));
 });
 test("Cloudflare credentials do not activate fallback without free-plan opt-in",async()=>{
@@ -417,7 +417,7 @@ test("Accuracy Guard rejects unsupported promises before publishing candidates",
 test("manual Cloudflare mode never contacts Gemini or Groq and requires opt-in",async()=>{
   const {run,calls}=setup({cloudflare:true,scenario:()=> "SOURCE_REVIEW: NONE\n"+lines.join("\n")});
   const r=await run(2,[],{body:{content:source,count:2,mode:"cloudflare"}});
-  assert.equal(r.status,200);assert.equal(r.body.provider,"cloudflare");assert.ok(calls.every(c=>c.provider==="cloudflare"));assert.equal(JSON.parse(calls[0].body).chat_template_kwargs.enable_thinking,false);
+  assert.equal(r.status,200);assert.equal(r.body.provider,"cloudflare");assert.ok(calls.every(c=>c.provider==="cloudflare"));assert.equal(JSON.parse(calls[0].body).reasoning_effort,"low");assert.equal(JSON.parse(calls[0].body).model,"@cf/openai/gpt-oss-20b");
   delete process.env.DL_CLOUDFLARE_FREE_PLAN;
   const fail=await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}});
   assert.equal(fail.body.code,"cloudflare_not_configured");
@@ -429,10 +429,16 @@ test("Cloudflare authentication errors are explicit and not quota errors",async(
   assert.equal(r.status,503);assert.equal(r.body.code,"provider_auth");
 });
 
-test("Cloudflare uses reasoning only on zero-yield repair",async()=>{
+test("Cloudflare switches to Gemma only on zero-yield repair",async()=>{
   let tries=0;
   const {run,calls}=setup({cloudflare:true,scenario:()=>++tries===1?"SOURCE_REVIEW: NONE\nToo short":"SOURCE_REVIEW: NONE\n"+lines[0]});
   const r=await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}});
   assert.equal(r.status,200);
-  assert.deepEqual(calls.map(c=>JSON.parse(c.body).chat_template_kwargs.enable_thinking),[false,true]);
+  assert.ok(calls[0].url.endsWith("/v1/chat/completions"));assert.ok(calls[1].url.endsWith("/run/@cf/google/gemma-4-26b-a4b-it"));assert.equal(JSON.parse(calls[1].body).chat_template_kwargs.enable_thinking,false);
+});
+
+test("Explicit model-added character annotations are removed, actual length stays strict",async()=>{
+  const {run}=setup({cloudflare:true,scenario:()=> "SOURCE_REVIEW: NONE\n"+lines[0]+" (63 characters)\nToo short (64 characters)"});
+  const r=await run(2,[],{body:{content:source,count:2,mode:"cloudflare"}});
+  assert.equal(r.status,200);assert.deepEqual(r.body.dls,[lines[0]]);assert.equal(r.body.partial,true);
 });

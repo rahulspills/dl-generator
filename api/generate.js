@@ -15,7 +15,7 @@ const { reserveSharedQuota } = require("../shared-quota.js");
 
 const urlReader = require("../url-source.js");
 
-const CF_MODEL="@cf/google/gemma-4-26b-a4b-it";
+const CF_MODELS=["@cf/openai/gpt-oss-20b","@cf/google/gemma-4-26b-a4b-it"];
 function cloudflareKey() {
   return process.env.DL_CLOUDFLARE_FREE_PLAN==="1" && /^[a-f0-9]{32}$/i.test(process.env.CLOUDFLARE_ACCOUNT_ID||"")
     ? String(process.env.CLOUDFLARE_API_TOKEN||"").trim() : "";
@@ -310,7 +310,7 @@ async function fetchJson(url, options, deadline, limit = REQUEST_TIMEOUT_MS) {
 
 function diagnostic(provider, phase, error, model) {
   console.warn("dl-generator", JSON.stringify({ provider, phase, model: model || undefined,
-    code: error?.code || "unexpected", status: error?.status || undefined }));
+    code: error?.code || "unexpected", status: error?.status || undefined, validation: error?.validation || undefined }));
 }
 
 function cleanGeneratedLine(line) {
@@ -318,6 +318,7 @@ function cleanGeneratedLine(line) {
     .replace(/^\s*>\s?/, "")
     .replace(/^(?:dl\s*)?\d+\s*[.):-]\s*/i, "")
     .replace(/^\s*(?:[-*•])\s+/, "")
+    .replace(/\s+\(\d{1,3}\s+(?:chars?|characters?)\)\s*$/i, "")
     .replace(/^["'`*]+|["'`*]+$/g, "")
     .trim();
 }
@@ -599,7 +600,7 @@ async function discover(provider, key, deadline) {
 async function discoverUncached(provider, key, deadline) {
   const cached = discoveryCache.get(provider);
   if (cached && cached.expires > Date.now()) return cached;
-  if (provider === "cloudflare") return {models:[CF_MODEL],expires:Date.now()+DISCOVERY_TTL_MS};
+  if (provider === "cloudflare") return {models:[...CF_MODELS],expires:Date.now()+DISCOVERY_TTL_MS};
   if (provider === "gemini") {
     const models = [];
     let next;
@@ -644,7 +645,7 @@ async function discoverUncached(provider, key, deadline) {
   throw lastError || Object.assign(new Error("No model"), { code: "unavailable" });
 }
 
-async function callProvider(provider, key, base, model, prompt, deadline, careful = false) {
+async function callProvider(provider, key, base, model, prompt, deadline) {
   consumeProviderBudget(provider);
   const quota = await reserveSharedQuota("provider:"+provider, [
     [60, positiveLimit("DL_"+provider.toUpperCase()+"_CALLS_PER_MINUTE",provider==="cloudflare"?5:30)],
@@ -653,7 +654,13 @@ async function callProvider(provider, key, base, model, prompt, deadline, carefu
   if (!quota.allowed) throw Object.assign(new Error("Shared provider budget reached"), {code:"local_budget",retryAfter:quota.retryAfter});
   const system = "Write accurate, distinct, source-grounded DLs. Follow the exact format and character limits; return requested metadata lines followed by plain DL lines only.";
   if(provider==="cloudflare"){
-    const data=await fetchJson("https://api.cloudflare.com/client/v4/accounts/"+process.env.CLOUDFLARE_ACCOUNT_ID+"/ai/run/"+CF_MODEL,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({messages:[{role:"system",content:system},{role:"user",content:prompt}],temperature:0.4,max_tokens:1200,chat_template_kwargs:{enable_thinking:careful}})},deadline,CLOUDFLARE_TIMEOUT_MS);
+    const base="https://api.cloudflare.com/client/v4/accounts/"+process.env.CLOUDFLARE_ACCOUNT_ID+"/ai";
+    const messages=[{role:"system",content:system},{role:"user",content:prompt}];
+    if(model===CF_MODELS[0]){
+      const data=await fetchJson(base+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model,messages,temperature:0.45,max_tokens:2048,reasoning_effort:"low"})},deadline,CLOUDFLARE_TIMEOUT_MS);
+      return data.choices?.[0]?.message?.content || "";
+    }
+    const data=await fetchJson(base+"/run/"+model,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({messages,temperature:0.4,max_tokens:1200,chat_template_kwargs:{enable_thinking:false}})},deadline,CLOUDFLARE_TIMEOUT_MS);
     if(data.success!==true)throw Object.assign(Error("Cloudflare inference failed"),{code:"upstream"});
     return data.result?.choices?.[0]?.message?.content || data.result?.response || "";
   }
@@ -687,6 +694,15 @@ function extractHeaderMatch(raw) {
   if(tags.length!==1)return null;
   const match=tags[0].match(/^HEADER_MATCH\s*:\s*(YES|NO\s*\|\s*(TOPIC_MISMATCH|INSUFFICIENT|UNCERTAIN))$/i);
   return match ? (match[2]?.toUpperCase() || "YES") : null;
+}
+function safeValidationReasons(feedback){
+  const categories=[];
+  if(/characters?\.|characters?\s*\./i.test(feedback))categories.push("length");
+  if(/natural space|20–35 character boxes/i.test(feedback))categories.push("split");
+  if(/repeated|duplicate|similar/i.test(feedback))categories.push("duplicate");
+  if(/unsupported|negated|source spelling|claim/i.test(feedback))categories.push("source");
+  if(/start with We or Our|quotes or markdown|extra spaces/i.test(feedback))categories.push("format");
+  return categories.length?categories:["other"];
 }
 function collectValid(raw, accepted, previous, content, count, smartSplit) {
   const feedback = new Set();
@@ -840,7 +856,7 @@ module.exports = async function handler(req, res) {
           // Small adaptive surplus; only missing validated lines are requested on repair.
           const requested = provider==="cloudflare" ? Math.min(14,Math.max(4,candidateCount(missing,previousYield)+2)) : candidateCount(missing, previousYield);
           const prompt = buildUserPrompt({header,content:sourceContent,count:requested,previous:[...previous,...accepted],feedback,replace:body.replace,smartSplit:body.smartSplit === true,urlSource});
-          const raw = await callProvider(provider,keys[provider],plan.base,model,prompt,providerDeadline,provider==="cloudflare" && previousYield===0);
+          const raw = await callProvider(provider,keys[provider],plan.base,model,prompt,providerDeadline);
           const review = extractSourceReview(raw);
           if (review !== null) sourceReview = normalizeSourceReview([...(sourceReview || []),...review]);
           if (linkMode) {
@@ -872,7 +888,7 @@ module.exports = async function handler(req, res) {
             used.add(provider);
             workingModels.set(provider,model);
             if (mode === "auto" && provider!=="cloudflare") lastWorkingProvider = provider;
-          } else { failures.push("validation"); diagnostic(provider,"validation",{code:"no_valid_lines"},model); cursor++; }
+          } else { failures.push("validation"); diagnostic(provider,"validation",{code:"no_valid_lines",validation:safeValidationReasons(feedback)},model); cursor++; }
           if (accepted.length === count) return res.status(200).json({dls:accepted,provider:[...used].join(" + "),sourceReview,...sourceFields});
         } catch (error) {
           failures.push(error.code || "upstream");
@@ -906,7 +922,13 @@ module.exports = async function handler(req, res) {
             if (!models.length) { discoveryCache.delete(provider); coolProvider(provider,error,"generation"); }
             continue;
           }
-          if (["timeout","upstream"].includes(error.code)) { coolProvider(provider,error,"generation"); break; }
+          if (["timeout","upstream"].includes(error.code)) {
+            if(provider==="cloudflare" && models.length>1 && providerDeadline-Date.now()>3000){
+              models.splice(cursor % models.length,1);
+              continue;
+            }
+            coolProvider(provider,error,"generation"); break;
+          }
           cursor++;
         }
       }
@@ -926,6 +948,7 @@ module.exports = async function handler(req, res) {
       localWaits.length ? retrySeconds(Math.min(...localWaits)) : 60,"site_throttle");
     if (quotaOnly) return limited(res,"Free API limit reached. Please try again later.",
       quotaWaits.length ? retrySeconds(Math.min(...quotaWaits)) : 60,"provider_quota");
+    if (mode === "cloudflare" && invalid) return res.status(422).json({error:"Cloudflare did not return a DL that passed the writing and split rules. Choose Auto or retry.",code:"provider_validation",sourceReview,...sourceFields});
     if (mode === "cloudflare" && !invalid && failures.includes("timeout"))
       return res.status(503).json({error:"Cloudflare took too long to respond. Retry or choose Auto.",code:"provider_timeout",sourceReview,...sourceFields});
     if (mode === "cloudflare" && !invalid && failures.includes("auth"))
