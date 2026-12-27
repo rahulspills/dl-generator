@@ -414,3 +414,11 @@ test("Accuracy Guard rejects unsupported promises before publishing candidates",
   const result=await run(2);
   assert.equal(result.status,200);assert.ok(!result.body.dls.includes(unsupported));
 });
+test("manual Cloudflare mode never contacts Gemini or Groq and requires opt-in",async()=>{
+  const {run,calls}=setup({cloudflare:true,scenario:()=> "SOURCE_REVIEW: NONE\n"+lines.join("\n")});
+  const r=await run(2,[],{body:{content:source,count:2,mode:"cloudflare"}});
+  assert.equal(r.status,200);assert.equal(r.body.provider,"cloudflare");assert.ok(calls.every(c=>c.provider==="cloudflare"));
+  delete process.env.DL_CLOUDFLARE_FREE_PLAN;
+  const fail=await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}});
+  assert.equal(fail.body.code,"cloudflare_not_configured");
+});

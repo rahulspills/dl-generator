@@ -765,3 +765,7 @@ test("retry fills only missing candidates after a partial generation",async()=>{
   assert.equal(s.requests.at(-1).count,2);assert.equal(arr(s.eval("allDls")).length,3);
   assert.ok(arr(s.eval("allDls")).includes(lines[0]));
 });
+test("manual Cloudflare selector sends the explicit provider",async()=>{
+  const s=setup();s.nodes.contentInput.value=source;s.nodes.modelMode.value="cloudflare";await s.eval("generateDls()");
+  assert.equal(s.requests[0].mode,"cloudflare");
+});

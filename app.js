@@ -887,7 +887,7 @@ function dlFormatError(line, index = -1) {
 }
 function selectedModelMode() {
   const mode = els.modelMode.value;
-  return ["auto","gemini","groq"].includes(mode) ? mode : "auto";
+  return ["auto","gemini","groq","cloudflare"].includes(mode) ? mode : "auto";
 }
 function providerLabel(provider) {
   return String(provider || "").split(" + ").map(p=>p==="gemini"?"Gemini":p==="llama"?"Groq":p==="cloudflare"?"Cloudflare":p==="local"?"Local catalog repair":"").filter(Boolean).join(" + ");

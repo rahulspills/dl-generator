@@ -738,8 +738,8 @@ module.exports = async function handler(req, res) {
       (body.replace != null && (typeof body.replace !== "string" || body.replace.length > 65)))
     return res.status(413).json({error:"Input or previous DL history is too large or invalid."});
   const mode = body.mode == null ? "auto" : body.mode;
-  if (!["auto","gemini","groq"].includes(mode))
-    return res.status(400).json({error:"Choose Auto, Gemini or Groq. Refresh the page if needed."});
+  if (!["auto","gemini","groq","cloudflare"].includes(mode))
+    return res.status(400).json({error:"Choose Auto, Gemini, Groq or Cloudflare. Refresh the page if needed."});
   const header = cleanText(body.header);
   const content = cleanText(body.content || "");
   let sourceContent = body.content || "", urlSource = null;
@@ -762,10 +762,11 @@ module.exports = async function handler(req, res) {
   const keys = { llama: getLlamaKey(), gemini: getGeminiKey(), cloudflare:cloudflareKey() };
   const providers = (mode === "auto"
     ? [lastWorkingProvider, lastWorkingProvider === "gemini" ? "llama" : "gemini","cloudflare"]
-    : [mode === "gemini" ? "gemini" : "llama"]).filter(p => keys[p]);
+    : [mode === "groq" ? "llama" : mode]).filter(p => keys[p]);
   if (mode === "groq" && keys.llama && !getLlamaBaseCandidates(keys.llama).every(base => {
     try { return new URL(base).origin === "https://api.groq.com"; } catch { return false; }
   })) return res.status(503).json({error:"Groq is not configured. Choose Auto or Gemini."});
+  if (mode === "cloudflare" && !keys.cloudflare) return res.status(503).json({error:"Cloudflare is not configured for Workers Free. Check the three Vercel variables and redeploy.",code:"cloudflare_not_configured"});
   if (!providers.length) return res.status(503).json({error:mode === "auto" ? "No AI provider is configured. Please contact the site owner." : "The selected AI provider is not configured."});
   const release = admit(req,res);
   if (typeof release !== "function") return;
