@@ -644,7 +644,7 @@ async function discoverUncached(provider, key, deadline) {
   throw lastError || Object.assign(new Error("No model"), { code: "unavailable" });
 }
 
-async function callProvider(provider, key, base, model, prompt, deadline) {
+async function callProvider(provider, key, base, model, prompt, deadline, careful = false) {
   consumeProviderBudget(provider);
   const quota = await reserveSharedQuota("provider:"+provider, [
     [60, positiveLimit("DL_"+provider.toUpperCase()+"_CALLS_PER_MINUTE",provider==="cloudflare"?5:30)],
@@ -653,7 +653,7 @@ async function callProvider(provider, key, base, model, prompt, deadline) {
   if (!quota.allowed) throw Object.assign(new Error("Shared provider budget reached"), {code:"local_budget",retryAfter:quota.retryAfter});
   const system = "Write accurate, distinct, source-grounded DLs. Follow the exact format and character limits; return requested metadata lines followed by plain DL lines only.";
   if(provider==="cloudflare"){
-    const data=await fetchJson("https://api.cloudflare.com/client/v4/accounts/"+process.env.CLOUDFLARE_ACCOUNT_ID+"/ai/run/"+CF_MODEL,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({messages:[{role:"system",content:system},{role:"user",content:prompt}],temperature:0.4,max_tokens:1200,chat_template_kwargs:{enable_thinking:false}})},deadline,CLOUDFLARE_TIMEOUT_MS);
+    const data=await fetchJson("https://api.cloudflare.com/client/v4/accounts/"+process.env.CLOUDFLARE_ACCOUNT_ID+"/ai/run/"+CF_MODEL,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({messages:[{role:"system",content:system},{role:"user",content:prompt}],temperature:0.4,max_tokens:1200,chat_template_kwargs:{enable_thinking:careful}})},deadline,CLOUDFLARE_TIMEOUT_MS);
     if(data.success!==true)throw Object.assign(Error("Cloudflare inference failed"),{code:"upstream"});
     return data.result?.choices?.[0]?.message?.content || data.result?.response || "";
   }
@@ -838,9 +838,9 @@ module.exports = async function handler(req, res) {
         calls++;
         try {
           // Small adaptive surplus; only missing validated lines are requested on repair.
-          const requested = candidateCount(missing, previousYield);
+          const requested = provider==="cloudflare" ? Math.min(14,Math.max(4,candidateCount(missing,previousYield)+2)) : candidateCount(missing, previousYield);
           const prompt = buildUserPrompt({header,content:sourceContent,count:requested,previous:[...previous,...accepted],feedback,replace:body.replace,smartSplit:body.smartSplit === true,urlSource});
-          const raw = await callProvider(provider,keys[provider],plan.base,model,prompt,providerDeadline);
+          const raw = await callProvider(provider,keys[provider],plan.base,model,prompt,providerDeadline,provider==="cloudflare" && previousYield===0);
           const review = extractSourceReview(raw);
           if (review !== null) sourceReview = normalizeSourceReview([...(sourceReview || []),...review]);
           if (linkMode) {

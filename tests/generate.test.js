@@ -428,3 +428,11 @@ test("Cloudflare authentication errors are explicit and not quota errors",async(
   const r=await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}});
   assert.equal(r.status,503);assert.equal(r.body.code,"provider_auth");
 });
+
+test("Cloudflare uses reasoning only on zero-yield repair",async()=>{
+  let tries=0;
+  const {run,calls}=setup({cloudflare:true,scenario:()=>++tries===1?"SOURCE_REVIEW: NONE\nToo short":"SOURCE_REVIEW: NONE\n"+lines[0]});
+  const r=await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}});
+  assert.equal(r.status,200);
+  assert.deepEqual(calls.map(c=>JSON.parse(c.body).chat_template_kwargs.enable_thinking),[false,true]);
+});
