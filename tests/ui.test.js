@@ -332,3 +332,22 @@ test("shortcuts create, more, copy selected boxes and reset content without clea
   await key("n",{altKey:true});assert.equal(s.nodes.contentInput.value,"");assert.equal(String(s.eval("Object.keys(currentReview().items).length")),"1");
   assert.equal(s.requests.length,2);assert.equal(JSON.parse(s.storage.get("dlHistoryV2")).length,6);
 });
+
+test("Copy Both copies the exact split on separate lines, follows adjustments and never calls AI",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
+  s.eval('allDls[0]="We offer local support and care to our community members today"; renderResults();');
+  const row=()=>s.nodes.dlList.children[0];
+  const both=()=>row().descendants().find(e=>e.attrs["aria-label"]==="Copy both split boxes of DL 1");
+  const boxes=()=>row().descendants().filter(e=>e.className==="split-value").map(e=>e.textContent);
+  assert.match(both().html,/<svg/);assert.ok(both().children.some(e=>e.textContent==="Both"));
+  await both().fire("click");const first=s.clipboard();
+  assert.equal(first,boxes().join("\n"));assert.equal(first.split("\n").length,2);
+  assert.ok(first.split("\n").every(part=>part.length>=20&&part.length<=35));
+  assert.ok(both().classList.contains("split-copied"));
+  await row().descendants().find(e=>e.textContent.startsWith("Adjust split")).fire("click");
+  assert.ok(!both().classList.contains("split-copied"));
+  await both().fire("click");assert.equal(s.clipboard(),boxes().join("\n"));assert.notEqual(s.clipboard(),first);
+  assert.equal(s.nodes.dlList.children[1].descendants().find(e=>e.attrs["aria-label"]==="Copy both split boxes of DL 2"),undefined);
+  await row().descendants().find(e=>e.attrs["aria-label"]==="Copy box 1 of DL 1").fire("click");
+  assert.equal(s.clipboard(),boxes()[0]);assert.equal(s.requests.length,1);
+});

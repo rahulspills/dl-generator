@@ -825,13 +825,19 @@ function setCopyIcon(button, label, copied = false) {
   button.innerHTML = copied ? CHECK_ICON : COPY_ICON;
   button.classList.toggle("split-copied", copied);
 }
-function splitCopyButton(value, key, state, ariaLabel) {
+function splitCopyButton(value, key, state, ariaLabel, both = false) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "dl-action split-copy";
   function update() {
     const copied = state.copied.has(key);
     setCopyIcon(button,ariaLabel,copied);
+    if (both) {
+      button.classList.add("copy-both");
+      const label = document.createElement("span");
+      label.textContent = "Both";
+      button.appendChild(label);
+    }
   }
   button.addEventListener("click", async () => {
     try {
@@ -879,7 +885,17 @@ function renderSplitStages(body, text, dl, index, absoluteIndex) {
   const badge = document.createElement("span");
   badge.className = "dl-count " + (split ? "ok" : "warn");
   badge.textContent = split ? "Valid · " + (split.first.length + split.second.length) + " chars" : "Needs adjustment";
-  finalHead.appendChild(badge);
+  const finalActions = document.createElement("div");
+  finalActions.className = "split-final-actions";
+  finalActions.appendChild(badge);
+  if (split) {
+    finalActions.appendChild(splitCopyButton(
+      split.first + "\n" + split.second,
+      "box-both:" + split.boundary, state,
+      "Copy both split boxes of DL " + (index+1), true
+    ));
+  }
+  finalHead.appendChild(finalActions);
   body.appendChild(finalHead);
   if (!split) {
     const warning = document.createElement("p");

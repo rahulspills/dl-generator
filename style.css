@@ -2058,3 +2058,8 @@ kbd { font: inherit; font-weight: 700; border: 1px solid var(--line); border-rad
 @media (max-width:720px) {
   .copy-icon, .split-box .split-copy.copy-icon, .split-stage-head .copy-icon { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
 }
+
+/* Copy both split boxes in order, with the existing icon and a short label. */
+.split-final-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.split-stage-head .copy-both { width: auto; gap: 5px; padding: 5px 8px; white-space: nowrap; }
+.split-stage-head .copy-both span { font-size: 11px; font-weight: 800; }
