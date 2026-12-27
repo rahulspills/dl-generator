@@ -2036,8 +2036,6 @@ kbd { font: inherit; font-weight: 700; border: 1px solid var(--line); border-rad
 }
 
 /* Minimal Work Hub and icon-only copy actions. */
-.work-hub .session-stat { padding: 10px; }
-.work-hub .session-stat strong { font-size: 25px; letter-spacing: .02em; }
 .hub-footer { margin-top: auto; }
 .copy-icon {
   display: inline-flex; align-items: center; justify-content: center;

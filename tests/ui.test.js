@@ -133,10 +133,8 @@ test("SmartSplit shows original, title case, split and independently copied boxe
   assert.ok(find(row(),"Copy box 1 of DL 1").classList.contains("split-copied"));
   await find(row(),"Copy box 2 of DL 1").fire("click");
   assert.equal(s.clipboard(),"For Members Of Our Community Today");
-  await find(row(),"Copy original DL 1").fire("click");
-  assert.equal(s.clipboard(),lines[0]);
-  await find(row(),"Copy title case DL 1").fire("click");
-  assert.equal(s.clipboard(),"We Provide Accessible Training For Members Of Our Community Today");
+  assert.equal(find(row(),"Copy original DL 1"),undefined);
+  assert.equal(find(row(),"Copy title case DL 1"),undefined);
   const badRow=s.nodes.dlList.children[1];
   assert.ok(badRow.descendants().some(e=>/No whole-word split/.test(e.textContent)));
   assert.equal(find(badRow,"Copy box 1 of DL 2"),undefined);
@@ -151,7 +149,7 @@ test("SmartSplit shows original, title case, split and independently copied boxe
 test("SmartSplit resets copy state when editing or retrying and keeps valid results",async()=>{
   const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
   const row=()=>s.nodes.dlList.children[0];
-  const copy=()=>row().descendants().find(e=>e.attrs["aria-label"]==="Copy original DL 1");
+  const copy=()=>row().descendants().find(e=>e.attrs["aria-label"]==="Copy box 1 of DL 1");
   await copy().fire("click");
   await row().descendants().find(e=>e.textContent==="Edit").fire("click");
   row().descendants().find(e=>e.tag==="textarea").value=lines[4];
@@ -296,7 +294,7 @@ test("icon-only copy follows adjusted split and keeps feedback synchronized with
 test("removed cards are absent from Work Hub and history is accessible through a separate dialog",async()=>{
   const html=fs.readFileSync(require.resolve("../index.html"),"utf8");
   const hub=html.slice(html.indexOf('<aside class="panel tools-column'),html.indexOf('</aside>'));
-  for(const id of ["reviewCount","hubToday","sessionRate","currentSelection","historyList"]) assert.ok(!hub.includes('id="'+id+'"'));
+  for(const id of ["reviewCount","hubToday","sessionRate","sessionElapsed","currentSelection","historyList"]) assert.ok(!hub.includes('id="'+id+'"'));
   assert.ok(hub.includes('https://www.bored.com/'));
   const s=setup("smart");
   s.nodes.historyDialog.showModal=function(){this.open=true;};

@@ -45,7 +45,6 @@ const els = {
   emptyState: document.getElementById("emptyState"),
   dlList: document.getElementById("dlList"),
   resultCount: document.getElementById("resultCount"),
-  sessionElapsed: document.getElementById("sessionElapsed"),
   historySearch: document.getElementById("historySearch"),
 
   presetCountButtons: Array.from(document.querySelectorAll(".preset-count")),
@@ -116,7 +115,6 @@ const HISTORY_KEY = "dlHistoryV2";
 const STATS_KEY = "dlStatsV2";
 const OUTPUT_MODE_KEY = "dlOutputMode";
 const REVIEW_KEY = "dlDailySelectionV1";
-const sessionStarted = Date.now();
 let reviewDay = null;
 function getOutputMode() {
   try { return localStorage.getItem(OUTPUT_MODE_KEY) === "normal" ? "normal" : "smart"; }
@@ -896,14 +894,10 @@ function renderSplitStages(body, text, dl, index, absoluteIndex) {
   const caption = document.createElement("div");
   caption.className = "split-stage-head";
   caption.textContent = "Before conversion";
-  caption.appendChild(splitCopyButton(dl,"original",state,"Copy original DL "+(index+1)));
   body.insertBefore(caption,text);
   const titleHead = document.createElement("div");
   titleHead.className = "split-stage-head";
   titleHead.textContent = "Title Case · Before splitting";
-  const copyTitle = splitCopyButton(title,"title",state,"Copy title case DL "+(index+1));
-  copyTitle.disabled = !titleValid;
-  titleHead.appendChild(copyTitle);
   const titleText = document.createElement("p");
   titleText.className = "dl-text split-title";
   titleText.textContent = title;
@@ -1222,10 +1216,6 @@ async function regenerateDl(index, button) {
   } finally { renderResults(); setBusy(false); }
 }
 
-function renderSessionStats() {
-  const seconds = Math.max(0,Math.floor((Date.now()-sessionStarted)/1000));
-  els.sessionElapsed.textContent = [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,"0")).join(":");
-}
 function currentSelectedSplit() {
   const index = allDls.findIndex((_,i)=>selectedFor(i));
   if (index < 0) return null;
@@ -1392,7 +1382,6 @@ function updateClock() {
 
   els.clockTime.textContent = time;
   els.clockDate.textContent = `${date} IST`;
-  renderSessionStats();
   const today = getTodayKey();
   if (stats.date && stats.date !== today) { stats.date = today; stats.today = 0; saveStats(); renderDashboard(); }
   if (!reviewDay || reviewDay.date !== today) {
