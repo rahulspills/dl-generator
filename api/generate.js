@@ -7,7 +7,7 @@
 //
 // Do not paste API keys into GitHub.
 
-const { removeCommaBeforeAnd, writingRuleError, listingRuleError, normalizeSourceReview } = require("../dl-writing-rules.js");
+const { removeCommaBeforeAnd, writingRuleError, listingRuleError, catalogRecovery, normalizeSourceReview } = require("../dl-writing-rules.js");
 
 const { smartSplitOptions } = require("../smart-split.js");
 const { convertTitleCase } = require("../title-case.js");
@@ -804,6 +804,16 @@ module.exports = async function handler(req, res) {
           if (review !== null) sourceReview = normalizeSourceReview([...(sourceReview || []),...review]);
           const before = accepted.length;
           feedback = collectValid(raw,accepted,previous,sourceContent,count,body.smartSplit === true);
+          // Repair clear bare catalogs locally only after a successful AI response with
+          // explicit source review. This avoids wasting scarce calls on exact formatting.
+          if (accepted.length < count && review !== null && review.length === 0) {
+            const repair = catalogRecovery(sourceContent,header);
+            if (repair.length) {
+              const priorCount=accepted.length;
+              collectValid(repair.join("\n"),accepted,previous,sourceContent,count,body.smartSplit === true);
+              if(accepted.length>priorCount) used.add("local");
+            }
+          }
           previousYield = accepted.length - before;
           if (accepted.length > before) {
             used.add(provider);
