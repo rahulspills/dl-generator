@@ -45,10 +45,7 @@ const els = {
   emptyState: document.getElementById("emptyState"),
   dlList: document.getElementById("dlList"),
   resultCount: document.getElementById("resultCount"),
-  reviewCount: document.getElementById("reviewCount"),
-  currentSelection: document.getElementById("currentSelection"),
   sessionElapsed: document.getElementById("sessionElapsed"),
-  sessionRate: document.getElementById("sessionRate"),
   historySearch: document.getElementById("historySearch"),
 
   presetCountButtons: Array.from(document.querySelectorAll(".preset-count")),
@@ -73,7 +70,6 @@ const els = {
   infoModal: document.getElementById("infoModal"),
   infoClose: document.getElementById("infoClose"),
 
-  hubToday: document.getElementById("hubToday"),
   hubSession: document.getElementById("hubSession"),
   hubTotal: document.getElementById("hubTotal"),
   hubTimer: document.getElementById("hubTimer"),
@@ -119,7 +115,6 @@ const STATS_KEY = "dlStatsV2";
 const OUTPUT_MODE_KEY = "dlOutputMode";
 const REVIEW_KEY = "dlDailySelectionV1";
 const sessionStarted = Date.now();
-const sessionSelections = new Set();
 let reviewDay = null;
 function getOutputMode() {
   try { return localStorage.getItem(OUTPUT_MODE_KEY) === "normal" ? "normal" : "smart"; }
@@ -484,7 +479,6 @@ function recordTimerCompletion() {
 }
 
 function renderDashboard() {
-  els.hubToday.textContent = String(stats.today);
   els.hubSession.textContent = String(sessionGenerated);
   els.hubTotal.textContent = String(stats.total);
   els.hubTimer.textContent = String(stats.timerCompletions);
@@ -551,15 +545,15 @@ function createHistoryRow(item) {
 
   const copyBtn = document.createElement("button");
   copyBtn.type = "button";
-  copyBtn.textContent = "Copy";
+  setCopyIcon(copyBtn,"Copy saved DL");
 
   copyBtn.addEventListener("click", async () => {
     try {
       await copyText(item.text);
-      copyBtn.textContent = "Done";
+      setCopyIcon(copyBtn,"Copy saved DL",true);
 
       setTimeout(() => {
-        copyBtn.textContent = "Copy";
+        setCopyIcon(copyBtn,"Copy saved DL");
       }, 800);
     } catch (error) {}
   });
@@ -628,6 +622,16 @@ function renderHistory() {
 
   els.historyList.appendChild(fragment);
 }
+
+const historyDialog = document.getElementById("historyDialog");
+const historyOpen = document.getElementById("historyOpen");
+historyOpen.addEventListener("click", () => {
+  renderHistory();
+  historyDialog.showModal();
+  els.historySearch.focus();
+});
+document.getElementById("historyClose").addEventListener("click", () => historyDialog.close());
+historyDialog.addEventListener("close", () => historyOpen.focus());
 
 els.historyFilterBtn.addEventListener("change", () => {
   historyFilter = els.historyFilterBtn.value;
@@ -756,7 +760,7 @@ function copyText(text) {
     textarea.value = text;
     textarea.style.position = "fixed";
     textarea.style.opacity = "0";
-    document.body.appendChild(textarea);
+    (historyDialog.open ? historyDialog : document.body).appendChild(textarea);
 
     try {
       textarea.focus();
@@ -812,23 +816,28 @@ function splitStateFor(id, text) {
   return state;
 }
 
-function splitCopyButton(label, value, key, state, ariaLabel, onCopied) {
+const COPY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
+const CHECK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
+function setCopyIcon(button, label, copied = false) {
+  button.classList.add("copy-icon");
+  button.setAttribute("aria-label", label);
+  button.title = copied ? "Copied ✓" : label;
+  button.innerHTML = copied ? CHECK_ICON : COPY_ICON;
+  button.classList.toggle("split-copied", copied);
+}
+function splitCopyButton(value, key, state, ariaLabel) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "dl-action split-copy";
-  button.setAttribute("aria-label", ariaLabel);
   function update() {
     const copied = state.copied.has(key);
-    button.textContent = copied ? "Copied ✓" : label;
-    button.classList.toggle("split-copied", copied);
+    setCopyIcon(button,ariaLabel,copied);
   }
   button.addEventListener("click", async () => {
     try {
       await copyText(value);
       state.copied.add(key);
       update();
-      if (onCopied) onCopied();
-      else if (key.startsWith("box")) renderCurrentSelection();
       setStatus(ariaLabel.replace(/^Copy /, "") + " copied.", "success");
     } catch { setStatus("Could not copy this text. Please try again.", "error"); }
   });
@@ -846,12 +855,12 @@ function renderSplitStages(body, text, dl, index, absoluteIndex) {
   const caption = document.createElement("div");
   caption.className = "split-stage-head";
   caption.textContent = "Before conversion";
-  caption.appendChild(splitCopyButton("Copy original",dl,"original",state,"Copy original DL "+(index+1)));
+  caption.appendChild(splitCopyButton(dl,"original",state,"Copy original DL "+(index+1)));
   body.insertBefore(caption,text);
   const titleHead = document.createElement("div");
   titleHead.className = "split-stage-head";
   titleHead.textContent = "Title Case · Before splitting";
-  const copyTitle = splitCopyButton("Copy title case",title,"title",state,"Copy title case DL "+(index+1));
+  const copyTitle = splitCopyButton(title,"title",state,"Copy title case DL "+(index+1));
   copyTitle.disabled = !titleValid;
   titleHead.appendChild(copyTitle);
   const titleText = document.createElement("p");
@@ -896,8 +905,9 @@ function renderSplitStages(body, text, dl, index, absoluteIndex) {
     const value = document.createElement("p");
     value.className = "split-value";
     value.textContent = part;
-    const copy = splitCopyButton("Copy Box "+(i+1),part,"box"+i+":"+split.boundary,state,"Copy box "+(i+1)+" of DL "+(index+1));
-    box.append(label,value,copy);
+    const copy = splitCopyButton(part,"box"+i+":"+split.boundary,state,"Copy box "+(i+1)+" of DL "+(index+1));
+    label.appendChild(copy);
+    box.append(label,value);
     boxes.appendChild(box);
   });
   body.appendChild(boxes);
@@ -942,14 +952,8 @@ function currentReview() {
   }
   return reviewDay;
 }
-function renderReviewProgress() {
-  const n = Object.keys(currentReview().items).length;
-  els.reviewCount.textContent = String(n);
-  renderSessionStats();
-}
 function persistReview() {
   writeStorage(REVIEW_KEY,currentReview());
-  renderReviewProgress();
 }
 function selectedFor(index) {
   const key = contentKey(allDlSources[index]?.content);
@@ -966,11 +970,9 @@ function chooseBest(index) {
   const items = currentReview().items;
   if (items[key]?.id === allDlIds[index]) {
     delete items[key];
-    sessionSelections.delete(key);
     setStatus("Selection undone.","info");
   } else {
     items[key] = {id:allDlIds[index],text};
-    sessionSelections.add(key);
     setStatus("Best DL selected.","success");
   }
   persistReview();
@@ -984,7 +986,7 @@ function reviseSelection(index, updated) {
   const items = currentReview().items;
   if (!key || items[key]?.id !== allDlIds[index]) return;
   if (updated && validWorkSplit(updated)) items[key].text = updated;
-  else { delete items[key]; sessionSelections.delete(key); }
+  else delete items[key];
   persistReview();
   if (historyFilter === "selected") renderHistory();
 }
@@ -1042,15 +1044,16 @@ function createDlRow(dl, index, absoluteIndex, suggested = false) {
   const copyBtn = document.createElement("button");
   copyBtn.className = "copy-btn";
   copyBtn.type = "button";
-  copyBtn.textContent = "Copy";
+  const copyLabel = "Copy original DL "+(index+1);
+  setCopyIcon(copyBtn,copyLabel);
 
   copyBtn.addEventListener("click", async () => {
     try {
       await copyText(dl);
-      copyBtn.textContent = "Copied";
+      setCopyIcon(copyBtn,copyLabel,true);
 
       setTimeout(() => {
-        copyBtn.textContent = "Copy";
+        setCopyIcon(copyBtn,copyLabel);
       }, 1000);
     } catch (error) {
       setStatus("Could not copy this DL.", "error");
@@ -1171,7 +1174,6 @@ async function regenerateDl(index, button) {
 function renderSessionStats() {
   const seconds = Math.max(0,Math.floor((Date.now()-sessionStarted)/1000));
   els.sessionElapsed.textContent = [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,"0")).join(":");
-  els.sessionRate.textContent = seconds>=60 ? String(Math.round(sessionSelections.size*3600/seconds)) : "—";
 }
 function currentSelectedSplit() {
   const index = allDls.findIndex((_,i)=>selectedFor(i));
@@ -1184,35 +1186,7 @@ function currentSelectedSplit() {
 function refreshCopyStates() {
   const scroll = els.dlList.scrollTop;
   if (!isBusy && editingIndex === -1) renderResults();
-  else renderCurrentSelection();
   els.dlList.scrollTop = scroll;
-}
-function renderCurrentSelection() {
-  const selected = currentSelectedSplit();
-  els.currentSelection.innerHTML = "";
-  if (!selected) {
-    const hint = document.createElement("p");
-    hint.className = "hub-hint";
-    hint.textContent = "Select best on a result to copy its two boxes here.";
-    els.currentSelection.appendChild(hint);
-    return;
-  }
-  const {state,split} = selected;
-  [split.first,split.second].forEach((part,i)=>{
-    const box = document.createElement("div");
-    box.className = "quick-box";
-    const label = document.createElement("div");
-    label.className = "split-box-label";
-    label.textContent = "Box "+(i+1)+" · "+part.length+"/35";
-    const copy = splitCopyButton("Copy",part,"box"+i+":"+split.boundary,state,"Copy selected box "+(i+1),refreshCopyStates);
-    copy.setAttribute("aria-keyshortcuts","Alt+"+(i+1));
-    label.appendChild(copy);
-    const value = document.createElement("p");
-    value.className = "split-value";
-    value.textContent = part;
-    box.append(label,value);
-    els.currentSelection.appendChild(box);
-  });
 }
 async function copySelectedBox(i) {
   const selected = currentSelectedSplit();
@@ -1234,8 +1208,6 @@ function renderResults() {
   els.resultCount.textContent = allDls.length ? `${visibleDls.length} shown / ${allDls.length} saved` : "0 DLs";
   const suggested = suggestedIndex(offset,allDls.length);
   visibleDls.forEach((dl,index)=>els.dlList.appendChild(createDlRow(dl,index,offset+index,suggested===offset+index)));
-  renderReviewProgress();
-  renderCurrentSelection();
   updateControls();
 }
 
@@ -1306,10 +1278,10 @@ els.copyAllBtn.addEventListener("click", async () => {
 
   try {
     await copyText(allDls.join("\n"));
-    els.copyAllBtn.textContent = "Copied";
+    setCopyIcon(els.copyAllBtn,"Copy all original DLs",true);
 
     setTimeout(() => {
-      els.copyAllBtn.textContent = "Copy All";
+      setCopyIcon(els.copyAllBtn,"Copy all original DLs");
     }, 1000);
   } catch (error) {
     setStatus("Could not copy all DLs.", "error");
@@ -1332,7 +1304,7 @@ function clearCurrentContent() {
 els.clearBtn.addEventListener("click",clearCurrentContent);
 async function handleWorkbenchShortcut(event) {
   if (event.repeat || event.isComposing || isBusy || editingIndex !== -1 ||
-      document.getElementById("titleCaseDialog")?.open || !els.infoModal.hidden) return;
+      document.getElementById("titleCaseDialog")?.open || historyDialog.open || !els.infoModal.hidden) return;
   const key = event.key.toLowerCase();
   if (event.ctrlKey && !event.altKey && !event.metaKey && key==="enter") {
     event.preventDefault(); return generateDls();
@@ -1373,10 +1345,9 @@ function updateClock() {
   const today = getTodayKey();
   if (stats.date && stats.date !== today) { stats.date = today; stats.today = 0; saveStats(); renderDashboard(); }
   if (!reviewDay || reviewDay.date !== today) {
-    renderReviewProgress();
+    currentReview();
     if (historyFilter === "selected") renderHistory();
     if (allDls.length && !isBusy && editingIndex === -1) renderResults();
-    else renderCurrentSelection();
   }
 }
 

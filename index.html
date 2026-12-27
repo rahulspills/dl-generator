@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css?v=workbench-pro-1" />
+  <link rel="stylesheet" href="style.css?v=workbench-clean-1" />
 </head>
 
 <body>
@@ -201,9 +201,8 @@
             <option value="normal">Normal</option>
           </select>
           <span id="resultCount">0 DLs</span>
-          <button id="copyAllBtn" class="small-btn" type="button" disabled>
-            Copy All
-          </button>
+          <button id="historyOpen" class="small-btn" type="button" aria-haspopup="dialog">History</button>
+          <button id="copyAllBtn" class="small-btn copy-icon" type="button" aria-label="Copy all original DLs" title="Copy all original DLs" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
         </div>
       </div>
 
@@ -242,29 +241,7 @@
           <div class="hub-stat"><span>Last generated</span><strong id="hubLast">—</strong></div>
         </div>
       </div>
-      <div class="hub-stats">
-        <div class="hub-stat primary-stat"><span>Selected today</span><strong id="reviewCount">0</strong></div>
-        <div class="hub-stat"><span>DLs today</span><strong id="hubToday">0</strong></div>
-        <div class="hub-stat"><span>Session time</span><strong id="sessionElapsed">00:00:00</strong></div>
-        <div class="hub-stat"><span>Selected / hr</span><strong id="sessionRate">—</strong></div>
-      </div>
-      <section class="selected-card" aria-label="Selected DL quick copy">
-        <h3>Selected DL</h3>
-        <div id="currentSelection" class="current-selection"><p class="hub-hint">Select best on a result to copy its two boxes here.</p></div>
-      </section>
-      <section class="history-section">
-        <div class="history-head">
-          <strong>DL History</strong>
-          <div class="history-tools">
-            <select id="historyFilterBtn" class="history-filter" aria-label="Filter history">
-              <option value="all">All</option><option value="favorites">Favorites</option><option value="selected">Selected today</option>
-            </select>
-            <button id="historyClearBtn" class="history-clear" type="button">Clear</button>
-          </div>
-        </div>
-        <input id="historySearch" class="history-search" type="search" placeholder="Search saved DLs…" aria-label="Search saved DLs">
-        <div id="historyList" class="history-list"></div>
-      </section>
+      <div class="hub-stat session-stat"><span>Session time</span><strong id="sessionElapsed">00:00:00</strong></div>
       <!-- TIMER -->
       <details id="timerCard" class="timer-card">
         <summary><span>Timer</span><span id="timerDisplay" class="timer-display">00:02:10</span></summary>
@@ -356,6 +333,26 @@
     </div>
   </div>
 
+  <dialog id="historyDialog" class="title-case-dialog history-dialog" aria-labelledby="historyHeading">
+    <header class="title-case-head">
+      <h2 id="historyHeading">DL History</h2>
+      <button id="historyClose" class="small-btn" type="button" aria-label="Close history">×</button>
+    </header>
+    <section class="history-section">
+        <div class="history-head">
+          
+          <div class="history-tools">
+            <select id="historyFilterBtn" class="history-filter" aria-label="Filter history">
+              <option value="all">All</option><option value="favorites">Favorites</option><option value="selected">Selected today</option>
+            </select>
+            <button id="historyClearBtn" class="history-clear" type="button">Clear</button>
+          </div>
+        </div>
+        <input id="historySearch" class="history-search" type="search" placeholder="Search saved DLs…" aria-label="Search saved DLs">
+        <div id="historyList" class="history-list"></div>
+      </section>
+  </dialog>
+
   <dialog id="titleCaseDialog" class="title-case-dialog" aria-labelledby="titleCaseHeading">
     <header class="title-case-head">
       <h2 id="titleCaseHeading">Title Case Studio</h2>
@@ -374,7 +371,7 @@
     </div>
     <div class="title-case-actions">
       <button id="titleCaseConvert" class="primary-btn" type="button">Convert to Title Case</button>
-      <button id="titleCaseCopy" class="small-btn" type="button">Copy</button>
+      <button id="titleCaseCopy" class="small-btn copy-icon" type="button" aria-label="Copy title case text" title="Copy title case text"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
       <button id="titleCaseClear" class="small-btn" type="button">Clear</button>
     </div>
     <div id="titleCaseStatus" class="title-case-status" role="status" aria-live="polite"></div>
@@ -382,7 +379,7 @@
 
   <script src="title-case.js?v=smart-split-1"></script>
   <script src="smart-split.js?v=1"></script>
-  <script src="app.js?v=workbench-pro-1"></script>
+  <script src="app.js?v=workbench-clean-1"></script>
 </body>
 </html>
 
