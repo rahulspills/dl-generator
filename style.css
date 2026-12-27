@@ -1939,10 +1939,8 @@ body.modal-open {
 .smart-split-row.editing .split-warning,
 .smart-split-row.editing .split-adjust { display: none; }
 
-/* Daily workflow: explicit selection, local suggestion, compact progress. */
-.dl-row.review-selected { border-color: var(--success); box-shadow: inset 0 0 0 1px var(--success); }
-.review-select[aria-pressed="true"] { color: var(--success); background: rgba(34,197,94,.15); border-color: var(--success); }
-.review-suggested { color: var(--accent); background: var(--soft-bg); }
+/* Local suggestion for valid candidates. */
+.dl-suggested { color: var(--accent); background: var(--soft-bg); }
 .dl-meta { flex-wrap: wrap; }
 .history-list { overflow-y: auto; }
 .history-item, .history-load { flex-shrink: 0; }
@@ -1976,7 +1974,6 @@ body::before, body::after { animation: none; }
 .split-box .split-copy { min-height: 29px; padding: 5px 7px; }
 .split-adjust { margin-top: 5px; }
 .smart-split-row .dl-actions { gap: 5px; }
-.review-select { background: var(--primary-bg); color: var(--primary-text); }
 .work-hub { display: flex; flex-direction: column; gap: 9px; overflow-y: auto; padding: 11px; }
 .work-hub > * { flex-shrink: 0; }
 .work-hub h2 { font-size: 18px; }
@@ -2116,7 +2113,6 @@ body[data-theme="ocean"] .controls-panel .bottom-create { background:#9be7ff;col
 .smart-split-row .split-value { font-size:14px;font-weight:600;line-height:1.45; }
 .smart-split-row .dl-actions { border-top:1px solid var(--line);padding-top:6px;gap:5px; }
 .smart-split-row .dl-action { padding:5px 9px;min-height:30px;box-shadow:none;border-radius:7px; }
-.smart-split-row .review-select { margin-right:auto; }
 .smart-split-row.editing .split-original-head { display:flex; }
 @media (max-width:420px) {
   .smart-split-row .split-boxes { grid-template-columns:1fr; }
@@ -2193,7 +2189,7 @@ button:disabled { opacity:.42; }
 .smart-split-row .dl-text { font-size:14px;line-height:1.35;font-weight:450; }
 .smart-split-row .split-title { font-weight:650; }
 .smart-split-row .dl-count { font-size:10px;font-weight:650;padding:1px 5px;border:0;white-space:nowrap; }
-.smart-split-row .review-suggested { color:var(--ui-selection);background:var(--ui-control); }
+.smart-split-row .dl-suggested { color:var(--ui-selection);background:var(--ui-control); }
 .smart-split-row .split-final-head { margin:5px 0 2px; }
 .smart-split-row .split-final-actions { gap:5px; }
 .smart-split-row .split-boxes { gap:6px; }
@@ -2207,12 +2203,6 @@ button:disabled { opacity:.42; }
 .smart-split-row .split-adjust { margin-top:0; }
 .smart-split-row .edit-action,.smart-split-row .retry-action,.smart-split-row .split-adjust { background:transparent;border-color:transparent;color:var(--text); }
 .smart-split-row .edit-action:hover:not(:disabled),.smart-split-row .retry-action:hover:not(:disabled),.smart-split-row .split-adjust:hover:not(:disabled) { background:var(--ui-control-hover);border-color:var(--ui-stroke); }
-.review-select { background:transparent;color:var(--ui-selection);border-color:var(--ui-stroke);font-weight:700;display:inline-flex;align-items:center;gap:5px; }
-.review-select:hover:not(:disabled) { background:var(--ui-control-hover);border-color:var(--ui-selection); }
-.review-select::before { content:"";position:static;display:inline-block;width:12px;height:12px;border:1.5px solid currentColor;border-radius:4px;background:none;opacity:1;transform:none;transition:none; }
-.review-select[aria-pressed="true"] { color:var(--success);border-color:var(--success);background:rgba(34,197,94,.12); }
-.review-select[aria-pressed="true"]::before { background:currentColor; }
-.dl-row.review-selected { border-color:var(--success);box-shadow:inset 0 0 0 1px var(--success); }
 .copy-icon.split-copied,.split-copy.split-copied { color:var(--success);background:rgba(34,197,94,.14);border-color:var(--success); }
 @container (min-width:550px) {
   /* Match original and converted text side by side, saving a whole stage row. */
@@ -2233,5 +2223,8 @@ button:disabled { opacity:.42; }
 @media(prefers-reduced-motion:reduce) {
   button,.fun-link { transition:none; }
 }
-.review-select:hover::before { transform:none;opacity:1; }
 .smart-split-row .split-copy.copy-icon:hover:not(:disabled) { border-color:var(--ui-selection); }
+
+/* No best-DL selection: only actual editing and split tools remain. */
+.smart-split-row .dl-actions { justify-content:flex-end; }
+.smart-split-row .split-adjust { margin-right:auto; }

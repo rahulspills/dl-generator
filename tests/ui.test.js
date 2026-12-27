@@ -204,29 +204,21 @@ test("SmartSplit renders counts 1–10 and repeated generations with no extra cl
   assert.equal(s.requests.length,10);
 });
 
-test("daily selection counts one selected valid DL per content, reselects without duplicates, persists and undoes",async()=>{
-  const s=setup("smart");s.nodes.contentInput.value=source;
+test("selection is absent in both output modes and legacy selections are left untouched",async()=>{
+  const legacy=JSON.stringify({date:"2026-12-27",items:{example:{id:"old",text:lines[6]}}});
+  const s=setup("smart",legacy);s.nodes.contentInput.value=source;
   await s.eval("generateDls()");
-  assert.equal(String(s.eval("Object.keys(currentReview().items).length")),"0");
-  const find=(idx)=>s.nodes.dlList.children[idx].descendants().find(e=>/^Select best DL|^Undo selection/.test(e.attrs["aria-label"]||""));
-  assert.equal(find(1).disabled,true); // no valid split
+  const assertNoSelection=()=>assert.ok(!s.nodes.dlList.descendants().some(e=>/Select best|Undo selection|Selected ✓/.test(e.attrs["aria-label"]||e.textContent)));
+  assertNoSelection();
   assert.ok(s.nodes.dlList.descendants().some(e=>e.textContent==="Suggested"));
-  await find(0).fire("click");
-  assert.equal(String(s.eval("Object.keys(currentReview().items).length")),"1");
+  assert.ok(s.nodes.dlList.descendants().some(e=>e.attrs["aria-label"]==="Copy box 1 of DL 1"));
+  s.nodes.outputMode.value="normal";await s.nodes.outputMode.fire("change");
+  assertNoSelection();
+  assert.ok(s.nodes.dlList.descendants().some(e=>e.attrs["aria-label"]==="Copy original DL 1"));
+  assert.equal(s.storage.get("dlDailySelectionV1"),legacy);
   assert.equal(s.requests.length,1);
-  await s.eval("generateDls()"); // identical content, new IDs
-  await find(0).fire("click");
-  assert.equal(String(s.eval("Object.keys(currentReview().items).length")),"1");
-  const stored=s.storage.get("dlDailySelectionV1");
-  const fresh=setup("smart",stored);
-  assert.equal(String(fresh.eval("Object.keys(currentReview().items).length")),"1");
-  s.nodes.contentInput.value=source+" New content.";
-  await s.eval("generateDls()");
-  await find(0).fire("click");assert.equal(String(s.eval("Object.keys(currentReview().items).length")),"2");
-  await find(0).fire("click");assert.equal(String(s.eval("Object.keys(currentReview().items).length")),"1");
-  const yesterday=JSON.parse(stored);yesterday.date="2000-01-01";
-  assert.equal(String(setup("smart",JSON.stringify(yesterday)).eval("Object.keys(currentReview().items).length")),"0");
 });
+
 test("More requests only two after the default three and keeps five candidates visible",async()=>{
   const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
   assert.equal(s.requests[0].count,3);
@@ -239,35 +231,31 @@ test("More requests only two after the default three and keeps five candidates v
   assert.equal(s.requests.length,2);
   assert.match(s.nodes.statusMsg.textContent,/Content changed/);
 });
-test("selected DL edit retains selection if split is valid; invalid edit or regeneration clears it",async()=>{
-  const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
+test("edit and regeneration remain available without selection and retain legacy data",async()=>{
+  const legacy=JSON.stringify({date:"2026-12-27",items:{example:{id:"old",text:lines[6]}}});
+  const s=setup("smart",legacy);s.nodes.contentInput.value=source;await s.eval("generateDls()");
   const row=()=>s.nodes.dlList.children[0];
-  const edit=()=>row().descendants().find(e=>e.textContent==="Edit");
-  const select=()=>row().descendants().find(e=>e.textContent==="Select best");
-  await select().fire("click");
-  await edit().fire("click");
+  await row().descendants().find(e=>e.textContent==="Edit").fire("click");
   row().descendants().find(e=>e.tag==="textarea").value=lines[4];
   await row().descendants().find(e=>e.textContent==="Save").fire("click");
-  assert.equal(String(s.eval("Object.keys(currentReview().items).length")),"1");
-  assert.equal(Object.values(JSON.parse(s.storage.get("dlDailySelectionV1")).items)[0].text,lines[4]);
+  assert.equal(s.eval("allDls[0]"),lines[4]);
   await s.eval("regenerateDl(0,{textContent:''})");
-  assert.equal(String(s.eval("Object.keys(currentReview().items).length")),"0");
+  assert.equal(s.eval("allDls[0]"),lines[3]);
+  assert.equal(s.storage.get("dlDailySelectionV1"),legacy);
+  assert.equal(s.requests.length,2);
 });
 
-test("140-content workday simulation selects 140 unique contents and retains all 420 candidates",async()=>{
+test("140-content workday simulation retains all 420 candidates without selection",async()=>{
   const s=setup("smart");
   for(let i=0;i<140;i++){
     s.nodes.contentInput.value=source+" Content "+i;
     await s.eval("generateDls()");
     const row=s.nodes.dlList.children[0];
-    const select=row.descendants().find(e=>e.attrs["aria-label"]==="Select best DL 1");
-    assert.ok(select&&!select.disabled);
-    await select.fire("click");
+    assert.ok(row.descendants().some(e=>e.attrs["aria-label"]==="Copy box 1 of DL 1"));
   }
-  assert.equal(String(s.eval("Object.keys(currentReview().items).length")),"140");
   assert.equal(s.requests.length,140);
   assert.equal(JSON.parse(s.storage.get("dlHistoryV2")).length,421);
-  assert.equal(Object.keys(JSON.parse(s.storage.get("dlDailySelectionV1")).items).length,140);
+  assert.equal(s.storage.has("dlDailySelectionV1"),false);
   assert.equal(s.nodes.historyList.children.length,51);
   const load=s.nodes.historyList.children.at(-1);
   assert.match(load.textContent,/Show older/);
@@ -275,13 +263,13 @@ test("140-content workday simulation selects 140 unique contents and retains all
   assert.equal(s.nodes.historyList.children.length,101);
 });
 
-test("icon-only copy follows adjusted split and keeps feedback synchronized with shortcuts",async()=>{
+test("icon-only copy follows adjusted split and keeps feedback synchronized",async()=>{
   const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
-  s.eval('allDls[0]="We offer local support and care to our community members today"; renderResults(); chooseBest(0);');
+  s.eval('allDls[0]="We offer local support and care to our community members today"; renderResults();');
   const row=()=>s.nodes.dlList.children[0];
   const main=(n)=>row().descendants().find(e=>e.attrs["aria-label"]==="Copy box "+n+" of DL 1");
   assert.match(main(1).html,/<svg/);
-  await s.eval("copySelectedBox(0)");
+  await main(1).fire("click");
   assert.ok(main(1).classList.contains("split-copied"));
   const first=s.clipboard();
   await row().descendants().find(e=>e.textContent.startsWith("Adjust split")).fire("click");
@@ -304,30 +292,32 @@ test("removed cards are absent from Work Hub and history is accessible through a
   await s.nodes.historyClose.fire("click");assert.equal(s.nodes.historyDialog.open,false);
   assert.equal(s.requests.length,0);
 });
-test("history search, favorites and selected today are local and respect undo",async()=>{
+test("history search and favorites remain available without Selected today",async()=>{
   const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
+  const html=fs.readFileSync(require.resolve("../index.html"),"utf8");
+  assert.doesNotMatch(html,/<option value="selected">|Copy selected boxes/);
   s.nodes.historyFilterBtn.value="favorites";await s.nodes.historyFilterBtn.fire("change");
   assert.equal(s.nodes.historyList.children.length,1);
   assert.ok(s.nodes.historyList.descendants().some(e=>e.textContent===lines[6]));
-  s.nodes.historyFilterBtn.value="selected";await s.nodes.historyFilterBtn.fire("change");
-  assert.match(s.nodes.historyList.children[0].textContent,/No saved selections/);
-  s.eval("chooseBest(0)");
+  s.nodes.historyFilterBtn.value="all";await s.nodes.historyFilterBtn.fire("change");
   assert.ok(s.nodes.historyList.descendants().some(e=>e.textContent===lines[0]));
   s.nodes.historySearch.value="unmatching phrase";await s.nodes.historySearch.fire("input");
   assert.equal(s.nodes.historyList.children[0].textContent,"No matching DLs.");
   s.nodes.historySearch.value="";await s.nodes.historySearch.fire("input");
-  s.eval("chooseBest(0)");assert.match(s.nodes.historyList.children[0].textContent,/No saved selections/);
+  assert.equal(s.nodes.historyList.children.length,4);
   assert.equal(s.requests.length,1);
 });
-test("shortcuts create, more, copy selected boxes and reset content without clearing history",async()=>{
+
+test("shortcuts create, more and reset remain; Alt+1 and Alt+2 are no longer intercepted",async()=>{
   const s=setup("smart");s.nodes.infoModal.hidden=true;s.nodes.contentInput.value=source;
-  const key=(key,props={})=>s.eval("handleWorkbenchShortcut")({key,preventDefault(){},...props});
+  let prevented=0;
+  const key=(key,props={})=>s.eval("handleWorkbenchShortcut")({key,preventDefault(){prevented++},...props});
   await key("Enter",{ctrlKey:true});assert.equal(s.requests.length,1);
   await key("m",{altKey:true});assert.equal(s.requests.length,2);
-  s.eval("chooseBest(0)");
-  await key("1",{altKey:true});const first=s.clipboard();
-  await key("2",{altKey:true});assert.equal(first+" "+s.clipboard(),s.context.convertTitleCase(lines[0]));
-  await key("n",{altKey:true});assert.equal(s.nodes.contentInput.value,"");assert.equal(String(s.eval("Object.keys(currentReview().items).length")),"1");
+  const n=prevented;
+  await key("1",{altKey:true});await key("2",{altKey:true});
+  assert.equal(prevented,n);assert.equal(s.clipboardWrites.length,0);
+  await key("n",{altKey:true});assert.equal(s.nodes.contentInput.value,"");
   assert.equal(s.requests.length,2);assert.equal(JSON.parse(s.storage.get("dlHistoryV2")).length,6);
 });
 
@@ -443,8 +433,8 @@ test("compact breakdown retains both previews, accurate box count and single-row
   assert.equal(badge.textContent,"Valid · "+parts.join("").length+" in boxes");
   assert.match(badge.title,/excluding the separating space/);
   const actions=find("dl-actions");
-  assert.deepEqual(actions.children.map(e=>e.textContent),["Select best","Adjust split (1/3)","Edit","Retry"]);
-  await actions.children[1].fire("click");
+  assert.deepEqual(actions.children.map(e=>e.textContent),["Adjust split (1/3)","Edit","Retry"]);
+  await actions.children[0].fire("click");
   assert.equal(s.requests.length,1);
   assert.equal(s.nodes.dlList.children[0].descendants().find(e=>e.classList.contains("split-adjust")).textContent,"Adjust split (2/3)");
 });
