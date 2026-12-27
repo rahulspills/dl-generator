@@ -19,6 +19,8 @@
   }
   function writingRuleError(text){
     if(/,\s*and\b/i.test(text)) return "Remove the comma before and.";
+    if (/\band\s+(?:more|others)\s+(?:here|today|now|as well|too|also|available|for you|to explore|to discover|to choose from)[.!?]?$/i.test(text))
+      return "End the list at and more or and others; do not add filler.";
     const repeated=repeatedDLWord(text);
     return repeated ? 'Avoid repeated words: "'+repeated+'".' : "";
   }
@@ -27,8 +29,12 @@
   // Semantic/ambiguous prose is handled by the source-grounded model prompt.
   function explicitLists(source){
     const result=[];
-    for(const raw of String(source??"").split(/\r?\n/)){
+    for(const raw of String(source??"").split(/\r?\n|(?<=[.!?])\s+(?=[A-Z])/)){
       const pieces=raw.trim().replace(/[.!?]$/,"").split(/,\s*/);
+      if(pieces.length>=3){
+        const tail=pieces.at(-1).split(/\s+and\s+/i);
+        if(tail.length===2 && tail.every(item=>wordTokens(item).length<=3))pieces.splice(-1,1,...tail);
+      }
       if(pieces.length<2) continue;
       const prefix=pieces[0];
       const people=/\b(?:team members|staff members|employees|people|participants|instructors|doctors|artists|members)\b/i.test(prefix);
