@@ -2501,3 +2501,8 @@ body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="of
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important; }
 }
+/* Native menus follow the palette, too. */
+body[data-theme="pastel"] { color-scheme:light; }
+body:not([data-theme="pastel"]) { color-scheme:dark; }
+.theme-option-row select { background:var(--input-bg);color:var(--text);border:1px solid var(--ui-stroke);border-radius:6px; }
+.theme-option-row select option { background:var(--solid-panel);color:var(--text); }
