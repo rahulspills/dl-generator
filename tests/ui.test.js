@@ -7,15 +7,15 @@ const vm=require("node:vm");
 const source="Our team provides community education, practical workshops, accessible training, local guidance and public outreach.";
 const lines=[
 "We provide accessible training for members of our community today",
-"Our team delivers practical workshops for local community groups",
+"Our team runs practical workshops for local community members.",
 "We share resource guides to support learning across our community",
 "Our mentors offer practical guidance to local community members",
 "We provide public outreach services for local community members",
 "Our education programs support local people with useful guidance",
-"We offer information services for residents in our local community",
-"Our workshops provide useful learning opportunities for residents",
+"We offer information services for residents in our community hub",
+"Our workshops provide learning options for residents in the area",
 "We support community members through accessible resource guides",
-"Our local support services connect residents with useful information"
+"Our local support services connect residents with useful guides"
 ].map(s=>s.slice(0,65).trim());
 class Element {
   constructor(tag="div"){
@@ -137,9 +137,11 @@ test("SmartSplit shows original, title case, split and independently copied boxe
   assert.equal(s.clipboard(),"For Members Of Our Community Today");
   assert.equal(find(row(),"Copy original DL 1"),undefined);
   assert.equal(find(row(),"Copy title case DL 1"),undefined);
+  s.eval('allDls[1]="Our team delivers practical workshops for local community groups"; renderResults();');
   const badRow=s.nodes.dlList.children[1];
   assert.ok(badRow.descendants().some(e=>/No whole-word split/.test(e.textContent)));
   assert.equal(find(badRow,"Copy box 1 of DL 2"),undefined);
+  s.eval("allDls[1]="+JSON.stringify(lines[1])+";renderResults();");
   s.nodes.outputMode.value="normal";await s.nodes.outputMode.fire("change");
   assert.equal(s.storage.get("dlOutputMode"),"normal");
   assert.ok(row().descendants().some(e=>e.attrs["aria-label"]==="Copy original DL 1"&&e.classList.contains("copy-icon")));
@@ -350,6 +352,7 @@ test("Copy Both makes two spaced clipboard writes in reverse order so Box 1 is l
   await both().fire("click");
   assert.deepEqual(s.clipboardWrites.slice(-2).map(w=>w.text),boxes().reverse());
   assert.notEqual(s.clipboard(),first);
+  s.eval('allDls[1]="Our team delivers practical workshops for local community groups"; renderResults();');
   assert.equal(s.nodes.dlList.children[1].descendants().find(e=>e.attrs["aria-label"]==="Copy both split boxes of DL 2"),undefined);
   await row().descendants().find(e=>e.attrs["aria-label"]==="Copy box 1 of DL 1").fire("click");
   assert.equal(s.clipboard(),boxes()[0]);assert.equal(s.requests.length,1);
@@ -474,12 +477,12 @@ test("protection off retains manual case hints and unchanged clipboard writes",a
   const findAll=cls=>row.descendants().filter(e=>e.classList.contains(cls));
   const hints=findAll("case-reminder-mark");
   assert.deepEqual(hints.map(e=>e.textContent),["Iphone","Ai"]);
-  assert.equal(find("case-reminder-hints").textContent,"Review: iPhone · AI");
+  assert.deepEqual(findAll("case-reminder-hints").map(e=>e.textContent),["Review: iPhone","Review: AI"]);
   assert.equal(find("dl-text").textContent,original);
   assert.equal(find("dl-text").hidden,false);
   assert.equal(find("conversion-preview").hidden,true);
   assert.ok(hints.every(e=>e.tag==="span"));
-  const split=require("../smart-split.js").smartSplitOptions(require("../title-case.js").convertTitleCase(original))[0];
+  const split=require("../smart-split.js").smartSplitOptions(require("../title-case.js").convertTitleCase(original),original,true)[0];
   const values=findAll("split-value").map(e=>e.children.length?e.children.map(n=>n.textContent).join(""):e.textContent);
   assert.deepEqual(values,[split.first,split.second]);
   assert.deepEqual(findAll("split-box-label").map(e=>e.children[0].textContent),values.map(v=>v.length+"/35"));
@@ -497,7 +500,7 @@ test("verified casing is applied before splitting, preserves original and valida
   const row=s.nodes.dlList.children[0];
   const find=cls=>row.descendants().find(e=>e.classList.contains(cls));
   const findAll=cls=>row.descendants().filter(e=>e.classList.contains(cls));
-  assert.equal(find("case-protected-hints").textContent,"Protected: iPhone · AI");
+  assert.deepEqual(findAll("case-protected-hints").map(e=>e.textContent),["Protected: iPhone","Protected: AI"]);
   assert.equal(findAll("case-reminder-mark").length,0);
   assert.equal(find("dl-text").textContent,original);
   assert.equal(find("dl-text").hidden,false);
