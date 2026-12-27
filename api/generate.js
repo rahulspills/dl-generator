@@ -7,7 +7,7 @@
 //
 // Do not paste API keys into GitHub.
 
-const { removeCommaBeforeAnd, writingRuleError, listingRuleError, catalogRecovery, normalizeSourceReview } = require("../dl-writing-rules.js");
+const { removeCommaBeforeAnd, normalizeListEnding, writingRuleError, listingRuleError, catalogRecovery, normalizeSourceReview } = require("../dl-writing-rules.js");
 
 const { smartSplitOptions } = require("../smart-split.js");
 const { convertTitleCase } = require("../title-case.js");
@@ -674,7 +674,7 @@ function collectValid(raw, accepted, previous, content, count, smartSplit) {
   const feedback = new Set();
   for (const candidate of parseGeneratedText(raw)) {
     if (/^(?:SOURCE_REVIEW|HEADER_MATCH)\s*:/i.test(candidate)) continue;
-    const line = removeCommaBeforeAnd(candidate);
+    const line = normalizeListEnding(removeCommaBeforeAnd(candidate));
     if (accepted.length >= count) break;
     const seen = [...previous, ...accepted];
     const error = validateSet([line], 1, seen, content);

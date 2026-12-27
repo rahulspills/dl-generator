@@ -49,3 +49,14 @@ test("local catalog repair is limited to labelled lists, never general prose or 
   assert.deepEqual(catalogRecovery("Fruits\nApples, Bananas, Cherries"),[]);
   assert.deepEqual(catalogRecovery("Fruits\nApples, Bananas, Cherries, <script>"),[]);
 });
+
+test("clearly non-person list endings are normalized without extra AI calls",()=>{
+  const {normalizeListEnding,writingRuleError}=require("../dl-writing-rules");
+  const original="We provide ReFace tutorials for F-Series DashSkinz and others.";
+  const result=normalizeListEnding(original);
+  assert.equal(result,"We provide ReFace tutorials for F-Series DashSkinz and more.");
+  assert.equal(result.length,60);
+  assert.equal(writingRuleError(result),"");
+  assert.match(writingRuleError(original),/and more/);
+  assert.equal(normalizeListEnding("Our team includes Rahul, Suresh and others."),"Our team includes Rahul, Suresh and others.");
+});

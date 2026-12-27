@@ -17,7 +17,17 @@
   function removeCommaBeforeAnd(text){
     return String(text??"").replace(/,\s*(?=and\b)/gi," ");
   }
+  // Only normalize unmistakably non-person lists; leave ambiguous cases to AI.
+  function nonPersonOthers(text){
+    return /\band others[.!?]?$/i.test(text) &&
+      /\b(?:products|services|fruits|vegetables|devices|accessories|tutorials|videos|guides|models|vehicles|tools|equipment|items|locations|courses)\b/i.test(text) &&
+      !/\b(?:people|persons|members|staff|employees|instructors|teachers|doctors|artists|authors|creators|speakers|participants|experts|partners|team|contributors|performers|students|customers|clients|providers)\b/i.test(text);
+  }
+  function normalizeListEnding(text){
+    return nonPersonOthers(text) ? text.replace(/\band others(?=[.!?]?$)/i,"and more") : text;
+  }
   function writingRuleError(text){
+    if(nonPersonOthers(text)) return "For products, services or other non-person entries use and more, not and others.";
     if(/,\s*and\b/i.test(text)) return "Remove the comma before and.";
     if (/\band\s+(?:more|others)\s+(?:here|today|now|as well|too|also|available|for you|to explore|to discover|to choose from)[.!?]?$/i.test(text))
       return "End the list at and more or and others; do not add filler.";
@@ -100,5 +110,5 @@
     if(!Array.isArray(value)||value.some(v=>!SOURCE_REVIEW_CATEGORIES.includes(v)))return null;
     return SOURCE_REVIEW_CATEGORIES.filter(v=>value.includes(v));
   }
-  return {repeatedDLWord,removeCommaBeforeAnd,writingRuleError,listingRuleError,catalogRecovery,normalizeSourceReview};
+  return {repeatedDLWord,removeCommaBeforeAnd,normalizeListEnding,writingRuleError,listingRuleError,catalogRecovery,normalizeSourceReview};
 });
