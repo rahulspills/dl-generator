@@ -2360,3 +2360,32 @@ body[data-theme="dark"],body[data-theme="ruby"],body[data-theme="ocean"] { --cop
 body:is([data-theme="dark"],[data-theme="ruby"],[data-theme="ocean"]) .source-review-flag { color:#ffcf75; }
 body:is([data-theme="dark"],[data-theme="ruby"],[data-theme="ocean"]) .source-review-flag.flag-sexual { color:#ff9ba9; }
 .source-review-flag svg { width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round; }
+
+/* Smart Motion: fast, purposeful feedback; no layout shifts or endless decorative loops. */
+@media (prefers-reduced-motion: no-preference) {
+  button, .fun-link, select, input, textarea, .split-box, .br-tile, .panel {
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease,
+      box-shadow 160ms ease, transform 150ms cubic-bezier(.2,.8,.2,1), opacity 150ms ease;
+  }
+  @media (hover:hover) and (pointer:fine) {
+    button:not(:disabled):hover, .fun-link:hover {
+      transform:translateY(-1px);
+      box-shadow:0 3px 10px rgb(0 0 0 / .12);
+    }
+    .split-box:hover { border-color:var(--ui-selection); }
+  }
+  button:not(:disabled):active, .fun-link:active { transform:scale(.97); }
+  button:focus-visible, .fun-link:focus-visible { outline-offset:3px; }
+  .dl-row.result-in { animation:none; }
+  .dl-row.motion-enter, .dl-row.smart-split-row.motion-enter { animation:smart-result-enter 220ms cubic-bezier(.2,.8,.2,1) both; }
+  .split-copied svg { animation:smart-copy-confirm 220ms cubic-bezier(.2,.8,.2,1); }
+  .conversion-preview:not([hidden]), dialog[open], .br-stage:not([hidden]) { animation:smart-result-enter 180ms ease-out both; }
+  dialog[open]::backdrop { animation:smart-backdrop 160ms ease-out both; }
+  .source-review-flag { animation:smart-result-enter 180ms ease-out both; }
+  @keyframes smart-result-enter { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes smart-copy-confirm { 0% { transform:scale(.85); } 55% { transform:scale(1.16); } 100% { transform:scale(1); } }
+  @keyframes smart-backdrop { from { opacity:0; } to { opacity:1; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
+}
