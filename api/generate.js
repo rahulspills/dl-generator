@@ -7,7 +7,7 @@
 //
 // Do not paste API keys into GitHub.
 
-const { removeCommaBeforeAnd, normalizeListEnding, writingRuleError, listingRuleError, catalogRecovery, normalizeSourceReview } = require("../dl-writing-rules.js");
+const { removeCommaBeforeAnd, normalizeListEnding, writingRuleError, sourceAccuracyError, listingRuleError, catalogRecovery, normalizeSourceReview } = require("../dl-writing-rules.js");
 
 const { smartSplitOptions } = require("../smart-split.js");
 const { convertTitleCase } = require("../title-case.js");
@@ -15,6 +15,11 @@ const { reserveSharedQuota } = require("../shared-quota.js");
 
 const urlReader = require("../url-source.js");
 
+const CF_MODEL="@cf/google/gemma-4-26b-a4b-it";
+function cloudflareKey() {
+  return process.env.DL_CLOUDFLARE_FREE_PLAN==="1" && /^[a-f0-9]{32}$/i.test(process.env.CLOUDFLARE_ACCOUNT_ID||"")
+    ? String(process.env.CLOUDFLARE_API_TOKEN||"").trim() : "";
+}
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const LLAMA_DEFAULT_BASE = "https://api.llama-api.com/v1";
 
@@ -100,7 +105,7 @@ function consumeProviderBudget(provider) {
     state = {used:0, end:now+60000}; providerBudgets.set(provider,state);
   }
   // Per warm instance; provider-side quotas remain the final authority.
-  if (state.used >= positiveLimit("DL_"+provider.toUpperCase()+"_CALLS_PER_MINUTE",30))
+  if (state.used >= positiveLimit("DL_"+provider.toUpperCase()+"_CALLS_PER_MINUTE",provider==="cloudflare"?5:30))
     throw Object.assign(new Error("Local provider budget reached"),{code:"local_budget",retryAfter:retrySeconds(state.end)});
   state.used++;
 }
@@ -501,7 +506,7 @@ function validateSet(lines, expectedCount, previousLines, sourceContent) {
       return "A generated DL added an unsupported or exaggerated claim.";
     }
 
-    const writingError = writingRuleError(line) || listingRuleError(line, sourceContent);
+    const writingError = writingRuleError(line) || sourceAccuracyError(line,sourceContent) || listingRuleError(line, sourceContent);
     if (writingError) return writingError;
 
     const norm = normalizedLine(line);
@@ -530,9 +535,15 @@ function validateSet(lines, expectedCount, previousLines, sourceContent) {
   return "";
 }
 
+function compactPromptSource(content) {
+  let previous="";
+  return String(content).split(/\r?\n/).map(line=>line.trim().replace(/[ \t]+/g," ")).filter(line=>{
+    if(!line||line===previous)return false;previous=line;return true;
+  }).join("\n");
+}
 function buildUserPrompt({ header, content, count, previous, feedback, replace, smartSplit, urlSource }) {
   return `Write ${count} distinct natural English DLs from the JSON source only.
-- Preserve facts, subject, tense, scope, qualifications and counterfactual meaning; header guides relevance only. Never invent numbers, benefits, causality or promises.
+- Preserve facts, subject, tense, scope, qualifications and counterfactual meaning; header guides relevance only. Never invent numbers, benefits, causality or promises. Check negations, prices, certifications, affiliations, delivery, returns and warranty claims against explicit source evidence before returning a line.
 - Start We or Our; 60–65 characters including spaces and punctuation. Count each line. Use precise active verbs and different angles; vary length naturally.
 - No superlatives, filler (never append here, today, now or as well to and more/and others), redundancy, near-duplicates, bullets, quotes, labels or explanations. One plain line per DL.
 - Never repeat any word within a DL (case-insensitive), including and, the, for, to, of and hyphenated word components. Rephrase instead; keep the meaning. Do not put a comma before and. Other necessary commas remain.
@@ -546,7 +557,7 @@ ${smartSplit ? "- Require a natural space near the middle: both parts 20–35 ch
 ${replace ? "Regenerate the supplied DL with a fresh angle, not a minor synonym swap." : ""}
 ${feedback ? "Fix: "+feedback : ""}
 SOURCE (JSON):
-${JSON.stringify({header,content,avoid:previous.slice(-24),replace:replace||undefined})}`;
+${JSON.stringify({header,content:compactPromptSource(content),avoid:previous.slice(-24),replace:replace||undefined})}`;
 }
 
 // Keep a small candidate buffer to avoid a second request for one bad line.
@@ -587,6 +598,7 @@ async function discover(provider, key, deadline) {
 async function discoverUncached(provider, key, deadline) {
   const cached = discoveryCache.get(provider);
   if (cached && cached.expires > Date.now()) return cached;
+  if (provider === "cloudflare") return {models:[CF_MODEL],expires:Date.now()+DISCOVERY_TTL_MS};
   if (provider === "gemini") {
     const models = [];
     let next;
@@ -634,11 +646,16 @@ async function discoverUncached(provider, key, deadline) {
 async function callProvider(provider, key, base, model, prompt, deadline) {
   consumeProviderBudget(provider);
   const quota = await reserveSharedQuota("provider:"+provider, [
-    [60, positiveLimit("DL_"+provider.toUpperCase()+"_CALLS_PER_MINUTE",30)],
+    [60, positiveLimit("DL_"+provider.toUpperCase()+"_CALLS_PER_MINUTE",provider==="cloudflare"?5:30)],
     ...(process.env["DL_"+provider.toUpperCase()+"_CALLS_PER_DAY"] ? [[86400,positiveLimit("DL_"+provider.toUpperCase()+"_CALLS_PER_DAY",1000)]] : [])
   ]);
   if (!quota.allowed) throw Object.assign(new Error("Shared provider budget reached"), {code:"local_budget",retryAfter:quota.retryAfter});
   const system = "Write accurate, distinct, source-grounded DLs. Follow the exact format and character limits; return requested metadata lines followed by plain DL lines only.";
+  if(provider==="cloudflare"){
+    const data=await fetchJson("https://api.cloudflare.com/client/v4/accounts/"+process.env.CLOUDFLARE_ACCOUNT_ID+"/ai/run/"+CF_MODEL,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({messages:[{role:"system",content:system},{role:"user",content:prompt}],temperature:0.4,max_tokens:1200})},deadline);
+    if(data.success!==true)throw Object.assign(Error("Cloudflare inference failed"),{code:"upstream"});
+    return data.result?.choices?.[0]?.message?.content || data.result?.response || "";
+  }
   if (provider === "gemini") {
     const data = await fetchJson(GEMINI_BASE + "/models/" + encodeURIComponent(modelKey(model)) + ":generateContent", {
       method: "POST", headers: {"Content-Type":"application/json", "x-goog-api-key":key},
@@ -742,9 +759,9 @@ module.exports = async function handler(req, res) {
     if (count !== 1 || body.replace.length < 60) return res.status(400).json({error:"Regenerate one 60–65 character DL at a time."});
     if (!previous.includes(cleanText(body.replace))) previous.push(cleanText(body.replace));
   }
-  const keys = { llama: getLlamaKey(), gemini: getGeminiKey() };
+  const keys = { llama: getLlamaKey(), gemini: getGeminiKey(), cloudflare:cloudflareKey() };
   const providers = (mode === "auto"
-    ? [lastWorkingProvider, lastWorkingProvider === "gemini" ? "llama" : "gemini"]
+    ? [lastWorkingProvider, lastWorkingProvider === "gemini" ? "llama" : "gemini","cloudflare"]
     : [mode === "gemini" ? "gemini" : "llama"]).filter(p => keys[p]);
   if (mode === "groq" && keys.llama && !getLlamaBaseCandidates(keys.llama).every(base => {
     try { return new URL(base).origin === "https://api.groq.com"; } catch { return false; }
@@ -785,8 +802,8 @@ module.exports = async function handler(req, res) {
         continue;
       }
       // Reserve time to try the next configured provider if this one is slow.
-      const providerDeadline = provider === providers[0] && providers.length > 1
-        ? Math.min(deadline, Date.now() + 20000) : deadline;
+      const remainingProviders=providers.length-1-providers.indexOf(provider);
+      const providerDeadline = remainingProviders ? Math.min(deadline-6000*remainingProviders,Date.now()+20000) : deadline;
       let plan;
       try { plan = await discover(provider, keys[provider], providerDeadline); }
       catch (error) {
@@ -809,8 +826,9 @@ module.exports = async function handler(req, res) {
         });
       let cursor = 0;
       const attempted = new Set();
-      const maxCalls = provider === "llama" ? MAX_LLAMA_CALLS : MAX_GEMINI_CALLS;
-      for (let attempt = 0; attempt < maxCalls && calls < MAX_TOTAL_CALLS && Date.now() < providerDeadline && models.length; attempt++) {
+      const maxCalls = provider==="cloudflare"?2:provider === "llama" ? MAX_LLAMA_CALLS : MAX_GEMINI_CALLS;
+      const callCeiling=keys.cloudflare && remainingProviders ? MAX_TOTAL_CALLS-remainingProviders : MAX_TOTAL_CALLS;
+      for (let attempt = 0; attempt < maxCalls && calls < callCeiling && Date.now() < providerDeadline && models.length; attempt++) {
         const model = models[cursor % models.length];
         attempted.add(modelKey(model));
         const missing = count - accepted.length;
@@ -851,7 +869,7 @@ module.exports = async function handler(req, res) {
           if (accepted.length > before) {
             used.add(provider);
             workingModels.set(provider,model);
-            if (mode === "auto") lastWorkingProvider = provider;
+            if (mode === "auto" && provider!=="cloudflare") lastWorkingProvider = provider;
           } else { failures.push("validation"); diagnostic(provider,"validation",{code:"no_valid_lines"},model); cursor++; }
           if (accepted.length === count) return res.status(200).json({dls:accepted,provider:[...used].join(" + "),sourceReview,...sourceFields});
         } catch (error) {
@@ -859,7 +877,7 @@ module.exports = async function handler(req, res) {
           diagnostic(provider,"generation",error,model);
           if (error.code === "quota") {
             // Gemini limits may apply per model. Try another discovered free model first.
-            if (provider === "gemini") {
+            if (provider === "gemini" || (provider==="llama" && mode==="auto" && plan.base && new URL(plan.base).hostname==="api.groq.com" && models.length>1)) {
               const until = Date.now() + Math.max(30,error.retryAfter || 60)*1000;
               modelCooldowns.set(provider+":"+modelKey(model),until);
               quotaWaits.push(until);

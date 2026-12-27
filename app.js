@@ -875,7 +875,7 @@ function dlFormatError(line, index = -1) {
   const writingError = writingRuleError(line);
   if (writingError) return writingError;
   if (index !== -1 && allDlSources[index]) {
-    const listingError = listingRuleError(line,allDlSources[index].content);
+    const listingError = sourceAccuracyError(line,allDlSources[index].content) || listingRuleError(line,allDlSources[index].content);
     if (listingError) return listingError;
   }
   const tokens = line.toLowerCase().match(/[a-z0-9+#-]+/g) || [];
@@ -890,7 +890,7 @@ function selectedModelMode() {
   return ["auto","gemini","groq"].includes(mode) ? mode : "auto";
 }
 function providerLabel(provider) {
-  return String(provider || "").split(" + ").map(p=>p==="gemini"?"Gemini":p==="llama"?"Groq":p==="local"?"Local catalog repair":"").filter(Boolean).join(" + ");
+  return String(provider || "").split(" + ").map(p=>p==="gemini"?"Gemini":p==="llama"?"Groq":p==="cloudflare"?"Cloudflare":p==="local"?"Local catalog repair":"").filter(Boolean).join(" + ");
 }
 function canGenerate() {
   if (isBusy || pairCopyInProgress || editingIndex !== -1) return false;
@@ -1523,6 +1523,9 @@ async function generateDls({ retry = false } = {}) {
   const sameSource = allDlSources.length>0 && allDlSources.every(src=>src.header===header&&(inputMode==="url"?src.url===url:!src.url&&src.content===content));
   const previous = retry && sameSource ? allDls.slice(-500) : [];
   const count = selectedCount;
+  const existingValid = retry && sameSource ? allDls.filter((dl,i)=>!dlFormatError(dl,i)).length : 0;
+  const fillMissing = existingValid>0 && existingValid<count;
+  const requestedCount=fillMissing?count-existingValid:count;
   if(inputMode==="url"){
     if(!header){setStatus("Enter a header for Website Link mode.","error");els.header.focus();return;}
     try {const parsed=new URL(url);if(!["https:","http:"].includes(parsed.protocol)||url.length>2048)throw Error();}
@@ -1540,7 +1543,7 @@ async function generateDls({ retry = false } = {}) {
   setStatus(url ? "Reading website and generating DLs…" : retry ? "Retrying generation..." : "Generating...", "info");
   showWarnings([]);
   try {
-    const data = await requestDls({header,content,count,previous,...(url?{url}:{})});
+    const data = await requestDls({header,content,count:requestedCount,previous,...(url?{url}:{})});
     const dls = data.dls.filter(line=>!previous.includes(line));
     if (!dls.length) throw new Error("No new valid DLs were returned.");
     const ids = recordGeneratedDls(dls);
@@ -1555,7 +1558,7 @@ async function generateDls({ retry = false } = {}) {
     allDlSources = [...sources,...retainedSources];
     renderResults(true);
     showWarnings(data.warnings);
-    const partial = data.partial || dls.length<count;
+    const partial = data.partial || dls.length+keep<count;
     const provider = providerLabel(data.provider);
     setStatus(partial ? `Generated ${dls.length} valid DLs${keep ? " · Kept "+keep+" previous DLs" : " (partial result)"}${provider ? " · "+provider : ""}.` : provider ? `Done · ${provider}.` : "Done.",partial?"info":"success");
   } catch(error) {
@@ -1622,20 +1625,39 @@ urlField.addEventListener("input",()=>{invalidateSourceReview();updateControls()
 document.getElementById("manualContentMode").addEventListener("click",()=>setInputMode("manual"));
 document.getElementById("linkContentMode").addEventListener("click",()=>setInputMode("url"));
 document.getElementById("headerSummaryText").addEventListener("click",event=>{if(inputMode==="url")event.preventDefault();});
+function isStandaloneWebsiteLink(value){
+  const v=String(value||"").trim();
+  if(!/^https?:\/\/[^\s]+$/i.test(v)||v.length>2048)return false;
+  try{const u=new URL(v);return Boolean(u.hostname.includes(".")&&!u.username&&!u.password);}catch{return false;}
+}
+function smartPasteSource(pasted){
+  if(isBusy||editingIndex!==-1||pairCopyInProgress||!String(pasted||"").trim())return false;
+  const linked=isStandaloneWebsiteLink(pasted);
+  setInputMode(linked?"url":"manual");
+  const field=linked?urlField:els.content;
+  field.value=linked?pasted.trim():pasted;
+  field.focus();
+  if(!linked&&typeof field.setSelectionRange==="function")field.setSelectionRange(pasted.length,pasted.length);
+  updateContentCharCount();updateControls();
+  setStatus(linked?"Website link pasted · Enter your header if needed.":"Website content replaced from clipboard.","success");
+  return true;
+}
+for(const field of [els.content,urlField])field.addEventListener("paste",event=>{
+  const pasted=event.clipboardData?.getData("text/plain");
+  if(!pasted?.trim()||isBusy||editingIndex!==-1||pairCopyInProgress)return;
+  // Never change text selection behavior for regular text pasted into manual mode.
+  if(isStandaloneWebsiteLink(pasted)||inputMode==="url"){event.preventDefault();smartPasteSource(pasted);}
+});
 document.getElementById("pasteContentBtn").addEventListener("click",async()=>{
   const modeAtPaste=inputMode;
-  const field = inputMode==="url"?urlField:els.content;
-  if (isBusy || editingIndex !== -1 || pairCopyInProgress) return;
+  const field=inputMode==="url"?urlField:els.content;
+  if(isBusy||editingIndex!==-1||pairCopyInProgress)return;
   field.focus();
-  try {
-    const pasted = await navigator.clipboard.readText();
-    if (isBusy || editingIndex !== -1 || pairCopyInProgress || modeAtPaste!==inputMode) return;
-    if (!pasted.trim()) {setStatus("Clipboard is empty.","info");return;}
-    field.value = modeAtPaste==="url"?pasted.trim():pasted;
-    if (modeAtPaste==="manual" && typeof field.setSelectionRange==="function") field.setSelectionRange(pasted.length,pasted.length);
-    updateContentCharCount();
-    setStatus(modeAtPaste==="url"?"Website link replaced from clipboard.":"Website content replaced from clipboard.","success");
-  } catch {
+  try{
+    const pasted=await navigator.clipboard.readText();
+    if(isBusy||editingIndex!==-1||pairCopyInProgress||modeAtPaste!==inputMode)return;
+    if(!smartPasteSource(pasted))setStatus("Clipboard is empty.","info");
+  }catch{
     setStatus("Clipboard access unavailable. Select all in the content box (Ctrl+A), then use Ctrl+V.","info");
   }
 });

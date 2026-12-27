@@ -4,3 +4,11 @@ The existing zero-cost setup continues working without a database. It enforces p
 Set production environment variables in Vercel: UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN (never commit these). After verifying the connection, set DL_SHARED_QUOTA_REQUIRED=1 and redeploy.
 
 Redis atomically reserves per-client minute/hour limits and per-provider global minute limits. Optional DL_GEMINI_CALLS_PER_DAY and DL_LLAMA_CALLS_PER_DAY configure daily fixed UTC windows (set from actual account quotas, not guesses). Counts are request attempts, not DLs. Limits persist across instances/redeployments and are namespaced; use DL_QUOTA_NAMESPACE to deliberately isolate different environments. Storage failures fail closed with a website-specific error, not a false provider quota message. No content or provider keys are sent to storage; client identifiers are hashed. The existing provider quota response remains authoritative for actual API account limits.
+
+## Optional Cloudflare Workers AI (Intelligence 2.0)
+This provider is disabled unless all three production environment variables are configured:
+- `CLOUDFLARE_ACCOUNT_ID`: account ID (32 hexadecimal characters).
+- `CLOUDFLARE_API_TOKEN`: Workers AI API token, server-only.
+- `DL_CLOUDFLARE_FREE_PLAN=1`: explicitly confirm the Cloudflare account is on Workers **Free**, not Paid. Never enable on an account that allows paid overages.
+
+Use Auto to allow fallback after Gemini and Groq. Fixed model: `@cf/google/gemma-4-26b-a4b-it`. The free allowance is 10,000 neurons/day (provider quota, not requests). Cloudflare may reject further calls after quota is exhausted; the app does not activate billing. Existing request/time budgets apply, with a warm-instance default of five Cloudflare requests per minute. Provider limits remain authoritative. Setup: https://developers.cloudflare.com/workers-ai/get-started/rest-api/ .

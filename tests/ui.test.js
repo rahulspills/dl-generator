@@ -745,3 +745,23 @@ test("URL mode requires header, preserves manual draft, sends source link and sh
   assert.equal(n.contentInput.value,source);assert.equal(n.contentInput.hidden,false);assert.equal(n.urlExtractPreview.hidden,true);
   assert.equal(n.sourceReview.children[0].textContent,"AI review on Generate");
 });
+
+test("intelligent paste detects a standalone URL and switches back for text",async()=>{
+  const s=setup("smart");s.context.URL=URL;
+  s.nodes.contentInput.value="Existing manual draft";
+  s.context.navigator.clipboard.readText=async()=>"https://example.com/products#items";
+  await s.nodes.pasteContentBtn.fire("click");
+  assert.equal(s.eval("inputMode"),"url");assert.equal(s.nodes.websiteUrl.value,"https://example.com/products#items");
+  assert.equal(s.nodes.contentInput.value,"Existing manual draft");
+  assert.equal(s.nodes.headerDetails.open,true);
+  s.context.navigator.clipboard.readText=async()=>source;
+  await s.nodes.pasteContentBtn.fire("click");
+  assert.equal(s.eval("inputMode"),"manual");assert.equal(s.nodes.contentInput.value,source);assert.equal(s.requests.length,0);
+});
+test("retry fills only missing candidates after a partial generation",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value=source;s.mode("partial");
+  await s.eval("generateDls()");assert.equal(arr(s.eval("allDls")).length,1);
+  s.mode("normal");await s.eval("generateDls({retry:true})");
+  assert.equal(s.requests.at(-1).count,2);assert.equal(arr(s.eval("allDls")).length,3);
+  assert.ok(arr(s.eval("allDls")).includes(lines[0]));
+});

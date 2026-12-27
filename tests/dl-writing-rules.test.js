@@ -60,3 +60,12 @@ test("clearly non-person list endings are normalized without extra AI calls",()=
   assert.match(writingRuleError(original),/and more/);
   assert.equal(normalizeListEnding("Our team includes Rahul, Suresh and others."),"Our team includes Rahul, Suresh and others.");
 });
+test("accuracy guard rejects unsupported or negated claims, permits explicitly supported facts",()=>{
+  const {sourceAccuracyError}=require("../dl-writing-rules");
+  const line="We offer free delivery for selected products across our region.";
+  assert.match(sourceAccuracyError(line,"We sell selected products."),/free shipping/);
+  assert.match(sourceAccuracyError(line,"We do not offer free delivery."),/negated/);
+  assert.equal(sourceAccuracyError(line,"Free delivery is available for selected products."),"");
+  assert.match(sourceAccuracyError("We provide Hypervolt guides.","HyperVolt guides"),/HyperVolt/);
+  assert.equal(sourceAccuracyError("We provide HyperVolt guides.","HyperVolt guides"),"");
+});

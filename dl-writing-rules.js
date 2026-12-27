@@ -35,6 +35,42 @@
     return repeated ? 'Avoid repeated words: "'+repeated+'".' : "";
   }
 
+  // Narrow fact checks: unsupported high-impact claim patterns. These are not
+  // semantic fact verification; ambiguous paraphrases are left to the model.
+  const CLAIM_GROUPS=[
+    ["free shipping",/\b(?:free (?:shipping|delivery)|(?:shipping|delivery) (?:is )?free)\b/i],
+    ["free returns",/\b(?:free returns?|returns? (?:are )?free)\b/i],
+    ["lifetime warranty",/\b(?:lifetime (?:warranty|guarantee)|warranty for life)\b/i],
+    ["same-day delivery",/\b(?:same[- ]day (?:shipping|delivery)|deliver(?:y|s)? (?:the )?same day)\b/i],
+    ["official government affiliation",/\b(?:official government|government[- ]approved|government[- ]authorized)\b/i],
+    ["medical cure",/\b(?:cures?|permanently treats?)\b/i],
+    ["certification",/\b(?:FDA[- ]approved|FDA[- ]cleared|ISO[- ]certified)\b/i],
+    ["round-the-clock availability",/\b(?:24\s*[/x]\s*7|round[- ]the[- ]clock)\b/i]
+  ];
+  function sourceAccuracyError(text,source){
+    if(!source)return "";
+    const plain=String(source).replace(/[–—]/g,"-");
+    const line=String(text).replace(/[–—]/g,"-");
+    for(const [label,pattern] of CLAIM_GROUPS){
+      if(!pattern.test(line))continue;
+      const clauses=plain.split(/[.!?;\n]/);
+      const supported=clauses.some(c=>pattern.test(c)&&!(/\b(?:no|not|never|without|excluding|unavailable|doesn't|don't|isn't|cannot|can't)\b/i.test(c)));
+      if(!supported)return "Unsupported or negated source claim: "+label+".";
+    }
+    // Preserve explicitly observed casing of distinctive mixed-case names.
+    const evidence=new Map();
+    for(const name of plain.match(/[A-Za-z][A-Za-z0-9]{2,39}/g)||[]){
+      const k=name.toLowerCase();if(!evidence.has(k))evidence.set(k,new Set());evidence.get(k).add(name);
+    }
+    for(const name of line.match(/[A-Za-z][A-Za-z0-9]{2,39}/g)||[]){
+      const variants=evidence.get(name.toLowerCase());
+      if(variants?.size!==1)continue;
+      const expected=[...variants][0];
+      if(/[a-z]/.test(expected)&&/[A-Z]/.test(expected.slice(1))&&name!==expected)
+        return "Use the source spelling "+expected+" exactly.";
+    }
+    return "";
+  }
   // Conservative guard for clearly enumerated comma-separated source lists.
   // Semantic/ambiguous prose is handled by the source-grounded model prompt.
   function explicitLists(source){
@@ -110,5 +146,5 @@
     if(!Array.isArray(value)||value.some(v=>!SOURCE_REVIEW_CATEGORIES.includes(v)))return null;
     return SOURCE_REVIEW_CATEGORIES.filter(v=>value.includes(v));
   }
-  return {repeatedDLWord,removeCommaBeforeAnd,normalizeListEnding,writingRuleError,listingRuleError,catalogRecovery,normalizeSourceReview};
+  return {repeatedDLWord,removeCommaBeforeAnd,normalizeListEnding,writingRuleError,sourceAccuracyError,listingRuleError,catalogRecovery,normalizeSourceReview};
 });

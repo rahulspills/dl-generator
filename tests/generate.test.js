@@ -15,16 +15,17 @@ const lines = [
 "Our local support services connect residents with useful guides"
 ].map(s=>s.slice(0,65).trim());
 assert.ok(lines.every(s=>s.length>=60 && s.length<=65),JSON.stringify(lines.map(s=>[s,s.length])));
-function setup({llama=true,gemini=true,scenario,discoveryFailure,extraGemini=false,manyGemini=false,groq=false,selectedModel=true,baseOverride=""}){
+function setup({llama=true,gemini=true,scenario,discoveryFailure,extraGemini=false,manyGemini=false,groq=false,selectedModel=true,baseOverride="",cloudflare=false}){
   delete require.cache[path];
-  for(const k of ['LLMA_API_KEY','LLAMA_API_KEY','GEMINI_API_KEY','LLAMA_MODEL','LLMA_MODEL','LLAMA_BASE_URL','LLMA_BASE_URL','LLAMA_API_BASE_URL','GEMINI_MODEL','DL_REQUESTS_PER_MINUTE','DL_REQUESTS_PER_HOUR','DL_GEMINI_CALLS_PER_MINUTE','DL_LLAMA_CALLS_PER_MINUTE']) delete process.env[k];
+  for(const k of ['LLMA_API_KEY','LLAMA_API_KEY','GEMINI_API_KEY','LLAMA_MODEL','LLMA_MODEL','LLAMA_BASE_URL','LLMA_BASE_URL','LLAMA_API_BASE_URL','GEMINI_MODEL','DL_REQUESTS_PER_MINUTE','DL_REQUESTS_PER_HOUR','DL_GEMINI_CALLS_PER_MINUTE','DL_LLAMA_CALLS_PER_MINUTE','DL_CLOUDFLARE_FREE_PLAN','CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN']) delete process.env[k];
   if(llama) {process.env.LLAMA_API_KEY='gsk_mock';}
   if(groq) process.env.LLAMA_MODEL='openai/gpt-oss-20b';
   if(baseOverride) process.env.LLAMA_BASE_URL=baseOverride;
   if(gemini) process.env.GEMINI_API_KEY='mock';
+  if(cloudflare){process.env.DL_CLOUDFLARE_FREE_PLAN='1';process.env.CLOUDFLARE_ACCOUNT_ID='a'.repeat(32);process.env.CLOUDFLARE_API_TOKEN='cf_mock';}
   const calls=[];
   global.fetch=async(url,opts={})=>{
-    url=String(url); const provider=url.includes("googleapis")?"gemini":"llama";
+    url=String(url); const provider=url.includes("googleapis")?"gemini":url.includes("api.cloudflare.com")?"cloudflare":"llama";
     const discovery=!opts.method;
     calls.push({provider, discovery, url, body:opts.body});
     if(discovery && discoveryFailure?.(provider)) return new Response("",{status:discoveryFailure(provider)});
@@ -36,7 +37,7 @@ function setup({llama=true,gemini=true,scenario,discoveryFailure,extraGemini=fal
     ]}:{data:groq?[{id:"openai/gpt-oss-120b"},{id:"paid/model"},...(selectedModel?[{id:"openai/gpt-oss-20b"}]:[])]:[{id:"openai/gpt-oss-20b"}]});
     const result=await scenario({provider,calls,url,body:JSON.parse(opts.body)});
     if(typeof result==="number") return new Response("private upstream error",{status:result});
-    return Response.json(provider==="gemini"?{candidates:[{content:{parts:[{text:result}]}}]}:{choices:[{message:{content:result}}]});
+    return Response.json(provider==="cloudflare"?{success:true,result:{choices:[{message:{content:result}}]}}:provider==="gemini"?{candidates:[{content:{parts:[{text:result}]}}]}:{choices:[{message:{content:result}}]});
   };
   const handler=require(path);
   async function run(count,previous=[],overrides={}){let status,body;const headers={};const res={setHeader(k,v){headers[k]=v;},status(n){status=n;return this;},json(x){body=x;return this;}};await handler({method:"POST",body:{content:source,count,previous},...overrides},res);return {status,body,headers};}
@@ -385,4 +386,31 @@ test("URL mode never accepts DLs without an explicit positive match and valid cl
     const r=await run(1,[],{body:{header:"Services",url:"https://example.com",count:1}});
     assert.equal(r.status,422);assert.equal(r.body.dls,undefined);
   } finally {reader.getUrlSource=original;}
+});
+test("Cloudflare is opt-in and uses a fixed eligible model only after earlier providers fail",async()=>{
+  const {run,calls}=setup({cloudflare:true,scenario:({provider})=>provider==="cloudflare"?"SOURCE_REVIEW: NONE\n"+lines.join("\n"):429});
+  const r=await run(3);
+  assert.equal(r.status,200);assert.equal(r.body.provider,"cloudflare");assert.equal(r.body.dls.length,3);
+  assert.equal(calls.filter(c=>c.provider==="cloudflare").length,1);
+  assert.ok(calls.at(-1).url.endsWith("/ai/run/@cf/google/gemma-4-26b-a4b-it"));
+  assert.ok(calls.some(c=>c.provider==="gemini")&&calls.some(c=>c.provider==="llama"));
+});
+test("Cloudflare credentials do not activate fallback without free-plan opt-in",async()=>{
+  const {run,calls}=setup({cloudflare:true,scenario:()=>429});
+  delete process.env.DL_CLOUDFLARE_FREE_PLAN;
+  assert.equal((await run(1)).status,429);
+  assert.equal(calls.some(c=>c.provider==="cloudflare"),false);
+});
+test("Auto rotates Groq free models after a model quota error",async()=>{
+  const {run,calls}=setup({gemini:false,groq:true,scenario:({body})=>body.model==="openai/gpt-oss-20b"?429:lines.join("\n")});
+  const r=await run(2);
+  assert.equal(r.status,200);assert.equal(r.body.dls.length,2);
+  assert.equal(calls.filter(c=>!c.discovery).length,2);
+});
+test("Accuracy Guard rejects unsupported promises before publishing candidates",async()=>{
+  const unsupported="We provide free shipping for members of our local community.";
+  assert.ok(unsupported.length>=60&&unsupported.length<=65);
+  const {run}=setup({scenario:()=>unsupported+"\n"+lines.join("\n")});
+  const result=await run(2);
+  assert.equal(result.status,200);assert.ok(!result.body.dls.includes(unsupported));
 });
