@@ -336,3 +336,13 @@ test("all SmartSplit counts 1–10 and both providers return only valid boxes",a
     assert.equal(calls.filter(c=>!c.discovery).length,10);
   }
 });
+test("bare catalog recovery after AI review yields truthful split-ready lines without extra AI calls",async()=>{
+  const content="Rahul Fruits\nApples, Bananas, Cherries, Mangoes, Grapes, Oranges, Guava, Pomegranate, Dragon Fruit, Kiwi, Strawberry, Custard Apple, Sapota, Papaya, Pineapple, Watermelon.";
+  const {run,calls}=setup({groq:true,scenario:()=>"SOURCE_REVIEW: NONE\nToo short"});
+  const {smartSplitOptions}=require("../smart-split"),{convertTitleCase}=require("../title-case");
+  const r=await run(3,[],{body:{content,count:3,mode:"groq",smartSplit:true}});
+  assert.equal(r.status,200);assert.equal(r.body.dls.length,3);
+  assert.match(r.body.provider,/local/);
+  assert.ok(r.body.dls.every(line=>/and more\.$/.test(line)&&smartSplitOptions(convertTitleCase(line),line,true).length));
+  assert.equal(calls.filter(c=>!c.discovery).length,1);
+});
