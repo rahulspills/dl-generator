@@ -810,7 +810,7 @@ function selectedModelMode() {
   return ["auto","gemini","groq"].includes(mode) ? mode : "auto";
 }
 function providerLabel(provider) {
-  return String(provider || "").split(" + ").map(p=>p==="gemini"?"Gemini":p==="llama"?"Groq":"").filter(Boolean).join(" + ");
+  return String(provider || "").split(" + ").map(p=>p==="gemini"?"Gemini":p==="llama"?"Groq":p==="local"?"Local catalog repair":"").filter(Boolean).join(" + ");
 }
 function canGenerate() {
   if (isBusy || pairCopyInProgress || editingIndex !== -1) return false;
