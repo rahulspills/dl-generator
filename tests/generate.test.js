@@ -417,8 +417,14 @@ test("Accuracy Guard rejects unsupported promises before publishing candidates",
 test("manual Cloudflare mode never contacts Gemini or Groq and requires opt-in",async()=>{
   const {run,calls}=setup({cloudflare:true,scenario:()=> "SOURCE_REVIEW: NONE\n"+lines.join("\n")});
   const r=await run(2,[],{body:{content:source,count:2,mode:"cloudflare"}});
-  assert.equal(r.status,200);assert.equal(r.body.provider,"cloudflare");assert.ok(calls.every(c=>c.provider==="cloudflare"));
+  assert.equal(r.status,200);assert.equal(r.body.provider,"cloudflare");assert.ok(calls.every(c=>c.provider==="cloudflare"));assert.equal(JSON.parse(calls[0].body).chat_template_kwargs.enable_thinking,false);
   delete process.env.DL_CLOUDFLARE_FREE_PLAN;
   const fail=await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}});
   assert.equal(fail.body.code,"cloudflare_not_configured");
+});
+
+test("Cloudflare authentication errors are explicit and not quota errors",async()=>{
+  const {run}=setup({cloudflare:true,scenario:()=>403});
+  const r=await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}});
+  assert.equal(r.status,503);assert.equal(r.body.code,"provider_auth");
 });

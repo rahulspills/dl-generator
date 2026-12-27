@@ -40,6 +40,7 @@ const MAX_LLAMA_CALLS = 3;
 const MAX_GEMINI_CALLS = 3;
 
 const REQUEST_TIMEOUT_MS = 8500;
+const CLOUDFLARE_TIMEOUT_MS = 20000;
 const TOTAL_TIMEOUT_MS = 30000;
 const DISCOVERY_TTL_MS = 10 * 60 * 1000;
 const MODELS_TIMEOUT_MS = 5000;
@@ -652,7 +653,7 @@ async function callProvider(provider, key, base, model, prompt, deadline) {
   if (!quota.allowed) throw Object.assign(new Error("Shared provider budget reached"), {code:"local_budget",retryAfter:quota.retryAfter});
   const system = "Write accurate, distinct, source-grounded DLs. Follow the exact format and character limits; return requested metadata lines followed by plain DL lines only.";
   if(provider==="cloudflare"){
-    const data=await fetchJson("https://api.cloudflare.com/client/v4/accounts/"+process.env.CLOUDFLARE_ACCOUNT_ID+"/ai/run/"+CF_MODEL,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({messages:[{role:"system",content:system},{role:"user",content:prompt}],temperature:0.4,max_tokens:1200})},deadline);
+    const data=await fetchJson("https://api.cloudflare.com/client/v4/accounts/"+process.env.CLOUDFLARE_ACCOUNT_ID+"/ai/run/"+CF_MODEL,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({messages:[{role:"system",content:system},{role:"user",content:prompt}],temperature:0.4,max_tokens:1200,chat_template_kwargs:{enable_thinking:false}})},deadline,CLOUDFLARE_TIMEOUT_MS);
     if(data.success!==true)throw Object.assign(Error("Cloudflare inference failed"),{code:"upstream"});
     return data.result?.choices?.[0]?.message?.content || data.result?.response || "";
   }
@@ -925,6 +926,10 @@ module.exports = async function handler(req, res) {
       localWaits.length ? retrySeconds(Math.min(...localWaits)) : 60,"site_throttle");
     if (quotaOnly) return limited(res,"Free API limit reached. Please try again later.",
       quotaWaits.length ? retrySeconds(Math.min(...quotaWaits)) : 60,"provider_quota");
+    if (mode === "cloudflare" && !invalid && failures.includes("timeout"))
+      return res.status(503).json({error:"Cloudflare took too long to respond. Retry or choose Auto.",code:"provider_timeout",sourceReview,...sourceFields});
+    if (mode === "cloudflare" && !invalid && failures.includes("auth"))
+      return res.status(503).json({error:"Cloudflare rejected the API credentials. Check the token permissions and account ID.",code:"provider_auth",sourceReview,...sourceFields});
     return res.status(invalid ? 422 : 503).json({sourceReview,...sourceFields,error:invalid ?
       "AI could not produce valid 60–65 character DLs. Try adding more source details or requesting fewer DLs." :
       "AI providers are currently unavailable. Please try again later."});
