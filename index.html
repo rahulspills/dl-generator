@@ -11,7 +11,8 @@
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css?v=workbench-minimal-2" />
+  <link rel="stylesheet" href="style.css?v=breakroom-1" />
+  <link rel="stylesheet" href="breakroom.css?v=1" />
 </head>
 
 <body>
@@ -215,9 +216,9 @@
       <div class="results-footer"><span>60–65 characters · 20–35 per box</span></div>
     </section>
 
-    <aside class="panel tools-column work-hub" aria-label="Work Hub">
+    <aside class="panel tools-column work-hub" aria-label="DL Breakroom">
       <div class="side-head">
-        <h2>Work Hub</h2>
+        <h2>DL Breakroom</h2>
         <button id="themePanelToggle" class="small-btn" type="button" aria-expanded="false" aria-controls="themePanel">Settings</button>
       </div>
       <div id="themePanel" class="theme-panel" hidden>
@@ -241,6 +242,10 @@
           <div class="hub-stat"><span>Last generated</span><strong id="hubLast">—</strong></div>
         </div>
       </div>
+      <div id="breakroomHome">
+        <section id="breakroomRoot" class="breakroom" aria-label="Breakroom activities">
+          <div class="br-timer-shell">
+            <div class="br-timer-label"><span>Break timer</span><button id="breakroomMute" class="br-icon" type="button" title="Toggle timer sound" aria-pressed="false" aria-label="Mute timer sound">🔊</button></div>
       <!-- TIMER -->
       <details id="timerCard" class="timer-card">
         <summary><span>Timer</span><span id="timerDisplay" class="timer-display">00:02:10</span></summary>
@@ -292,6 +297,37 @@
           </button>
         </div>
       </details>
+            <div class="br-break-buttons">
+              <button id="breakStart130" type="button" class="br-start">2m 10s</button>
+              <button id="breakStart180" type="button" class="br-start">3 minutes</button>
+            </div>
+            <p id="breakNotice" class="br-notice" role="status" aria-live="polite" hidden>Break complete — back to work!</p>
+          </div>
+          <div class="br-toolbar">
+            <button id="breakSurprise" class="br-surprise" type="button">✦ Surprise me</button>
+            <button id="breakExpand" class="br-icon" type="button" aria-label="Expand Breakroom" title="Expand Breakroom" aria-haspopup="dialog">⛶</button>
+          </div>
+          <nav id="breakMenu" class="br-menu" aria-label="Choose an activity">
+            <button type="button" data-br-mode="target" class="br-tile br-neon"><span aria-hidden="true">◎</span><strong>Target Rush</strong><small>Reflexes</small></button>
+            <button type="button" data-br-mode="pattern" class="br-tile br-violet"><span aria-hidden="true">◈</span><strong>Pattern Vault</strong><small>Memory</small></button>
+            <button type="button" data-br-mode="number" class="br-tile br-amber"><span aria-hidden="true">÷</span><strong>Number Dash</strong><small>Maths</small></button>
+            <button type="button" data-br-mode="word" class="br-tile br-blue"><span aria-hidden="true">Aa</span><strong>Word Cipher</strong><small>Decode</small></button>
+            <button type="button" data-br-mode="typing" class="br-tile br-rose"><span aria-hidden="true">⌨</span><strong>Type Sprint</strong><small>Speed</small></button>
+            <button type="button" data-br-mode="quiz" class="br-tile br-teal"><span aria-hidden="true">?</span><strong>Quiz Rush</strong><small>Trivia</small></button>
+            <button type="button" data-br-mode="mystery" class="br-tile br-violet"><span aria-hidden="true">✧</span><strong>Mystery Files</strong><small>Logic</small></button>
+            <button type="button" data-br-mode="world" class="br-tile br-blue"><span aria-hidden="true">◎</span><strong>World Trail</strong><small>Geography</small></button>
+            <button type="button" data-br-mode="space" class="br-tile br-neon"><span aria-hidden="true">✷</span><strong>Space Window</strong><small>Discover</small></button>
+            <button type="button" data-br-mode="scores" class="br-tile br-amber"><span aria-hidden="true">★</span><strong>High Scores</strong><small>Your records</small></button>
+          </nav>
+          <section id="breakStage" class="br-stage" aria-label="Activity" hidden>
+            <div class="br-stage-head"><button id="breakBack" type="button" class="br-icon" aria-label="Back to activities">←</button><h3 id="breakActivityTitle">Activity</h3><button id="breakNewRound" type="button" class="br-icon" aria-label="New round" title="New round">↻</button></div>
+            <div id="breakActivity" class="br-activity"></div>
+            <p id="breakFeedback" class="br-feedback" role="status" aria-live="polite"></p>
+          </section>
+          <button id="breakReturn" type="button" class="br-return">Return to DLs</button>
+        </section>
+      </div>
+
       <div class="hub-footer">
         <div class="clock-card">
           <div id="clockTime" class="clock-time">--:--:--</div>
@@ -304,6 +340,10 @@
       </div>
     </aside>
   </main>
+
+  <dialog id="breakroomDialog" class="breakroom-dialog" aria-label="Expanded DL Breakroom">
+    <div id="breakroomExpandedContent"></div>
+  </dialog>
 
   <!-- INFO POPUP -->
   <div id="infoModal" class="info-modal" hidden>
@@ -378,7 +418,8 @@
 
   <script src="title-case.js?v=smart-split-1"></script>
   <script src="smart-split.js?v=1"></script>
-  <script src="app.js?v=workbench-minimal-2"></script>
+  <script src="app.js?v=breakroom-1"></script>
+  <script src="breakroom.js?v=1"></script>
 </body>
 </html>
 

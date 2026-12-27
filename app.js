@@ -1345,7 +1345,7 @@ function clearCurrentContent() {
 els.clearBtn.addEventListener("click",clearCurrentContent);
 async function handleWorkbenchShortcut(event) {
   if (event.repeat || event.isComposing || isBusy || pairCopyInProgress || editingIndex !== -1 ||
-      document.getElementById("titleCaseDialog")?.open || historyDialog.open || !els.infoModal.hidden) return;
+      document.getElementById("titleCaseDialog")?.open || historyDialog.open || document.getElementById("breakroomDialog")?.open || event.target?.closest?.("#breakroomRoot") || !els.infoModal.hidden) return;
   const key = event.key.toLowerCase();
   if (event.ctrlKey && !event.altKey && !event.metaKey && key==="enter") {
     event.preventDefault(); return generateDls();
@@ -1445,6 +1445,8 @@ function clampTimerInputs() {
 
 function renderTimerButtons() {
   els.timerStartBtn.disabled = timerRunning;
+  document.getElementById("breakStart130").disabled = timerRunning;
+  document.getElementById("breakStart180").disabled = timerRunning;
   els.timerPauseBtn.disabled = !timerRunning;
 
   els.timerHours.disabled = timerRunning;
@@ -1508,6 +1510,7 @@ function resetTimerPreview() {
   timerRemainingMs = timerTotalMs;
 
   renderTimer();
+  window.DLBreakroom?.onTimerReset?.();
 }
 
 function playCompletionSound() {
@@ -1568,8 +1571,9 @@ function finishTimer() {
   els.timerProgressBar.style.width = "100%";
 
   renderTimerButtons();
-  playCompletionSound();
+  if (!window.DLBreakroom?.isMuted?.()) playCompletionSound();
   recordTimerCompletion();
+  window.DLBreakroom?.onTimerEnd?.();
 
   completionTimeout = setTimeout(() => {
     if (token === completionToken && !timerRunning) {
@@ -1616,6 +1620,7 @@ function startTimer() {
 
   timerEndAt = Date.now() + timerRemainingMs;
   timerRunning = true;
+  window.DLBreakroom?.onTimerStart?.();
 
   clearInterval(timerInterval);
   timerInterval = setInterval(updateTimerTick, 120);
@@ -1636,6 +1641,17 @@ function pauseTimer() {
 
   renderTimer();
 }
+
+function startBreakPreset(seconds) {
+  if (timerRunning) return;
+  els.timerHours.value = 0;
+  els.timerMinutes.value = Math.floor(seconds / 60);
+  els.timerSeconds.value = seconds % 60;
+  resetTimerPreview();
+  startTimer();
+}
+document.getElementById("breakStart130").addEventListener("click",()=>startBreakPreset(130));
+document.getElementById("breakStart180").addEventListener("click",()=>startBreakPreset(180));
 
 els.timerStartBtn.addEventListener("click", startTimer);
 els.timerPauseBtn.addEventListener("click", pauseTimer);

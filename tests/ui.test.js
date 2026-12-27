@@ -367,3 +367,21 @@ test("Copy Both reports a partial clipboard failure without claiming success",as
   assert.match(s.nodes.statusMsg.textContent,/Box 2 copied.*Box 1 automatically/);
   assert.equal(s.nodes.generateBtn.disabled,false);assert.equal(s.requests.length,1);
 });
+
+test("Breakroom presets use the existing timer and completion invokes the muted breakroom hook",async()=>{
+  const s=setup("smart"),calls=[];
+  s.context.window.DLBreakroom={onTimerStart:()=>calls.push("start"),onTimerReset:()=>calls.push("reset"),onTimerEnd:()=>calls.push("end"),isMuted:()=>true};
+  await s.nodes.breakStart130.fire("click");
+  assert.equal(s.eval("timerRunning"),true);
+  assert.equal(s.eval("timerTotalMs"),130000);
+  assert.equal(s.nodes.breakStart180.disabled,true);
+  s.eval("finishTimer()");
+  assert.equal(s.eval("timerRunning"),false);
+  assert.deepEqual(calls,["reset","start","end"]);
+  await s.nodes.timerResetBtn.fire("click");
+  await s.nodes.breakStart180.fire("click");
+  assert.equal(s.eval("timerTotalMs"),180000);
+  await s.nodes.timerResetBtn.fire("click");
+  assert.equal(s.eval("timerRunning"),false);
+  assert.equal(s.requests.length,0);
+});
