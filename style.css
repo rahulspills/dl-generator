@@ -2316,3 +2316,37 @@ body[data-theme="dark"],body[data-theme="ruby"],body[data-theme="ocean"] { --cop
   .split-boxes.with-pair-copy { grid-template-columns:1fr; }
   .split-boxes.with-pair-copy > .copy-both { grid-column:1;justify-self:stretch; }
 }
+
+/* Liquid Compact: equal-width work boxes and a dedicated 2:1:1 action rail. */
+.smart-split-row .split-boxes.with-pair-copy { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; align-self:stretch; width:100%; }
+.smart-split-row .split-action-rail {
+  grid-column:1/-1; display:grid; grid-template-columns:2fr 1fr 1fr; gap:4px; min-width:0;
+}
+.smart-split-row .split-action-rail > button {
+  width:100%; min-width:0; max-width:none; margin:0; display:flex; align-items:center; justify-content:center;
+  min-height:32px; height:auto; padding:3px 5px; border-radius:7px; box-shadow:none;
+}
+.smart-split-row .split-action-rail > .copy-both {
+  background:color-mix(in srgb,var(--ui-selection) 82%,var(--ui-card));
+  color:var(--copy-both-ink); border-color:transparent; gap:4px;
+  width:100%;min-width:0;height:auto;min-height:32px;max-width:none;padding:3px 5px;
+}
+.smart-split-row .split-action-rail > .copy-both span { font-size:10px; line-height:1.15; text-align:center; white-space:normal; }
+.smart-split-row .split-action-rail > .copy-both.split-copied { background:var(--ui-control);color:var(--success);border-color:var(--success); }
+.smart-split-row .split-action-rail > .edit-action,.smart-split-row .split-action-rail > .retry-action {
+  background:var(--ui-control);border:1px solid var(--ui-stroke);color:var(--text);
+}
+.smart-split-row .split-action-rail svg { display:block;flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round; }
+.smart-split-row .split-action-rail .retry-working svg { animation:compact-retry-spin 1s linear infinite; }
+@keyframes compact-retry-spin { to { transform:rotate(360deg); } }
+@media(prefers-reduced-motion:reduce) { .smart-split-row .split-action-rail .retry-working svg { animation:none; } }
+@container (min-width:500px) {
+  .smart-split-row .split-boxes.with-pair-copy { grid-template-columns:repeat(2,minmax(0,1fr)) 72px; }
+  .smart-split-row .split-action-rail { grid-column:3;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(44px,2fr) repeat(2,minmax(22px,1fr));gap:3px; }
+  .smart-split-row .split-action-rail > button { min-height:0; }
+  .smart-split-row .split-action-rail > .copy-both { flex-direction:column;min-height:0; }
+}
+@media(max-width:480px) {
+  .smart-split-row .split-boxes.with-pair-copy { grid-template-columns:1fr; }
+  .smart-split-row .split-action-rail > button,.smart-split-row .split-action-rail > .copy-both { min-height:40px; }
+}

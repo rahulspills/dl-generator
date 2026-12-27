@@ -871,6 +871,9 @@ function splitStateFor(id, text) {
 }
 
 const COPY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
+const FILES_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v12"/><path d="M10 6h6l5 5v9a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><path d="M16 6v5h5"/></svg>';
+const EDIT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5L9 20l-6 1 1-6Z"/><path d="m13 6 5 5"/></svg>';
+const RETRY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M20 12a8 8 0 0 0-14-5M4 12a8 8 0 0 0 14 5"/></svg>';
 const CHECK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
 function setCopyIcon(button, label, copied = false) {
   button.classList.add("copy-icon");
@@ -883,14 +886,26 @@ function splitCopyButton(value, key, state, ariaLabel, both = false, report = se
   const button = document.createElement("button");
   button.type = "button";
   button.className = "dl-action split-copy";
+  let feedbackTimer;
   function update() {
+    clearTimeout(feedbackTimer);
     const copied = state.copied.has(key);
     setCopyIcon(button,ariaLabel,copied);
     if (both) {
       button.classList.add("copy-both");
+      if (!copied) button.innerHTML = FILES_ICON;
       const label = document.createElement("span");
       label.textContent = copied ? "Copied Both" : "Copy Both";
       button.appendChild(label);
+      const expires = state.pairFeedbackUntil?.get(key);
+      if (copied && expires) {
+        feedbackTimer = setTimeout(()=>{
+          if (state.pairFeedbackUntil.get(key) === expires) {
+            state.copied.delete(key);
+          }
+          update();
+        },Math.max(0,expires-Date.now()));
+      }
     }
   }
   button.addEventListener("click", async () => {
@@ -912,6 +927,7 @@ function splitCopyButton(value, key, state, ariaLabel, both = false, report = se
         await new Promise(resolve=>setTimeout(resolve,CLIPBOARD_PAIR_DELAY));
         await copyText(value[0],true);
         state.copied.add(key);
+        (state.pairFeedbackUntil ||= new Map()).set(key,Date.now()+1800);
         update();
         report("Both boxes copied separately. Box 1 is latest; open clipboard history for Box 2.","success");
       } catch {
@@ -1126,7 +1142,10 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
     }
     boxes.appendChild(box);
   });
-  boxes.appendChild(splitCopyButton([split.first,split.second],"box-both:"+split.boundary,state,"Copy both split boxes of DL "+(index+1),true));
+  const rail = document.createElement("div");
+  rail.className = "split-action-rail";
+  rail.appendChild(splitCopyButton([split.first,split.second],"box-both:"+split.boundary,state,"Copy both split boxes of DL "+(index+1),true));
+  boxes.appendChild(rail);
   body.append(boxes,preview);
   if (options.length > 1) {
     const adjust = document.createElement("button");
@@ -1144,9 +1163,9 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
       els.dlList.scrollTop = scroll;
       setStatus("Split adjusted. Both boxes remain valid.", "success");
     });
-    return {toggle,adjust};
+    return {toggle,adjust,rail};
   }
-  return {toggle,adjust:null};
+  return {toggle,adjust:null,rail};
 }
 
 // Suggest valid splits from source vocabulary, independently of user selections.
@@ -1242,7 +1261,15 @@ function createDlRow(dl, index, absoluteIndex, suggested = false) {
     actions.appendChild(splitControls.toggle);
     if (splitControls.adjust) actions.appendChild(splitControls.adjust);
   }
-  actions.append(edit,regen);
+  if (splitControls?.rail) {
+    edit.innerHTML = EDIT_ICON;
+    edit.title = "Edit this DL";
+    regen.innerHTML = RETRY_ICON;
+    regen.classList.add("icon-retry");
+    splitControls.rail.append(edit,regen);
+  } else {
+    actions.append(edit,regen);
+  }
   if (outputMode === "normal") actions.appendChild(copyBtn);
   row.appendChild(actions);
 
@@ -1300,7 +1327,11 @@ async function regenerateDl(index, button) {
   const source = allDlSources[index];
   if (!source) return;
   const original = allDls[index];
-  setBusy(true); button.textContent="Working…";
+  setBusy(true);
+  if (button.classList?.contains("icon-retry")) {
+    button.classList.add("retry-working");
+    button.setAttribute("aria-busy","true");
+  } else button.textContent="Working…";
   setStatus("Regenerating one DL…","info");
   showWarnings([]);
   try {

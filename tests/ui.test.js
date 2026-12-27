@@ -152,7 +152,7 @@ test("SmartSplit resets copy state when editing or retrying and keeps valid resu
   const row=()=>s.nodes.dlList.children[0];
   const copy=()=>row().descendants().find(e=>e.attrs["aria-label"]==="Copy box 1 of DL 1");
   await copy().fire("click");
-  await row().descendants().find(e=>e.textContent==="Edit").fire("click");
+  await row().descendants().find(e=>e.classList.contains("edit-action")).fire("click");
   row().descendants().find(e=>e.tag==="textarea").value=lines[4];
   await row().descendants().find(e=>e.textContent==="Save").fire("click");
   assert.equal(s.eval("allDls[0]"),lines[4]);
@@ -241,7 +241,7 @@ test("edit and regeneration remain available without selection and retain legacy
   const legacy=JSON.stringify({date:"2026-12-27",items:{example:{id:"old",text:lines[6]}}});
   const s=setup("smart",legacy);s.nodes.contentInput.value=source;await s.eval("generateDls()");
   const row=()=>s.nodes.dlList.children[0];
-  await row().descendants().find(e=>e.textContent==="Edit").fire("click");
+  await row().descendants().find(e=>e.classList.contains("edit-action")).fire("click");
   row().descendants().find(e=>e.tag==="textarea").value=lines[4];
   await row().descendants().find(e=>e.textContent==="Save").fire("click");
   assert.equal(s.eval("allDls[0]"),lines[4]);
@@ -443,7 +443,15 @@ test("compact breakdown retains both previews, accurate box count and single-row
   assert.equal(badge.textContent,converted.length+" chars");
   assert.match(badge.title,/excluding the separating space/);
   const actions=find("dl-actions");
-  assert.deepEqual(actions.children.map(e=>e.textContent),["View Title Case","Adjust split (1/3)","Edit","Retry"]);
+  assert.deepEqual(actions.children.map(e=>e.textContent),["View Title Case","Adjust split (1/3)"]);
+  const rail=find("split-action-rail");
+  assert.equal(rail.children.length,3);
+  assert.ok(rail.children[0].classList.contains("copy-both"));
+  assert.ok(rail.children[1].classList.contains("edit-action"));
+  assert.ok(rail.children[2].classList.contains("retry-action"));
+  assert.ok(rail.children.every(button=>/<svg/.test(button.html)));
+  assert.match(rail.children[1].attrs["aria-label"],/Edit DL/);
+  assert.match(rail.children[2].attrs["aria-label"],/Regenerate DL/);
   assert.equal(find("conversion-preview").hidden,true);
   assert.ok(!find("conversion-preview").descendants().includes(find("split-original-head")));
   assert.ok(!find("conversion-preview").descendants().includes(find("dl-text")));
@@ -610,6 +618,21 @@ test("expanded manual limits and compact copy action never change generated limi
   n.contentInput.value=source;await s.eval("generateDls()");
   const row=s.nodes.dlList.children[0];
   const boxes=row.descendants().find(e=>e.classList.contains("split-boxes"));
-  assert.ok(boxes.children[2].classList.contains("copy-both"));
+  assert.ok(boxes.children[2].classList.contains("split-action-rail"));
+  assert.ok(boxes.children[2].children[0].classList.contains("copy-both"));
   assert.equal(s.requests.length,1);
+});
+
+test("compact rail retry regenerates only its own DL and invalid splits retain recovery buttons",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
+  const row=()=>s.nodes.dlList.children[0];
+  const rail=row().descendants().find(e=>e.classList.contains("split-action-rail"));
+  await rail.children[2].fire("click");
+  assert.equal(s.requests.length,2);
+  assert.equal(s.requests[1].count,1);
+  assert.deepEqual(arr(s.eval("allDls")), [lines[3],lines[1],lines[2]]);
+  s.eval('allDls[0]="We "+ "a".repeat(58); renderResults();');
+  assert.equal(row().descendants().find(e=>e.classList.contains("split-action-rail")),undefined);
+  assert.ok(row().descendants().find(e=>e.classList.contains("edit-action")));
+  assert.ok(row().descendants().find(e=>e.classList.contains("retry-action")));
 });
