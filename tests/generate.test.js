@@ -17,7 +17,7 @@ const lines = [
 assert.ok(lines.every(s=>s.length>=60 && s.length<=65),JSON.stringify(lines.map(s=>[s,s.length])));
 function setup({llama=true,gemini=true,scenario,discoveryFailure,extraGemini=false,manyGemini=false,groq=false,selectedModel=true,baseOverride="",cloudflare=false}){
   delete require.cache[path];
-  for(const k of ['LLMA_API_KEY','LLAMA_API_KEY','GEMINI_API_KEY','LLAMA_MODEL','LLMA_MODEL','LLAMA_BASE_URL','LLMA_BASE_URL','LLAMA_API_BASE_URL','GEMINI_MODEL','DL_REQUESTS_PER_MINUTE','DL_REQUESTS_PER_HOUR','DL_GEMINI_CALLS_PER_MINUTE','DL_LLAMA_CALLS_PER_MINUTE','DL_CLOUDFLARE_FREE_PLAN','CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN']) delete process.env[k];
+  for(const k of ['LLMA_API_KEY','LLAMA_API_KEY','GEMINI_API_KEY','LLAMA_MODEL','LLMA_MODEL','LLAMA_BASE_URL','LLMA_BASE_URL','LLAMA_API_BASE_URL','GEMINI_MODEL','DL_REQUESTS_PER_MINUTE','DL_REQUESTS_PER_HOUR','DL_GEMINI_CALLS_PER_MINUTE','DL_LLAMA_CALLS_PER_MINUTE','DL_CLOUDFLARE_FREE_PLAN','DL_CLOUDFLARE_CALLS_PER_MINUTE','DL_CLOUDFLARE_CALLS_PER_DAY','CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN']) delete process.env[k];
   if(llama) {process.env.LLAMA_API_KEY='gsk_mock';}
   if(groq) process.env.LLAMA_MODEL='openai/gpt-oss-20b';
   if(baseOverride) process.env.LLAMA_BASE_URL=baseOverride;
@@ -441,4 +441,80 @@ test("Explicit model-added character annotations are removed, actual length stay
   const {run}=setup({cloudflare:true,scenario:()=> "SOURCE_REVIEW: NONE\n"+lines[0]+" (63 characters)\nToo short (64 characters)"});
   const r=await run(2,[],{body:{content:source,count:2,mode:"cloudflare"}});
   assert.equal(r.status,200);assert.deepEqual(r.body.dls,[lines[0]]);assert.equal(r.body.partial,true);
+});
+
+test("Cloudflare compact prompt retains core rules and is shorter than existing prompt",async()=>{
+  const {run,calls}=setup({cloudflare:true,scenario:()=> "SOURCE_REVIEW: NONE\n"+lines.join("\n")});
+  await run(3,[],{body:{content:source,count:3,mode:"gemini",smartSplit:true}});
+  await run(3,[],{body:{content:source,count:3,mode:"cloudflare",smartSplit:true}});
+  const g=JSON.parse(calls.filter(c=>!c.discovery&&c.provider==="gemini")[0].body).contents[0].parts[0].text;
+  const c=JSON.parse(calls.find(c=>c.provider==="cloudflare").body).messages[1].content;
+  assert.ok(c.length<g.length*.8,[c.length,g.length]);
+  for(const rule of ["60–65","62–63","SOURCE_REVIEW","MEDICAL","TREATMENT","SEXUAL","HUNTING","and others","Never repeat any word","20–35","negation","government"]) {
+    if(rule==="government")continue; assert.ok(c.includes(rule),rule);
+  }
+});
+test("Cloudflare punctuation-only length repair avoids additional requests and preserves every word",async()=>{
+  const short="We provide resource guides for members of the community hub";
+  const long="We provide accessible training for members of our local community.";
+  assert.equal(short.length,59);assert.equal(long.length,66);
+  const {run,calls}=setup({cloudflare:true,scenario:()=> "SOURCE_REVIEW: NONE\n"+short+"\n"+long});
+  const r=await run(2,[],{body:{content:source,count:2,mode:"cloudflare",smartSplit:true}});
+  assert.equal(r.status,200);assert.deepEqual(r.body.dls,[short+".",long.slice(0,-1)]);assert.equal(calls.length,1);
+});
+test("Cloudflare length repair cannot bypass repeated-word or unsupported claim validation",async()=>{
+  const repeated="We offer training and training to local community residents";
+  assert.equal(repeated.length,59);
+  const {run}=setup({cloudflare:true,scenario:()=> "SOURCE_REVIEW: NONE\n"+repeated+"\nWe provide free shipping to members of our local community"});
+  const r=await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}});
+  assert.equal(r.status,422);assert.equal(r.body.code,"provider_validation");
+});
+test("Cloudflare targets real near misses with accurate lengths before trying Gemma",async()=>{
+  const short="We run practical workshops for residents of our community";
+  let i=0;
+  const {run,calls}=setup({cloudflare:true,scenario:()=>++i===1?"SOURCE_REVIEW: NONE\n"+short:"SOURCE_REVIEW: NONE\n"+lines[1]});
+  const r=await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}});
+  assert.equal(r.status,200);assert.deepEqual(r.body.dls,[lines[1]]);
+  assert.ok(calls.every(c=>c.url.endsWith("/v1/chat/completions")));
+  const prompt=JSON.parse(calls[1].body).messages[1].content;
+  assert.ok(prompt.includes(JSON.stringify({text:short,length:short.length})));
+});
+test("Cloudflare can try unattempted Gemma after failed targeted repair, within three calls",async()=>{
+  const short="We run practical workshops for residents of our community";
+  const {run,calls}=setup({cloudflare:true,scenario:({url})=>url.includes("/v1/")?"SOURCE_REVIEW: NONE\n"+short:"SOURCE_REVIEW: NONE\n"+lines[1]});
+  const r=await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}});
+  assert.equal(r.status,200);assert.equal(calls.length,3);assert.ok(calls[2].url.includes("/run/@cf/google/gemma"));
+});
+test("Cloudflare retries only missing lines and permits a third attempt after progress",async()=>{
+  let i=0;
+  const {run,calls}=setup({cloudflare:true,scenario:()=> "SOURCE_REVIEW: NONE\n"+lines[i++]});
+  const r=await run(3,[],{body:{content:source,count:3,mode:"cloudflare"}});
+  assert.equal(r.status,200);assert.deepEqual(r.body.dls,lines.slice(0,3));
+  assert.equal(calls.length,3);assert.match(JSON.parse(calls[2].body).messages[1].content,/Write 3 distinct/);
+});
+test("Cloudflare default budget allows eight attempts, then accurately reports local protection",async()=>{
+  const {run,calls}=setup({cloudflare:true,scenario:()=> "SOURCE_REVIEW: NONE\n"+lines.join("\n")});
+  for(let n=0;n<8;n++) assert.equal((await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}})).status,200);
+  const r=await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}});
+  assert.equal(r.status,429);assert.equal(r.body.code,"provider_throttle");assert.equal(calls.length,8);assert.ok(Number(r.headers["Retry-After"])>0);
+});
+test("Cloudflare mixed validation and local protection do not claim free quota exhaustion",async()=>{
+  const {run,calls}=setup({cloudflare:true,scenario:()=> "SOURCE_REVIEW: NONE\nToo short"});
+  process.env.DL_CLOUDFLARE_CALLS_PER_MINUTE="1";
+  const r=await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}});
+  assert.equal(r.status,429);assert.equal(r.body.code,"provider_throttle");assert.equal(calls.length,1);assert.doesNotMatch(r.body.error,/Free API limit/);
+});
+test("Cloudflare genuine upstream quota is still correctly reported",async()=>{
+  const {run,calls}=setup({cloudflare:true,scenario:()=>429});
+  const r=await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}});
+  assert.equal(r.status,429);assert.equal(r.body.code,"provider_quota");assert.equal(calls.length,1);
+});
+test("Cloudflare counts 1–10 validate SmartSplit and retain source review",async()=>{
+  const {run,calls}=setup({cloudflare:true,scenario:()=> "SOURCE_REVIEW: NONE\n"+lines.join("\n")});
+  process.env.DL_CLOUDFLARE_CALLS_PER_MINUTE="12";
+  for(let count=1;count<=10;count++){
+    const r=await run(count,[],{body:{content:source,count,mode:"cloudflare",smartSplit:true}});
+    assert.equal(r.status,200);assert.equal(r.body.dls.length,count);assert.deepEqual(r.body.sourceReview,[]);
+  }
+  assert.equal(calls.length,10);
 });

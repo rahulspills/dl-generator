@@ -43,7 +43,7 @@ function setup(outputMode="normal",savedReview=null){
   const requests=[];let mode="normal";let sourceReview=null;let clipboard="";const clipboardWrites=[];
   const context=vm.createContext({document,navigator:{clipboard:{writeText:async text=>{clipboard=text;clipboardWrites.push({text,at:Date.now()});}}},window:{isSecureContext:true},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval:()=>0,clearInterval(){},setTimeout,clearTimeout,AbortController,Intl,Date,Math,console,JSON,fetch:async(url,opts)=>{
     const payload=JSON.parse(opts.body);requests.push(payload);
-    return mode==="error"?Response.json({error:"Provider unavailable."},{status:503}):mode==="quota"?Response.json({error:"Free API limit reached. Please try again later.",code:"provider_quota"},{status:429,headers:{"Retry-After":"60"}}):mode==="throttle"?Response.json({error:"The website is temporarily slowing requests.",code:"site_throttle"},{status:429,headers:{"Retry-After":"5"}}):Response.json({sourceReview,dls:payload.replace?[lines[3]]:lines.filter(line=>!payload.previous?.includes(line)).slice(0,mode==="partial"?1:payload.count)});
+    return mode==="error"?Response.json({error:"Provider unavailable."},{status:503}):mode==="quota"?Response.json({error:"Free API limit reached. Please try again later.",code:"provider_quota"},{status:429,headers:{"Retry-After":"60"}}):mode==="provider_throttle"?Response.json({error:"Cloudflare is temporarily paused by this website\'s request protection.",code:"provider_throttle"},{status:429,headers:{"Retry-After":"30"}}):mode==="throttle"?Response.json({error:"The website is temporarily slowing requests.",code:"site_throttle"},{status:429,headers:{"Retry-After":"5"}}):Response.json({sourceReview,dls:payload.replace?[lines[3]]:lines.filter(line=>!payload.previous?.includes(line)).slice(0,mode==="partial"?1:payload.count)});
   }});
   // Reuse the same conversion and split functions as the browser, without mounting the independent studio.
   Object.assign(context,require("../dl-writing-rules.js"));
@@ -768,4 +768,14 @@ test("retry fills only missing candidates after a partial generation",async()=>{
 test("manual Cloudflare selector sends the explicit provider",async()=>{
   const s=setup();s.nodes.contentInput.value=source;s.nodes.modelMode.value="cloudflare";await s.eval("generateDls()");
   assert.equal(s.requests[0].mode,"cloudflare");
+});
+
+test("Cloudflare local throttle is provider-specific and never says API quota exhausted",async()=>{
+  const s=setup();s.nodes.contentInput.value=source;s.nodes.modelMode.value="cloudflare";
+  s.mode("provider_throttle");await s.eval("generateDls()");
+  const before=s.requests.length;await s.eval("generateDls()");
+  assert.equal(s.requests.length,before);assert.match(s.nodes.statusMsg.textContent,/Website request protection/);
+  assert.doesNotMatch(s.nodes.statusMsg.textContent,/Free API limit/);
+  s.nodes.modelMode.value="groq";s.mode("success");await s.eval("generateDls()");
+  assert.equal(s.requests.length,before+1);assert.equal(s.requests.at(-1).mode,"groq");
 });

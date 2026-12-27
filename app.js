@@ -139,6 +139,7 @@ let editingIndex = -1;
 let retryUntil = 0;
 let retryReason = "";
 const providerRetryUntil = new Map();
+const providerRetryReason = new Map();
 
 /* ---------------- Storage Keys ---------------- */
 
@@ -899,7 +900,7 @@ function canGenerate() {
   if (Date.now() < until) {
     const wait = Math.ceil((until-Date.now())/1000);
     setStatus(until === providerUntil && providerUntil > retryUntil
-      ? `Free API limit reached. Please try again in ${wait} seconds or choose another model.`
+      ? (providerRetryReason.get(selectedModelMode())==="provider_throttle" ? `Website request protection: wait ${wait} seconds or choose another model.` : `Free API limit reached. Please try again in ${wait} seconds or choose another model.`)
       : `Please wait ${wait} seconds before trying again.`,"error");
     return false;
   }
@@ -922,7 +923,7 @@ async function requestDls(payload) {
         retryReason = data.code || "";
         const raw = Number(response.headers.get("Retry-After") || data.retryAfter || 60);
         const until = Date.now() + (Number.isFinite(raw) && raw>0 ? raw : 60)*1000;
-        if (retryReason === "provider_quota") providerRetryUntil.set(selectedModelMode(),until);
+        if (["provider_quota","provider_throttle"].includes(retryReason)) { providerRetryUntil.set(selectedModelMode(),until); providerRetryReason.set(selectedModelMode(),retryReason); }
         else retryUntil = until;
       }
       throw new Error(data.error || (response.status===429 ? "Request limit reached. Try again later." : "Could not generate DLs. Please try again."));
@@ -1560,7 +1561,7 @@ async function generateDls({ retry = false } = {}) {
     showWarnings(data.warnings);
     const partial = data.partial || dls.length+keep<count;
     const provider = providerLabel(data.provider);
-    setStatus(partial ? `Generated ${dls.length} valid DLs${keep ? " · Kept "+keep+" previous DLs" : " (partial result)"}${provider ? " · "+provider : ""}.` : provider ? `Done · ${provider}.` : "Done.",partial?"info":"success");
+    setStatus(partial ? `Generated ${dls.length} valid DL${dls.length===1?"":"s"}${keep ? " · Kept "+keep+" previous DLs" : " (partial result)"}${provider ? " · "+provider : ""}.` : provider ? `Done · ${provider}.` : "Done.",partial?"info":"success");
   } catch(error) {
     renderResults();
     setStatus(error.message || "Something went wrong.","error");
