@@ -31,3 +31,12 @@ test("review categories are allowlisted; missing or malformed data is never mist
   assert.deepEqual(normalizeSourceReview([]),[]);
   for(const value of [null,undefined,"medical",["unknown"],["medical","<script>"]])assert.equal(normalizeSourceReview(value),null);
 });
+
+test("rejects padded list endings even when source is mixed prose",()=>{
+  for(const ending of ["and more here.","and others today.","and more as well.","and others now."])
+    assert.match(writingRuleError("We provide iPhone support, AI training, workshops "+ending),/filler/);
+  assert.equal(writingRuleError("We provide iPhone support, AI training, workshops and more."),"");
+  const mixed="Our store offers apples, bananas, cherries, mangoes and grapes. We are open daily.";
+  assert.match(listingRuleError("We stock a selection of apples, bananas, cherries and mangoes.",mixed),/two or three/);
+  assert.equal(listingRuleError("We stock a selection of apples, bananas and more.",mixed),"");
+});
