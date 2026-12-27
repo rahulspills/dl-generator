@@ -2228,3 +2228,34 @@ button:disabled { opacity:.42; }
 /* No best-DL selection: only actual editing and split tools remain. */
 .smart-split-row .dl-actions { justify-content:flex-end; }
 .smart-split-row .split-adjust { margin-right:auto; }
+
+/* Minimal SmartSplit — final work boxes first, conversion details on demand. */
+.dl-row.smart-split-row { padding:9px 10px; gap:4px; border-radius:10px; background:var(--ui-card); }
+.smart-split-row:not(.editing) .dl-body { display:flex;flex-direction:column;gap:5px; }
+.smart-split-row .dl-number { font-weight:700;padding-top:5px; }
+.smart-split-row .split-final-head { display:flex;justify-content:flex-end;margin:0;min-height:26px; }
+.smart-split-row .split-final-head .dl-count.ok { color:var(--ui-muted);background:none;font-size:11px; }
+.smart-split-row .split-boxes { gap:7px; }
+.smart-split-row .split-box { border:none;background:var(--ui-box);padding:7px 9px;gap:4px; }
+.smart-split-row .split-box-label { color:var(--ui-muted); }
+.smart-split-row .split-value { font-weight:600;line-height:1.4; }
+.smart-split-row .dl-actions { border-top:0;padding-top:0;gap:4px; }
+.smart-split-row .conversion-toggle { margin-right:auto; background:none;border-color:transparent;color:var(--ui-muted);font-weight:600; }
+.smart-split-row .conversion-toggle::after { content:"⌄"; margin-left:6px;font-size:12px; }
+.smart-split-row .conversion-toggle[aria-expanded="true"]::after { content:"⌃"; }
+.smart-split-row .split-adjust { margin-right:0; }
+.smart-split-row .conversion-preview { border-top:1px solid var(--ui-stroke);padding:7px 0 2px;margin-top:2px; }
+.smart-split-row .conversion-preview .split-original-head,.smart-split-row .conversion-preview .split-converted-head { margin:0 0 3px;padding:0;border:0; }
+.smart-split-row .conversion-preview .split-converted-head { margin-top:8px; }
+.smart-split-row .conversion-preview .split-title { border-left:none;padding:0; }
+.smart-split-row .conversion-preview .dl-text { font-weight:450;font-size:13px;line-height:1.4; }
+.smart-split-row .conversion-preview .split-title { font-weight:600; }
+.smart-split-row.editing .conversion-preview,.smart-split-row.editing .conversion-toggle { display:none; }
+.smart-split-row .split-warning { margin:0; }
+@media(max-width:720px) { .smart-split-row .conversion-toggle { min-height:36px; } }
+/* Original visible by default; the title-case stage remains optional. */
+.smart-split-row .split-original-head { margin:0; }
+.smart-split-row .dl-body > .dl-text:not(.split-title) { font-weight:500;font-size:13px;line-height:1.35; }
+.smart-split-row .conversion-preview .split-converted-head { margin-top:0; }
+.smart-split-row .case-reminder-mark { text-decoration:underline; text-decoration-color:var(--warning);text-decoration-thickness:2px;text-underline-offset:3px; }
+.smart-split-row .case-reminder-hints { font-size:11px;line-height:1.35;color:var(--warning);font-weight:650;overflow-wrap:anywhere; }

@@ -814,7 +814,7 @@ function renderLoadingSkeleton() {
 function splitStateFor(id, text) {
   let state = splitStates.get(id);
   if (!state || state.text !== text) {
-    state = { text, choice: 0, copied: new Set() };
+    state = { text, choice: 0, copied: new Set(), previewOpen: false };
     splitStates.set(id, state);
   }
   return state;
@@ -898,7 +898,10 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
   caption.className = "split-stage-head split-original-head";
   caption.textContent = "Before conversion";
   caption.appendChild(meta);
-  body.insertBefore(caption,text);
+  const preview = document.createElement("div");
+  preview.className = "conversion-preview";
+  preview.id = "conversionPreview-"+index;
+  preview.hidden = !state.previewOpen;
   const titleHead = document.createElement("div");
   titleHead.className = "split-stage-head split-converted-head";
   titleHead.textContent = "Title Case · Before split";
@@ -912,13 +915,26 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
   titleMeta.className = "dl-meta split-title-meta";
   titleMeta.appendChild(titleCount);
   titleHead.appendChild(titleMeta);
-  body.append(titleHead,titleText);
+  preview.append(titleHead,titleText);
+  body.append(caption,text);
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "dl-action conversion-toggle";
+  toggle.dataset.dlMutate = "";
+  toggle.setAttribute("aria-controls",preview.id);
+  function updatePreview() {
+    preview.hidden = !state.previewOpen;
+    toggle.textContent = state.previewOpen ? "Hide Title Case" : "View Title Case";
+    toggle.setAttribute("aria-expanded",String(state.previewOpen));
+  }
+  toggle.addEventListener("click",()=>{state.previewOpen=!state.previewOpen;updatePreview();});
+  updatePreview();
   const finalHead = document.createElement("div");
   finalHead.className = "split-stage-head split-final-head";
-  finalHead.textContent = "Final split";
+  finalHead.textContent = "";
   const badge = document.createElement("span");
   badge.className = "dl-count " + (split ? "ok" : "warn");
-  badge.textContent = split ? "Valid · " + (split.first.length + split.second.length) + " in boxes" : "Needs adjustment";
+  badge.textContent = split ? title.length + " chars" : "Needs adjustment";
   if (split) badge.title = title.length + " characters before splitting; " + (split.first.length + split.second.length) + " characters across both boxes, excluding the separating space.";
   const finalActions = document.createElement("div");
   finalActions.className = "split-final-actions";
@@ -930,6 +946,7 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
       "Copy both split boxes of DL " + (index+1), true
     ));
   }
+  // One count in the card header, individual limits remain on both boxes.
   finalHead.appendChild(finalActions);
   body.appendChild(finalHead);
   if (!split) {
@@ -938,8 +955,8 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
     warning.textContent = titleValid
       ? "No whole-word split fits 20–35 characters per box. Edit or Retry this DL."
       : "Title Case changed the length outside 60–65 characters. Edit or Retry this DL.";
-    body.appendChild(warning);
-    return;
+    body.append(warning,preview);
+    return {toggle,adjust:null};
   }
   const boxes = document.createElement("div");
   boxes.className = "split-boxes";
@@ -955,13 +972,34 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
     label.appendChild(count);
     const value = document.createElement("p");
     value.className = "split-value";
-    value.textContent = part;
+    const origin = allDlSources[absoluteIndex];
+    const reminders = findCaseReminders(part, dl, origin ? origin.header+" "+origin.content : "");
+    if (!reminders.length) value.textContent = part;
+    else {
+      let offset = 0;
+      for (const reminder of reminders) {
+        value.appendChild(document.createTextNode(part.slice(offset,reminder.start)));
+        const mark = document.createElement("span");
+        mark.className = "case-reminder-mark";
+        mark.textContent = reminder.actual;
+        mark.title = "In your work tool: "+reminder.expected;
+        value.appendChild(mark);
+        offset = reminder.end;
+      }
+      value.appendChild(document.createTextNode(part.slice(offset)));
+    }
     const copy = splitCopyButton(part,"box"+i+":"+split.boundary,state,"Copy box "+(i+1)+" of DL "+(index+1));
     label.appendChild(copy);
     box.append(label,value);
+    if (reminders.length) {
+      const hint = document.createElement("div");
+      hint.className = "case-reminder-hints";
+      hint.textContent = "Remember: "+[...new Set(reminders.map(r=>r.expected))].join(" · ");
+      box.appendChild(hint);
+    }
     boxes.appendChild(box);
   });
-  body.appendChild(boxes);
+  body.append(boxes,preview);
   if (options.length > 1) {
     const adjust = document.createElement("button");
     adjust.type = "button";
@@ -978,12 +1016,13 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
       els.dlList.scrollTop = scroll;
       setStatus("Split adjusted. Both boxes remain valid.", "success");
     });
-    return adjust;
+    return {toggle,adjust};
   }
+  return {toggle,adjust:null};
 }
 
 // Suggest valid splits from source vocabulary, independently of user selections.
-function validWorkSplit(text) {
+function validWorkSplit(text,index) {
   return smartSplitOptions(convertTitleCase(text)).length > 0;
 }
 // Local suggestion, not an AI fact checker: prefer valid split and source vocabulary.
@@ -993,7 +1032,7 @@ function suggestedIndex(start,end) {
   let best=-1, bestScore=-Infinity;
   for(let i=start;i<end;i++) {
     const dl = allDls[i];
-    if (!validWorkSplit(dl)) continue;
+    if (!validWorkSplit(dl,i)) continue;
     const src = new Set(words(allDlSources[i]?.content || ""));
     const tokens = [...new Set(words(dl))];
     const overlap = tokens.filter(w=>src.has(w)).length;
@@ -1033,10 +1072,9 @@ function createDlRow(dl, index, absoluteIndex, suggested = false) {
   charCount.title = "Required range: 60 to 65 characters";
 
   meta.appendChild(charCount);
-  body.appendChild(text);
-  let adjustSplit = null;
-  if (outputMode === "smart") adjustSplit = renderSplitStages(body,text,meta,dl,index,absoluteIndex);
-  else body.appendChild(meta);
+  let splitControls = null;
+  if (outputMode === "smart") splitControls = renderSplitStages(body,text,meta,dl,index,absoluteIndex);
+  else body.append(text,meta);
 
   const copyBtn = document.createElement("button");
   copyBtn.className = "copy-btn";
@@ -1077,7 +1115,10 @@ function createDlRow(dl, index, absoluteIndex, suggested = false) {
   regen.textContent = "Retry"; regen.title = "Regenerate only this DL";
   regen.setAttribute("aria-label",`Regenerate DL ${index+1}`);
   regen.addEventListener("click",()=>regenerateDl(absoluteIndex,regen));
-  if (adjustSplit) actions.appendChild(adjustSplit);
+  if (splitControls) {
+    actions.appendChild(splitControls.toggle);
+    if (splitControls.adjust) actions.appendChild(splitControls.adjust);
+  }
   actions.append(edit,regen);
   if (outputMode === "normal") actions.appendChild(copyBtn);
   row.appendChild(actions);
@@ -1104,14 +1145,15 @@ function editDl(index, body, text, charCount, row) {
   cancel.type="button"; cancel.className="dl-action"; cancel.textContent="Cancel";
   controls.append(save,cancel);
   text.hidden = true;
-  body.insertBefore(editor,text);
+  if (row.classList.contains("smart-split-row")) body.appendChild(editor);
+  else body.insertBefore(editor,text);
   body.append(message,controls);
   row.classList.add("editing");
   function check() {
     const error = dlFormatError(editor.value,index);
     charCount.textContent = `${editor.value.length} chars`;
     charCount.className = "dl-count " + (editor.value.length>=60 && editor.value.length<=65 ? "ok" : "warn");
-    message.textContent = error || "Ready to save.";
+    message.textContent = `${editor.value.length} characters · ${error || "Ready to save."}`;
     save.disabled = Boolean(error);
   }
   function finish() { editingIndex=-1; renderResults(); }

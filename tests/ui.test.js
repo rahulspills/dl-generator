@@ -39,7 +39,7 @@ function setup(outputMode="normal",savedReview=null){
   for(const m of html.matchAll(/id="([^"]+)"/g))nodes[m[1]]=new Element();
   const storage=new Map([["dlHistoryV2",JSON.stringify([{id:"old",text:lines[6],chars:lines[6].length,createdAt:"2026-12-01T10:00:00Z",favorite:true}])],["dlStatsV2",JSON.stringify({total:42})],["dlThemePreset","dark"],["dlOutputMode",outputMode]]);
   if(savedReview) storage.set("dlDailySelectionV1",savedReview);
-  const document={body:new Element(),getElementById:id=>nodes[id]||null,querySelectorAll:()=>[],createElement:t=>new Element(t),createDocumentFragment:()=>new Element("fragment"),addEventListener(){}};
+  const document={body:new Element(),getElementById:id=>nodes[id]||null,querySelectorAll:()=>[],createElement:t=>new Element(t),createTextNode:t=>Object.assign(new Element("text"),{textContent:t}),createDocumentFragment:()=>new Element("fragment"),addEventListener(){}};
   const requests=[];let mode="normal";let clipboard="";const clipboardWrites=[];
   const context=vm.createContext({document,navigator:{clipboard:{writeText:async text=>{clipboard=text;clipboardWrites.push({text,at:Date.now()});}}},window:{isSecureContext:true},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval:()=>0,clearInterval(){},setTimeout,clearTimeout,AbortController,Intl,Date,Math,console,JSON,fetch:async(url,opts)=>{
     const payload=JSON.parse(opts.body);requests.push(payload);
@@ -47,6 +47,7 @@ function setup(outputMode="normal",savedReview=null){
   }});
   // Reuse the same conversion and split functions as the browser, without mounting the independent studio.
   context.convertTitleCase=require("../title-case.js").convertTitleCase;
+  context.findCaseReminders=require("../case-reminders.js").findCaseReminders;
   context.smartSplitOptions=require("../smart-split.js").smartSplitOptions;
   vm.runInContext(fs.readFileSync(require.resolve("../app.js"),"utf8"),context);
   return {nodes,document,requests,storage,context,clipboard:()=>clipboard,clipboardWrites,mode:m=>mode=m,eval:code=>vm.runInContext(code,context)};
@@ -430,11 +431,42 @@ test("compact breakdown retains both previews, accurate box count and single-row
   assert.equal(original.length,converted.length);
   assert.ok(parts.every(p=>p.length>=20&&p.length<=35));
   const badge=find("split-final-actions").children[0];
-  assert.equal(badge.textContent,"Valid · "+parts.join("").length+" in boxes");
+  assert.equal(badge.textContent,converted.length+" chars");
   assert.match(badge.title,/excluding the separating space/);
   const actions=find("dl-actions");
-  assert.deepEqual(actions.children.map(e=>e.textContent),["Adjust split (1/3)","Edit","Retry"]);
-  await actions.children[0].fire("click");
+  assert.deepEqual(actions.children.map(e=>e.textContent),["View Title Case","Adjust split (1/3)","Edit","Retry"]);
+  assert.equal(find("conversion-preview").hidden,true);
+  assert.ok(!find("conversion-preview").descendants().includes(find("split-original-head")));
+  assert.ok(!find("conversion-preview").descendants().includes(find("dl-text")));
+  await actions.children[0].fire("click");assert.equal(find("conversion-preview").hidden,false);
+  await actions.children[1].fire("click");
   assert.equal(s.requests.length,1);
-  assert.equal(s.nodes.dlList.children[0].descendants().find(e=>e.classList.contains("split-adjust")).textContent,"Adjust split (2/3)");
+  const revised=s.nodes.dlList.children[0];
+  assert.equal(revised.descendants().find(e=>e.classList.contains("split-adjust")).textContent,"Adjust split (2/3)");
+  assert.equal(revised.descendants().find(e=>e.classList.contains("conversion-preview")).hidden,false);
+});
+
+test("manual case hints are non-editable, original visible and both clipboard writes unchanged",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value="We provide iPhone support and AI training for businesses.";
+  await s.eval("generateDls()");
+  const original="We offer iPhone support and AI training for local businesses.";
+  s.eval("allDls[0]="+JSON.stringify(original)+";renderResults();");
+  const row=s.nodes.dlList.children[0];
+  const find=cls=>row.descendants().find(e=>e.classList.contains(cls));
+  const findAll=cls=>row.descendants().filter(e=>e.classList.contains(cls));
+  const hints=findAll("case-reminder-mark");
+  assert.deepEqual(hints.map(e=>e.textContent),["Iphone","Ai"]);
+  assert.equal(find("case-reminder-hints").textContent,"Remember: iPhone · AI");
+  assert.equal(find("dl-text").textContent,original);
+  assert.equal(find("dl-text").hidden,false);
+  assert.equal(find("conversion-preview").hidden,true);
+  assert.ok(hints.every(e=>e.tag==="span"));
+  const split=require("../smart-split.js").smartSplitOptions(require("../title-case.js").convertTitleCase(original))[0];
+  const values=findAll("split-value").map(e=>e.children.length?e.children.map(n=>n.textContent).join(""):e.textContent);
+  assert.deepEqual(values,[split.first,split.second]);
+  assert.deepEqual(findAll("split-box-label").map(e=>e.children[0].textContent),values.map(v=>v.length+"/35"));
+  await find("copy-both").fire("click");
+  assert.deepEqual(s.clipboardWrites.map(w=>w.text),[split.second,split.first]);
+  assert.equal(s.eval("allDls[0]"),original);
+  assert.equal(s.requests.length,1);
 });
