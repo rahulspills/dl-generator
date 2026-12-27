@@ -790,6 +790,8 @@ function dlFormatError(line, index = -1) {
     return "Use 60–65 characters.";
   if (!/^(We|Our) /.test(line)) return "Start with We or Our.";
   if (line !== line.trim() || /[\n\r\t"`]|\s{2,}/.test(line)) return "Use one plain line without extra spaces or quotes.";
+  if (outputMode === "smart" && !smartSplitOptions(convertTitleCase(line),line,true).length)
+    return "Use a natural split with 20–35 characters per box; keep compounds together.";
   const writingError = writingRuleError(line);
   if (writingError) return writingError;
   if (index !== -1 && allDlSources[index]) {
@@ -1095,7 +1097,7 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
   const title = protection.text;
   const state = splitStateFor(allDlIds[absoluteIndex], dl);
   if (state.finalTitle!==title) { state.copied.clear();state.finalTitle=title; }
-  const options = smartSplitOptions(title);
+  const options = smartSplitOptions(title, dl, true);
   if (state.choice >= options.length) state.choice = 0;
   const split = options[state.choice];
   const titleValid = title.length >= 60 && title.length <= 65;
@@ -1151,7 +1153,7 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
     const warning = document.createElement("p");
     warning.className = "split-warning";
     warning.textContent = titleValid
-      ? "No whole-word split fits 20–35 characters per box. Edit or Retry this DL."
+      ? "No whole-word split fits 20–35 characters per box without breaking a protected phrase. Edit or Retry this DL."
       : "Title Case changed the length outside 60–65 characters. Edit or Retry this DL.";
     body.append(warning,preview);
     return {toggle,adjust:null};
@@ -1232,7 +1234,9 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
 
 // Suggest valid splits from source vocabulary, independently of user selections.
 function validWorkSplit(text,index) {
-  return smartSplitOptions(convertTitleCase(text)).length > 0;
+  const origin = allDlSources[index];
+  const title = protectVerifiedCase(convertTitleCase(text),text,origin ? origin.header+" "+origin.content : "",personalCaseTerms,caseProtectionEnabled).text;
+  return smartSplitOptions(title,text,true).length > 0;
 }
 // Local suggestion, not an AI fact checker: prefer valid split and source vocabulary.
 function suggestedIndex(start,end) {
@@ -1411,7 +1415,7 @@ async function regenerateDl(index, button) {
   } finally { renderResults(); setBusy(false); }
 }
 
-function renderResults() {
+function renderResults(animate = false) {
   els.dlList.innerHTML = "";
   const visibleDls = allDls.slice(-10);
   const offset = allDls.length-visibleDls.length;
@@ -1421,7 +1425,11 @@ function renderResults() {
     ? `${allDls.length} DL${allDls.length === 1 ? "" : "s"}`
     : `${visibleDls.length} shown / ${allDls.length} saved`;
   const suggested = suggestedIndex(offset,allDls.length);
-  visibleDls.forEach((dl,index)=>els.dlList.appendChild(createDlRow(dl,index,offset+index,suggested===offset+index)));
+  visibleDls.forEach((dl,index)=>{
+    const row=createDlRow(dl,index,offset+index,suggested===offset+index);
+    if (animate) {row.classList.add("motion-enter");row.style.animationDelay=Math.min(index*35,140)+"ms";}
+    els.dlList.appendChild(row);
+  });
   updateControls();
 }
 
@@ -1450,13 +1458,14 @@ async function generateDls({ retry = false } = {}) {
     const ids = recordGeneratedDls(dls);
     const sources = dls.map(()=>({header,content}));
     // Keep valid old candidates when a same-source retry returns only some replacements.
-    const keep = retry && sameSource ? Math.min(count-dls.length,allDls.length) : 0;
-    const retainedDls = allDls.slice(0,keep), retainedIds = allDlIds.slice(0,keep), retainedSources = allDlSources.slice(0,keep);
+    const retain = retry && sameSource ? allDls.map((dl,i)=>i).filter(i=>!dlFormatError(allDls[i])).slice(0,Math.max(0,count-dls.length)) : [];
+    const keep = retain.length;
+    const retainedDls = retain.map(i=>allDls[i]), retainedIds = retain.map(i=>allDlIds[i]), retainedSources = retain.map(i=>allDlSources[i]);
     splitStates.clear();
     allDls = [...dls,...retainedDls];
     allDlIds = [...ids,...retainedIds];
     allDlSources = [...sources,...retainedSources];
-    renderResults();
+    renderResults(true);
     showWarnings(data.warnings);
     const partial = data.partial || dls.length<count;
     const provider = providerLabel(data.provider);
