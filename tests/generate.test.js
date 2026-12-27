@@ -4,15 +4,15 @@ const path = require.resolve('../api/generate.js');
 const source = "Our team provides community education, public outreach, accessible training, practical workshops, resource guides, local support, mentoring and information services.";
 const lines = [
 "We provide accessible training for members of our community today",
-"Our team delivers practical workshops for local community groups",
+"Our team runs practical workshops for local community members.",
 "We share resource guides to support learning across our community",
 "Our mentors offer practical guidance to local community members",
 "We provide public outreach services for local community members",
 "Our education programs support local people with useful guidance",
-"We offer information services for residents in our local community",
-"Our workshops provide useful learning opportunities for residents",
+"We offer information services for residents in our community hub",
+"Our workshops provide learning options for residents in the area",
 "We support community members through accessible resource guides",
-"Our local support services connect residents with useful information"
+"Our local support services connect residents with useful guides"
 ].map(s=>s.slice(0,65).trim());
 assert.ok(lines.every(s=>s.length>=60 && s.length<=65),JSON.stringify(lines.map(s=>[s,s.length])));
 function setup({llama=true,gemini=true,scenario,discoveryFailure,extraGemini=false,manyGemini=false,groq=false,selectedModel=true,baseOverride=""}){
@@ -210,7 +210,7 @@ test("Groq key stays on issuer host even with stale OpenRouter URL",async()=>{
   assert.equal(payload.max_completion_tokens,2048);
 });
 
-test("SmartSplit is only a prompt preference, not extra requests or rejection of otherwise valid DLs",async()=>{
+test("SmartSplit enforces valid natural boundaries and Normal retains its independent validation",async()=>{
   const {run,calls}=setup({scenario:()=>lines.join("\n")});
   const smart=await run(3,[],{body:{content:source,count:3,smartSplit:true}});
   assert.equal(smart.status,200);
@@ -304,4 +304,35 @@ test("classification survives partial generation without additional classificati
   const r=await run(3);
   assert.equal(r.status,200);assert.equal(r.body.partial,true);assert.deepEqual(r.body.sourceReview,["treatment","sexual"]);
   assert.deepEqual(r.body.dls,[lines[0]]);assert.ok(calls.filter(c=>!c.discovery).length<=3);
+});
+
+test("SmartSplit rejects unsafe candidates, retains valid ones, and repairs only missing DLs on either provider",async()=>{
+  const impossible="Our team delivers practical workshops for local community groups";
+  const filler="We provide iPhone support, AI training, workshops and more here.";
+  const {smartSplitOptions}=require("../smart-split");
+  const {convertTitleCase}=require("../title-case");
+  for(const mode of ["gemini","groq"]){
+    let attempts=0;
+    const {run,calls}=setup({groq:true,scenario:()=>++attempts===1?[impossible,filler,lines[0]].join("\n"):lines.slice(1).join("\n")});
+    const r=await run(3,[],{body:{content:source,count:3,mode,smartSplit:true}});
+    assert.equal(r.status,200);assert.deepEqual(r.body.dls,lines.slice(0,3));
+    assert.equal(attempts,2);assert.match(calls.filter(c=>!c.discovery)[1].body,/natural space near the middle/);
+    assert.ok(r.body.dls.every(line=>smartSplitOptions(convertTitleCase(line),line,true).length));
+  }
+  const {run}=setup({scenario:()=>impossible});
+  assert.deepEqual((await run(1,[],{body:{content:source,count:1,smartSplit:false}})).body.dls,[impossible]);
+  assert.equal((await run(1,[],{body:{content:source,count:1,smartSplit:true}})).status,422);
+});
+test("all SmartSplit counts 1–10 and both providers return only valid boxes",async()=>{
+  const {smartSplitOptions}=require("../smart-split");
+  const {convertTitleCase}=require("../title-case");
+  for(const mode of ["gemini","groq"]){
+    const {run,calls}=setup({groq:true,scenario:()=>lines.join("\n")});
+    for(let count=1;count<=10;count++){
+      const r=await run(count,[],{body:{content:source,count,mode,smartSplit:true}});
+      assert.equal(r.status,200);assert.equal(r.body.dls.length,count);
+      assert.ok(r.body.dls.every(line=>smartSplitOptions(convertTitleCase(line),line,true).length));
+    }
+    assert.equal(calls.filter(c=>!c.discovery).length,10);
+  }
 });
