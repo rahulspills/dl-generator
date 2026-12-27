@@ -424,3 +424,27 @@ test("breakroom clock and Have fun are siblings of the independent activities sc
   assert.match(css,/\.work-hub > \.hub-scroll\s*\{[^}]*flex:1 1 auto;[^}]*overflow-y:auto/);
   assert.match(css,/\.work-hub > \.hub-footer\s*\{[^}]*flex:0 0 auto/);
 });
+
+test("compact breakdown retains both previews, accurate box count and single-row actions",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value=source;
+  await s.eval("generateDls()");
+  assert.equal(s.nodes.resultCount.textContent,"3 DLs");
+  s.eval('allDls[0]="We offer local support and care to our community members today"; renderResults();');
+  const row=s.nodes.dlList.children[0];
+  const find=cls=>row.descendants().find(e=>e.classList.contains(cls));
+  assert.equal(find("split-original-head").textContent,"Before conversion");
+  assert.equal(find("split-converted-head").textContent,"Title Case · Before split");
+  const original=find("dl-text").textContent,converted=find("split-title").textContent;
+  const parts=row.descendants().filter(e=>e.classList.contains("split-value")).map(e=>e.textContent);
+  assert.equal(parts.join(" "),converted);
+  assert.equal(original.length,converted.length);
+  assert.ok(parts.every(p=>p.length>=20&&p.length<=35));
+  const badge=find("split-final-actions").children[0];
+  assert.equal(badge.textContent,"Valid · "+parts.join("").length+" in boxes");
+  assert.match(badge.title,/excluding the separating space/);
+  const actions=find("dl-actions");
+  assert.deepEqual(actions.children.map(e=>e.textContent),["Select best","Adjust split (1/3)","Edit","Retry"]);
+  await actions.children[1].fire("click");
+  assert.equal(s.requests.length,1);
+  assert.equal(s.nodes.dlList.children[0].descendants().find(e=>e.classList.contains("split-adjust")).textContent,"Adjust split (2/3)");
+});

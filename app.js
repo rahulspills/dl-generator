@@ -904,8 +904,8 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
   caption.appendChild(meta);
   body.insertBefore(caption,text);
   const titleHead = document.createElement("div");
-  titleHead.className = "split-stage-head";
-  titleHead.textContent = "Title Case · Before splitting";
+  titleHead.className = "split-stage-head split-converted-head";
+  titleHead.textContent = "Title Case · Before split";
   const titleText = document.createElement("p");
   titleText.className = "dl-text split-title";
   titleText.textContent = title;
@@ -918,11 +918,12 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
   titleHead.appendChild(titleMeta);
   body.append(titleHead,titleText);
   const finalHead = document.createElement("div");
-  finalHead.className = "split-stage-head";
+  finalHead.className = "split-stage-head split-final-head";
   finalHead.textContent = "Final split";
   const badge = document.createElement("span");
   badge.className = "dl-count " + (split ? "ok" : "warn");
-  badge.textContent = split ? "Valid · " + (split.first.length + split.second.length) + " chars" : "Needs adjustment";
+  badge.textContent = split ? "Valid · " + (split.first.length + split.second.length) + " in boxes" : "Needs adjustment";
+  if (split) badge.title = title.length + " characters before splitting; " + (split.first.length + split.second.length) + " characters across both boxes, excluding the separating space.";
   const finalActions = document.createElement("div");
   finalActions.className = "split-final-actions";
   finalActions.appendChild(badge);
@@ -981,7 +982,7 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
       els.dlList.scrollTop = scroll;
       setStatus("Split adjusted. Both boxes remain valid.", "success");
     });
-    body.appendChild(adjust);
+    return adjust;
   }
 }
 
@@ -1092,7 +1093,8 @@ function createDlRow(dl, index, absoluteIndex, suggested = false) {
 
   meta.appendChild(charCount);
   body.appendChild(text);
-  if (outputMode === "smart") renderSplitStages(body,text,meta,dl,index,absoluteIndex);
+  let adjustSplit = null;
+  if (outputMode === "smart") adjustSplit = renderSplitStages(body,text,meta,dl,index,absoluteIndex);
   else body.appendChild(meta);
 
   const copyBtn = document.createElement("button");
@@ -1128,11 +1130,11 @@ function createDlRow(dl, index, absoluteIndex, suggested = false) {
   const actions = document.createElement("div");
   actions.className = "dl-actions";
   const edit = document.createElement("button");
-  edit.type = "button"; edit.className = "dl-action"; edit.dataset.dlMutate = "";
+  edit.type = "button"; edit.className = "dl-action edit-action"; edit.dataset.dlMutate = "";
   edit.textContent = "Edit"; edit.setAttribute("aria-label",`Edit DL ${index+1}`);
   edit.addEventListener("click",()=>editDl(absoluteIndex,body,text,charCount,row));
   const regen = document.createElement("button");
-  regen.type = "button"; regen.className = "dl-action"; regen.dataset.dlMutate = "";
+  regen.type = "button"; regen.className = "dl-action retry-action"; regen.dataset.dlMutate = "";
   regen.textContent = "Retry"; regen.title = "Regenerate only this DL";
   regen.setAttribute("aria-label",`Regenerate DL ${index+1}`);
   regen.addEventListener("click",()=>regenerateDl(absoluteIndex,regen));
@@ -1148,7 +1150,9 @@ function createDlRow(dl, index, absoluteIndex, suggested = false) {
     select.title = "Choose a DL that fits both work boxes, or edit this DL first.";
   } else select.title = chosen ? "Undo selected DL" : "Select one final DL for this content";
   select.addEventListener("click",()=>chooseBest(absoluteIndex));
-  actions.append(select,edit,regen);
+  actions.appendChild(select);
+  if (adjustSplit) actions.appendChild(adjustSplit);
+  actions.append(edit,regen);
   if (outputMode === "normal") actions.appendChild(copyBtn);
   row.appendChild(actions);
 
@@ -1255,7 +1259,9 @@ function renderResults() {
   const offset = allDls.length-visibleDls.length;
   setDenseOutput(outputMode === "normal" && visibleDls.length >= 6);
   els.emptyState.hidden = visibleDls.length > 0;
-  els.resultCount.textContent = allDls.length ? `${visibleDls.length} shown / ${allDls.length} saved` : "0 DLs";
+  els.resultCount.textContent = visibleDls.length === allDls.length
+    ? `${allDls.length} DL${allDls.length === 1 ? "" : "s"}`
+    : `${visibleDls.length} shown / ${allDls.length} saved`;
   const suggested = suggestedIndex(offset,allDls.length);
   visibleDls.forEach((dl,index)=>els.dlList.appendChild(createDlRow(dl,index,offset+index,suggested===offset+index)));
   updateControls();

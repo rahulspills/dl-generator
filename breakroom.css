@@ -119,3 +119,12 @@
 @media(max-width:999px) {
   .work-hub > .hub-scroll { flex:0 1 auto;overflow:auto;max-height:65dvh; }
 }
+
+/* Keep the arcade's colour cues; use the workbench's flat controls elsewhere. */
+.work-hub .side-head .small-btn,.br-return,.br-toolbar .br-icon,.hub-footer .fun-link { border-color:var(--ui-stroke);background:var(--ui-control);color:var(--text);box-shadow:none;font-weight:650; }
+.work-hub .side-head .small-btn:hover,.br-return:hover,.br-toolbar .br-icon:hover,.hub-footer .fun-link:hover { background:var(--ui-control-hover);border-color:var(--ui-selection); }
+.br-surprise { background:#51448d;color:#fff;border-color:transparent;font-weight:650; }
+.br-surprise:hover:not(:disabled) { background:#6555a5;color:white;border-color:transparent; }
+.br-tile { background:var(--tile);border-color:#ffffff30;color:white; }
+.br-tile:hover:not(:disabled) { background:color-mix(in srgb,var(--tile) 86%,white);color:white;border-color:#ffffff80;transform:none; }
+.br-timer-shell .br-start:hover:not(:disabled) { background:#a4f4d3;color:#173b35; }
