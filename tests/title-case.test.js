@@ -103,6 +103,7 @@ test("studio controls operate locally and leave generator data untouched", async
   const context = vm.createContext({
     document: { getElementById: id => n[id], execCommand: () => false },
     navigator: { clipboard: { writeText: async text => { clipboard = text; } } },
+    ...require("../case-reminders.js"), personalCaseTerms:["ShopClues"],
     fetch: () => assert.fail("Studio must not call an API"),
   });
   vm.runInContext(fs.readFileSync(require.resolve("../title-case.js"), "utf8"), context);
@@ -120,6 +121,25 @@ test("studio controls operate locally and leave generator data untouched", async
   await n.titleCaseMinor.fire("change");
   await n.titleCaseConvert.fire("click");
   assert.equal(n.titleCaseInput.value, "Hello / A World\nAi And The Nasa");
+  // Switching from reference mode to smart mode restores the original input.
+  n.titleCaseSmart.checked = true;
+  await n.titleCaseSmart.fire("change");
+  await n.titleCaseConvert.fire("click");
+  assert.equal(n.titleCaseInput.value,"Hello / A World\nAI And The NASA");
+  assert.equal(n.titleCaseProtected.textContent,"Protected: AI · NASA");
+  n.titleCaseInput.value="AI and iPhone with ChatGPT, ShopClues and XYZ";
+  await n.titleCaseInput.fire("input");
+  await n.titleCaseConvert.fire("click");
+  assert.equal(n.titleCaseInput.value,"AI And iPhone With ChatGPT, ShopClues And Xyz");
+  assert.equal(n.titleCaseProtected.textContent,"Protected: AI · iPhone · ChatGPT · ShopClues");
+  assert.equal(n.titleCaseReview.textContent,"Review: XYZ");
+  await n.titleCaseCopy.fire("click");
+  assert.equal(clipboard,n.titleCaseInput.value);
+  assert.equal(n.titleCaseReview.hidden,false);
+  n.titleCaseSmart.checked=false;
+  await n.titleCaseConvert.fire("click");
+  assert.equal(n.titleCaseInput.value,"Ai And Iphone With Chatgpt, Shopclues And Xyz");
+  assert.equal(n.titleCaseReview.hidden,true);
   await n.titleCaseClear.fire("click");
   assert.equal(n.titleCaseCount.textContent, "0 characters");
   assert.equal(n.titleCaseCopy.disabled, true);

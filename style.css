@@ -2280,10 +2280,10 @@ button:disabled { opacity:.42; }
 body { --copy-both-ink:#fff; }
 body[data-theme="dark"],body[data-theme="ruby"],body[data-theme="ocean"] { --copy-both-ink:#131b25; }
 .smart-split-row .split-final-head { min-height:34px; }
-.smart-split-row .split-copy.copy-both,.manual-split-actions .split-copy.copy-both { min-width:112px;width:auto;min-height:35px;height:auto;padding:6px 12px;gap:7px;border-radius:8px;background:var(--ui-selection);color:var(--copy-both-ink);border:1px solid var(--ui-selection);box-shadow:none;justify-content:center; }
-.smart-split-row .split-copy.copy-both span,.manual-split-actions .split-copy.copy-both span { font-size:12px;font-weight:750;white-space:nowrap; }
-.smart-split-row .split-copy.copy-both:hover:not(:disabled),.manual-split-actions .split-copy.copy-both:hover:not(:disabled) { background:var(--ui-selection);filter:brightness(.92);color:var(--copy-both-ink); }
-.smart-split-row .split-copy.copy-both.split-copied,.manual-split-actions .split-copy.copy-both.split-copied { background:var(--ui-control);color:var(--success);border-color:var(--success); }
+.smart-split-row .split-copy.copy-both,.manual-split-boxes .split-copy.copy-both { min-width:112px;width:auto;min-height:35px;height:auto;padding:6px 12px;gap:7px;border-radius:8px;background:var(--ui-selection);color:var(--copy-both-ink);border:1px solid var(--ui-selection);box-shadow:none;justify-content:center; }
+.smart-split-row .split-copy.copy-both span,.manual-split-boxes .split-copy.copy-both span { font-size:12px;font-weight:750;white-space:nowrap; }
+.smart-split-row .split-copy.copy-both:hover:not(:disabled),.manual-split-boxes .split-copy.copy-both:hover:not(:disabled) { background:var(--ui-selection);filter:brightness(.92);color:var(--copy-both-ink); }
+.smart-split-row .split-copy.copy-both.split-copied,.manual-split-boxes .split-copy.copy-both.split-copied { background:var(--ui-control);color:var(--success);border-color:var(--success); }
 .workbench-tools-tabs { display:flex;gap:5px;border:1px solid var(--ui-stroke);background:var(--ui-control);padding:4px;border-radius:10px;margin-bottom:14px; }
 .workbench-tools-tabs button { flex:1;min-height:36px;border:1px solid transparent;box-shadow:none;background:transparent;font-weight:650;color:var(--text); }
 .workbench-tools-tabs button[aria-pressed="true"] { background:var(--ui-selection);color:var(--copy-both-ink);border-color:var(--ui-selection); }
@@ -2297,4 +2297,22 @@ body[data-theme="dark"],body[data-theme="ruby"],body[data-theme="ocean"] { --cop
 .manual-split-actions .small-btn { margin-right:auto;min-height:35px; }
 #manualSplitStatus[data-status="success"] { color:var(--success); }
 #manualSplitStatus[data-status="error"] { color:var(--danger); }
-@media(max-width:720px) { .smart-split-row .split-copy.copy-both,.manual-split-actions .split-copy.copy-both { min-height:40px; } }
+@media(max-width:720px) { .smart-split-row .split-copy.copy-both,.manual-split-boxes .split-copy.copy-both { min-height:40px; } }
+
+/* Smart Title Case and compact side-by-side clipboard action. */
+.smart-title-toggle { padding:8px 10px;margin:0 0 12px;border:1px solid var(--ui-stroke);border-radius:8px;background:var(--ui-control);line-height:1.45; }
+.smart-title-toggle strong { color:var(--text); }
+#titleCaseProtected,.studio-case-review { margin:0 0 6px;line-height:1.4;overflow-wrap:anywhere; }
+.title-case-dialog { container-type:inline-size; }
+.smart-split-row .split-final-head { min-height:19px; }
+.split-boxes.with-pair-copy { grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch; }
+.split-boxes.with-pair-copy > .copy-both { grid-column:1/-1;justify-self:end;width:auto; }
+@container (min-width:500px) {
+  .smart-split-row .split-boxes.with-pair-copy,.manual-split-boxes.with-pair-copy { grid-template-columns:repeat(2,minmax(0,1fr)) minmax(76px,auto); }
+  .smart-split-row .with-pair-copy > .copy-both,.manual-split-boxes.with-pair-copy > .copy-both { grid-column:3;align-self:stretch;justify-self:stretch;display:flex;flex-direction:column;gap:5px;min-width:76px;max-width:100px;width:auto;min-height:42px;padding:6px 8px; }
+  .split-boxes.with-pair-copy > .copy-both span { white-space:normal;text-align:center;line-height:1.25; }
+}
+@media (max-width:480px) {
+  .split-boxes.with-pair-copy { grid-template-columns:1fr; }
+  .split-boxes.with-pair-copy > .copy-both { grid-column:1;justify-self:stretch; }
+}

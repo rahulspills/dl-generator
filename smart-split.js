@@ -1,6 +1,6 @@
-// Local, lossless split of a 60–65 character title-cased DL at a whole-word boundary.
-function smartSplitOptions(text) {
-  if (typeof text !== "string" || text.length < 60 || text.length > 65 ||
+// Local lossless split; generation and manual Tools have intentionally separate ranges.
+function splitWithinRange(text, lower, upper) {
+  if (typeof text !== "string" || text.length < lower || text.length > upper ||
       text !== text.trim() || /[\r\n\t]|\s{2,}/.test(text)) return [];
   const connectors = /^(for|with|to|through|across|in|on|at|by|from|and|or|while|using|via|of|within|without|during)$/i;
   const weakEnding = /^(a|an|the|our|your|their|its|this|that|these|those|of|for|to|with|and|or|in|on|at|by|from|as)$/i;
@@ -23,4 +23,7 @@ function smartSplitOptions(text) {
     .map(({first, second, boundary}) => ({first, second, boundary}));
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { smartSplitOptions };
+function smartSplitOptions(text) { return splitWithinRange(text,60,65); }
+function manualSplitOptions(text) { return splitWithinRange(text,45,70); }
+
+if (typeof module !== "undefined" && module.exports) module.exports = { smartSplitOptions, manualSplitOptions };

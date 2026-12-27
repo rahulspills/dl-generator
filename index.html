@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css?v=tools-1" />
+  <link rel="stylesheet" href="style.css?v=smart-tools-2" />
   <link rel="stylesheet" href="breakroom.css?v=3" />
 </head>
 
@@ -422,12 +422,18 @@
       </label>
       <output id="titleCaseCount" for="titleCaseInput">0 characters</output>
     </div>
+    <label class="title-case-toggle smart-title-toggle">
+      <input id="titleCaseSmart" type="checkbox" checked />
+      <span><strong>Smart Title Case</strong> · protect verified brands and acronyms</span>
+    </label>
     <div class="title-case-actions">
       <button id="titleCaseConvert" class="primary-btn" type="button">Convert to Title Case</button>
       <button id="titleCaseCopy" class="small-btn copy-icon" type="button" aria-label="Copy title case text" title="Copy title case text"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
       <button id="titleCaseClear" class="small-btn" type="button">Clear</button>
     </div>
     <div id="titleCaseStatus" class="title-case-status" role="status" aria-live="polite"></div>
+    <div id="titleCaseProtected" class="case-protected-hints" hidden></div>
+    <div id="titleCaseReview" class="case-reminder-hints studio-case-review" hidden></div>
     <button id="sendToSplitter" class="small-btn tools-transfer" type="button">Use this text in DL Splitter →</button>
     </section>
     <section id="toolsSplitPanel" aria-label="Manual DL Splitter" hidden>
@@ -444,10 +450,10 @@
     </section>
   </dialog>
 
-  <script src="title-case.js?v=smart-split-1"></script>
-  <script src="smart-split.js?v=1"></script>
+  <script src="title-case.js?v=smart-tools-2"></script>
+  <script src="smart-split.js?v=2"></script>
   <script src="case-reminders.js?v=2"></script>
-  <script src="app.js?v=tools-1"></script>
+  <script src="app.js?v=smart-tools-2"></script>
   <script src="breakroom.js?v=1"></script>
 </body>
 </html>

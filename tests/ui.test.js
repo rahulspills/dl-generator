@@ -48,7 +48,7 @@ function setup(outputMode="normal",savedReview=null){
   // Reuse the same conversion and split functions as the browser, without mounting the independent studio.
   context.convertTitleCase=require("../title-case.js").convertTitleCase;
   Object.assign(context,require("../case-reminders.js"));
-  context.smartSplitOptions=require("../smart-split.js").smartSplitOptions;
+  Object.assign(context,require("../smart-split.js"));
   vm.runInContext(fs.readFileSync(require.resolve("../app.js"),"utf8"),context);
   return {nodes,document,requests,storage,context,clipboard:()=>clipboard,clipboardWrites,mode:m=>mode=m,eval:code=>vm.runInContext(code,context)};
 }
@@ -195,7 +195,7 @@ test("SmartSplit renders counts 1–10 and repeated generations with no extra cl
     for(const row of s.nodes.dlList.children) {
       assert.ok(row.descendants().some(e=>e.className==="dl-text"));
       // either validated split data or an informative warning, never a misleading result
-      const valid=row.descendants().some(e=>e.className==="split-boxes");
+      const valid=row.descendants().some(e=>e.classList.contains("split-boxes"));
       const warning=row.descendants().some(e=>e.className==="split-warning");
       assert.notEqual(valid,warning);
       for(const v of row.descendants().filter(e=>e.className==="split-value"))
@@ -554,7 +554,7 @@ test("manual splitter preserves exact case, checks both limits and copies separa
   n.manualSplitInput.value="Too short";
   await n.manualSplitInput.fire("input");
   assert.equal(find("copy-both"),undefined);
-  assert.match(n.manualSplitStatus.textContent,/60–65/);
+  assert.match(n.manualSplitStatus.textContent,/45–70/);
   n.manualSplitInput.value="A".repeat(61);
   await n.manualSplitInput.fire("input");
   assert.match(n.manualSplitStatus.textContent,/No valid whole-word split/);
@@ -590,4 +590,26 @@ test("partial retry keeps old valid candidates and only records newly generated 
   assert.equal(JSON.parse(s.storage.get("dlHistoryV2")).length,5);
   assert.match(s.nodes.statusMsg.textContent,/Kept 2 previous DLs/);
   assert.equal(s.requests.length,2);
+});
+
+test("expanded manual limits and compact copy action never change generated limits or clipboard text",async()=>{
+  const s=setup("smart");const n=s.nodes;
+  const result=n.manualSplitResult;
+  for(const total of [44,45,59,60,65,66,69,70,71]){
+    const a=Math.floor((total-1)/2); const text="A".repeat(a)+" "+"b".repeat(total-a-1);
+    n.manualSplitInput.value=text;await n.manualSplitInput.fire("input");
+    const boxes=result.descendants().find(e=>e.classList.contains("manual-split-boxes"));
+    if(total<45||total>70){assert.equal(boxes,undefined);assert.match(n.manualSplitStatus.textContent,/45–70/);continue;}
+    assert.equal(boxes.children.length,3);
+    assert.ok(boxes.children[2].classList.contains("copy-both"));
+    const values=boxes.children.slice(0,2).map(b=>b.descendants().find(e=>e.classList.contains("split-value")).textContent);
+    assert.equal(values.join(" "),text);
+    assert.ok(values.every(p=>p.length>=20&&p.length<=35));
+    if(total===70){await boxes.children[2].fire("click");assert.deepEqual(s.clipboardWrites.map(w=>w.text),[values[1],values[0]]);}
+  }
+  n.contentInput.value=source;await s.eval("generateDls()");
+  const row=s.nodes.dlList.children[0];
+  const boxes=row.descendants().find(e=>e.classList.contains("split-boxes"));
+  assert.ok(boxes.children[2].classList.contains("copy-both"));
+  assert.equal(s.requests.length,1);
 });

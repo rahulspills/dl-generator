@@ -29,12 +29,21 @@ if (typeof document !== "undefined") {
     const close = get("titleCaseClose");
     const input = get("titleCaseInput");
     const minor = get("titleCaseMinor");
+    const smart = get("titleCaseSmart");
+    const protectedNote = get("titleCaseProtected");
+    const reviewNote = get("titleCaseReview");
     const count = get("titleCaseCount");
     const convert = get("titleCaseConvert");
     const copy = get("titleCaseCopy");
     const clear = get("titleCaseClear");
     const status = get("titleCaseStatus");
 
+    let originalInput = null;
+    let previousConversion = null;
+    const clearNotes = () => {
+      protectedNote.textContent = reviewNote.textContent = "";
+      protectedNote.hidden = reviewNote.hidden = true;
+    };
     const refresh = () => {
       const n = input.value.length;
       count.textContent = n + (n === 1 ? " character" : " characters");
@@ -48,16 +57,35 @@ if (typeof document !== "undefined") {
     });
     close.addEventListener("click", () => dialog.close());
     dialog.addEventListener("close", () => open.focus());
-    input.addEventListener("input", refresh);
+    input.addEventListener("input", () => {
+      originalInput = previousConversion = null;
+      clearNotes(); refresh();
+    });
     minor.addEventListener("change", () => { status.textContent = ""; });
+    smart.addEventListener("change", () => { status.textContent = "Convert again to apply this option."; });
     convert.addEventListener("click", () => {
-      input.value = convertTitleCase(input.value, minor.checked);
+      // Reuse the unconverted input when switching modes, unless the user edited it.
+      if (originalInput===null || input.value!==previousConversion) originalInput=input.value;
+      let converted=convertTitleCase(originalInput,minor.checked);
+      clearNotes();
+      if (smart.checked) {
+        // This standalone option is independent of the main workbench toggle.
+        const personal=typeof personalCaseTerms!=="undefined" ? personalCaseTerms : [];
+        const result=protectVerifiedCase(converted,originalInput,"",personal);
+        converted=result.text;
+        const applied=[...new Set(result.changes.map(c=>c.expected))];
+        const uncertain=[...new Set(findCaseReminders(converted,originalInput,"",personal).map(c=>c.expected))];
+        if (applied.length) { protectedNote.textContent="Protected: "+applied.join(" · ");protectedNote.hidden=false; }
+        if (uncertain.length) { reviewNote.textContent="Review: "+uncertain.join(" · ");reviewNote.hidden=false; }
+      }
+      input.value=previousConversion=converted;
       refresh();
-      status.textContent = "Converted";
+      status.textContent = smart.checked ? "Smart Title Case converted" : "Converted";
     });
     clear.addEventListener("click", () => {
       input.value = "";
-      refresh();
+      originalInput = previousConversion = null;
+      clearNotes(); refresh();
       input.focus();
     });
     copy.addEventListener("click", async () => {

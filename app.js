@@ -964,16 +964,16 @@ function renderManualSplit() {
   const text=manualTools.input.value;
   manualTools.count.textContent=text.length+" characters";
   manualTools.result.innerHTML="";
-  const options=smartSplitOptions(text);
+  const options=manualSplitOptions(text);
   if (!options.length) {
-    manualReport(!text.length ? "60–65 characters · 20–35 per box." :
-      text.length<60||text.length>65 ? "Use 60–65 characters. No text will be truncated." :
+    manualReport(!text.length ? "45–70 characters · 20–35 per box." :
+      text.length<45||text.length>70 ? "Use 45–70 characters. No text will be truncated." :
       "No valid whole-word split. Use one line with single spaces and adjust the wording.","info");
     return;
   }
   if (manualChoice>=options.length) manualChoice=0;
   const split=options[manualChoice];
-  const boxes=document.createElement("div");boxes.className="split-boxes manual-split-boxes";
+  const boxes=document.createElement("div");boxes.className="split-boxes manual-split-boxes with-pair-copy";
   [split.first,split.second].forEach((part,i)=>{
     const box=document.createElement("div");box.className="split-box";
     const label=document.createElement("div");label.className="split-box-label";label.textContent="Box "+(i+1);
@@ -989,8 +989,9 @@ function renderManualSplit() {
     next.addEventListener("click",()=>{if(pairCopyInProgress)return;manualChoice=(manualChoice+1)%options.length;manualCopyState={copied:new Set()};renderManualSplit();});
     actions.appendChild(next);
   }
-  actions.appendChild(splitCopyButton([split.first,split.second],"manualBoth",manualCopyState,"Copy both manual split boxes",true,manualReport));
-  manualTools.result.append(boxes,actions);
+  boxes.appendChild(splitCopyButton([split.first,split.second],"manualBoth",manualCopyState,"Copy both manual split boxes",true,manualReport));
+  manualTools.result.appendChild(boxes);
+  if (options.length>1) manualTools.result.appendChild(actions);
   manualReport("Valid split · exact original spelling preserved.","success");
 }
 function resetManualSplit() {manualChoice=0;manualCopyState={copied:new Set()};renderManualSplit();}
@@ -1065,13 +1066,6 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
   const finalActions = document.createElement("div");
   finalActions.className = "split-final-actions";
   finalActions.appendChild(badge);
-  if (split) {
-    finalActions.appendChild(splitCopyButton(
-      [split.first, split.second],
-      "box-both:" + split.boundary, state,
-      "Copy both split boxes of DL " + (index+1), true
-    ));
-  }
   // One count in the card header, individual limits remain on both boxes.
   finalHead.appendChild(finalActions);
   body.appendChild(finalHead);
@@ -1085,7 +1079,7 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
     return {toggle,adjust:null};
   }
   const boxes = document.createElement("div");
-  boxes.className = "split-boxes";
+  boxes.className = "split-boxes with-pair-copy";
   [split.first, split.second].forEach((part, i) => {
     const box = document.createElement("div");
     box.className = "split-box";
@@ -1132,6 +1126,7 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
     }
     boxes.appendChild(box);
   });
+  boxes.appendChild(splitCopyButton([split.first,split.second],"box-both:"+split.boundary,state,"Copy both split boxes of DL "+(index+1),true));
   body.append(boxes,preview);
   if (options.length > 1) {
     const adjust = document.createElement("button");

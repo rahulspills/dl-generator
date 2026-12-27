@@ -48,3 +48,18 @@ test("never truncates or splits words; rejects impossible and out-of-range resul
   assert.equal(convertTitleCase(expands).length,66);
   assert.deepEqual(smartSplitOptions(convertTitleCase(expands)),[]);
 });
+
+test("manual splitter supports every boundary 45–70, without relaxing generated DLs",()=>{
+  const {manualSplitOptions}=require("../smart-split.js");
+  for(let total=44;total<=71;total++){
+    for(let a=1;a<total-1;a++){
+      const b=total-a-1;
+      const text="A".repeat(a)+" "+"B".repeat(b);
+      const valid=a>=20&&a<=35&&b>=20&&b<=35;
+      const manual=manualSplitOptions(text);
+      assert.equal(manual.length,valid&&total>=45&&total<=70?1:0);
+      assert.equal(smartSplitOptions(text).length,valid&&total>=60&&total<=65?1:0);
+      for(const s of manual)assert.equal(s.first+" "+s.second,text);
+    }
+  }
+});
