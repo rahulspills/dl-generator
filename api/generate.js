@@ -313,7 +313,7 @@ async function fetchJson(url, options, deadline, limit = REQUEST_TIMEOUT_MS) {
 
 function diagnostic(provider, phase, error, model) {
   console.warn("dl-generator", JSON.stringify({ provider, phase, model: model || undefined,
-    code: error?.code || "unexpected", status: error?.status || undefined, validation: error?.validation || undefined }));
+    code: error?.code || "unexpected", status: error?.status || undefined, validation: error?.validation || undefined, candidateLengths:error?.candidateLengths || undefined }));
 }
 
 function cleanGeneratedLine(line) {
@@ -568,7 +568,7 @@ ${JSON.stringify({header,content:compactPromptSource(content),avoid:previous.sli
 function buildCloudflarePrompt({header,content,count,previous,feedback,replace,smartSplit,urlSource,nearMisses=[]}) {
   return `Write ${count} distinct English DLs using only SOURCE data.
 - Start We or Our. Aim for 62–63 characters; each line MUST be 60–65 including spaces and punctuation. Count silently. Use natural active phrasing and different angles; no bullets, labels, quotes, explanations, superlatives, redundancy or filler; no here, today, now or as well after and more/and others.
-- Header guides relevance, not facts. Preserve subject, facts, tense, scope, negation, qualifications and counterfactual meaning. No invented numbers, benefits, causality, availability or promises. Verify prices, delivery, returns, warranties, certifications and affiliations explicitly. Preserve exact brand/proper-name spelling.
+- Header guides relevance, not facts. Preserve subject, facts, tense, scope, negation, qualifications and counterfactual meaning. No invented numbers, benefits, causality, availability or promises. Verify prices, delivery, returns, warranties, certifications and affiliations explicitly. Preserve exact brand/proper-name spelling. Never expand a general category into specific examples, e.g. vehicle models does not imply sedans or SUVs; only name examples actually stated.
 - Never repeat any word, including small words or hyphenated components (ignore case). No comma before and; keep necessary commas.
 - For a long genuine list, name 2–3 varied items and end with and more (products/services/activities), and others (people), or a fitting and other phrase. Only if further entries are explicit; never imply unlisted entries. For bare lists, use neutral wording, no invented adjectives or claims. Never pad the ending; don't force lists.
 - Independently classify ONLY the website source (header/content): first line SOURCE_REVIEW: NONE or comma-separated applicable codes: MEDICAL (specific disease/condition), TREATMENT (specific treatment/procedure/therapy/medication), SEXUAL (sexual content/health), HUNTING (animal hunting/equipment, not job/treasure hunting). Use context, not keywords; no unrelated categories.
@@ -661,7 +661,7 @@ async function discoverUncached(provider, key, deadline) {
   throw lastError || Object.assign(new Error("No model"), { code: "unavailable" });
 }
 
-async function callProvider(provider, key, base, model, prompt, deadline) {
+async function callProvider(provider, key, base, model, prompt, deadline, requested=3) {
   consumeProviderBudget(provider);
   const quota = await reserveSharedQuota("provider:"+provider, [
     [60, providerMinuteLimit(provider)],
@@ -673,7 +673,7 @@ async function callProvider(provider, key, base, model, prompt, deadline) {
     const base="https://api.cloudflare.com/client/v4/accounts/"+process.env.CLOUDFLARE_ACCOUNT_ID+"/ai";
     const messages=[{role:"system",content:system},{role:"user",content:prompt}];
     if(model===CF_MODELS[0]){
-      const data=await fetchJson(base+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model,messages,temperature:0.45,max_tokens:2048,reasoning_effort:"low"})},deadline,CLOUDFLARE_TIMEOUT_MS);
+      const data=await fetchJson(base+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model,messages,temperature:0.45,max_tokens:requested>=5?3072:2048,reasoning_effort:"low"})},deadline,CLOUDFLARE_TIMEOUT_MS);
       return data.choices?.[0]?.message?.content || "";
     }
     const data=await fetchJson(base+"/run/"+model,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({messages,temperature:0.4,max_tokens:1200,chat_template_kwargs:{enable_thinking:false}})},deadline,CLOUDFLARE_TIMEOUT_MS);
@@ -730,6 +730,17 @@ function repairCloudflareLength(line) {
   if(line.length===66 && line.endsWith(".")) return line.slice(0,-1);
   return line;
 }
+function unsupportedCloudflareExamples(line,content) {
+  // Conservative check for clearly enumerated examples whose last two items both
+  // lack any source vocabulary. Does not try to prove arbitrary paraphrases.
+  const pair=line.match(/,\s*([\p{L}\p{N} -]{1,38})\s+and\s+([\p{L}\p{N} -]{1,38})[.!]?$/iu);
+  if(!pair)return false;
+  const words=text=>String(text).toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+  const sourceWords=new Set(words(content).map(w=>w.replace(/s$/,"")));
+  const items=pair.slice(1).map(words);
+  if(items.some(a=>a.length===0||a.length>3||a.some(w=>["more","others","other","the","a","an","to","for","with","from","in","of","on","is","are","we","our"].includes(w))))return false;
+  return items.every(a=>a.every(w=>!sourceWords.has(w.replace(/s$/,""))));
+}
 function collectValid(raw, accepted, previous, content, count, smartSplit, options={}) {
   const feedback = new Set();
   for (const candidate of parseGeneratedText(raw)) {
@@ -743,6 +754,10 @@ function collectValid(raw, accepted, previous, content, count, smartSplit, optio
       feedback.add(error);
       if(options.nearMisses && options.nearMisses.length<3 && /^(We|Our)\s/.test(line) && line.length>=45 && line.length<=80 && (line.length<60 || line.length>65))
         options.nearMisses.push({text:line,length:line.length});
+      continue;
+    }
+    if(options.localLengthRepair && unsupportedCloudflareExamples(line,content)){
+      feedback.add("Unsupported source examples: use only explicitly named examples from the source.");
       continue;
     }
     if (smartSplit && !smartSplitOptions(convertTitleCase(line), line, true).length) {
@@ -879,9 +894,9 @@ module.exports = async function handler(req, res) {
       const maxCalls = provider==="cloudflare"?3:provider === "llama" ? MAX_LLAMA_CALLS : MAX_GEMINI_CALLS;
       const callCeiling=keys.cloudflare && remainingProviders ? MAX_TOTAL_CALLS-remainingProviders : MAX_TOTAL_CALLS;
       for (let attempt = 0; attempt < maxCalls && calls < callCeiling && Date.now() < providerDeadline && models.length; attempt++) {
-        // A third Cloudflare call is allowed only for progress or an untried fallback.
+        // A third Cloudflare call is allowed only for progress, a targeted length repair, or an untried fallback.
         if(provider==="cloudflare" && attempt>=2 && (providerDeadline-Date.now()<4000 ||
-          (!previousYield && (attempted.has(modelKey(models[cursor % models.length])) || models.length<2)))) break;
+          (!previousYield && !nearMisses.length && (attempted.has(modelKey(models[cursor % models.length])) || models.length<2)))) break;
         const model = models[cursor % models.length];
         attempted.add(modelKey(model));
         const missing = count - accepted.length;
@@ -894,7 +909,7 @@ module.exports = async function handler(req, res) {
           const prompt = promptBuilder({header,content:sourceContent,count:requested,previous:[...previous,...accepted],feedback,replace:body.replace,smartSplit:body.smartSplit === true,urlSource,nearMisses});
           // Reserve a little time for a different model if the first call stalls.
           const callDeadline=provider==="cloudflare" && attempt===0 && models.length>1 && providerDeadline-Date.now()>10000?providerDeadline-5000:providerDeadline;
-          const raw = await callProvider(provider,keys[provider],plan.base,model,prompt,callDeadline);
+          const raw = await callProvider(provider,keys[provider],plan.base,model,prompt,callDeadline,requested);
           const review = extractSourceReview(raw);
           if (review !== null) sourceReview = normalizeSourceReview([...(sourceReview || []),...review]);
           if (linkMode) {
@@ -928,7 +943,7 @@ module.exports = async function handler(req, res) {
             used.add(provider);
             workingModels.set(provider,model);
             if (mode === "auto" && provider!=="cloudflare") lastWorkingProvider = provider;
-          } else { failures.push("validation"); diagnostic(provider,"validation",{code:"no_valid_lines",validation:safeValidationReasons(feedback)},model); if(!(provider==="cloudflare" && attempt===0 && model===CF_MODELS[0] && nearMisses.length)) cursor++; }
+          } else { failures.push("validation"); diagnostic(provider,"validation",{code:"no_valid_lines",validation:safeValidationReasons(feedback),candidateLengths:parseGeneratedText(raw).filter(line=>/^(We|Our)\s/.test(line)).slice(0,14).map(line=>line.length)},model); if(!(provider==="cloudflare" && attempt===0 && model===CF_MODELS[0] && nearMisses.length)) cursor++; }
           if (accepted.length === count) return res.status(200).json({dls:accepted,provider:[...used].join(" + "),sourceReview,...sourceFields});
         } catch (error) {
           failures.push(error.code || "upstream");

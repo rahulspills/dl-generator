@@ -518,3 +518,13 @@ test("Cloudflare counts 1–10 validate SmartSplit and retain source review",asy
   }
   assert.equal(calls.length,10);
 });
+
+test("Cloudflare rejects unsupported examples in generic source description",async()=>{
+  const content="Our videos explain how to install ReFace products on several vehicle models. We publish dashboard faceplate replacement tutorials.";
+  const invented="We cover ReFace compatibility across sedans, SUVs and coupes.";
+  const valid="We publish tutorials showing vehicle dashboard faceplate swaps.";
+  assert.ok(invented.length>=60&&invented.length<=65);
+  const {run}=setup({cloudflare:true,scenario:()=> "SOURCE_REVIEW: NONE\n"+invented+"\n"+valid});
+  const r=await run(1,[],{body:{content,count:1,mode:"cloudflare"}});
+  assert.equal(r.status,200);assert.deepEqual(r.body.dls,[valid]);
+});
