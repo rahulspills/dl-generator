@@ -726,3 +726,22 @@ test("Motion follows generation busy state and animates new result cards",async(
   assert.ok(s.nodes.dlList.children[0].classList.contains("motion-enter"));
   assert.equal(s.document.body.classList.contains("generation-active"),false);
 });
+
+test("URL mode requires header, preserves manual draft, sends source link and shows extracted source",async()=>{
+  const s=setup(),n=s.nodes;s.context.URL=URL;
+  n.contentInput.value=source;
+  await n.linkContentMode.fire("click");
+  assert.equal(n.contentInput.hidden,true);assert.equal(n.websiteUrl.disabled,false);
+  n.websiteUrl.value="https://example.com/services#details";
+  await s.eval("generateDls()");assert.equal(s.requests.length,0);assert.match(n.statusMsg.textContent,/header/i);
+  n.headerInput.value="Services";await n.headerInput.fire("input");
+  const requests=[];
+  s.context.fetch=async(_url,opts)=>{requests.push(JSON.parse(opts.body));return Response.json({dls:lines.slice(0,3),sourceReview:["medical"],urlSource:{text:source,title:"Service page"}});};
+  await s.eval("generateDls()");
+  assert.equal(requests[0].url,n.websiteUrl.value);assert.equal(requests[0].content,"");
+  assert.equal(n.urlExtractPreview.hidden,false);assert.equal(n.urlExtractText.textContent,source);
+  assert.match(n.sourceReview.children[0].className,/medical/);
+  await n.manualContentMode.fire("click");
+  assert.equal(n.contentInput.value,source);assert.equal(n.contentInput.hidden,false);assert.equal(n.urlExtractPreview.hidden,true);
+  assert.equal(n.sourceReview.children[0].textContent,"AI review on Generate");
+});

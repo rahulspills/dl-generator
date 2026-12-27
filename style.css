@@ -2506,3 +2506,17 @@ body[data-theme="pastel"] { color-scheme:light; }
 body:not([data-theme="pastel"]) { color-scheme:dark; }
 .theme-option-row select { background:var(--input-bg);color:var(--text);border:1px solid var(--ui-stroke);border-radius:6px; }
 .theme-option-row select option { background:var(--solid-panel);color:var(--text); }
+
+/* Smart URL-to-DL: same compact workbench controls, no extra page. */
+.source-mode {display:grid;grid-template-columns:1fr 1fr;gap:3px;width:100%;padding:3px;}
+.source-mode .count-btn {min-width:0;min-height:32px;font-size:12px;white-space:normal;}
+#urlSourceField[hidden],#urlExtractPreview[hidden],#contentInput[hidden],#contentCharCount[hidden] {display:none!important;}
+body[data-input-mode="url"] .header-field {display:block!important;}
+body[data-input-mode="url"] .header-field summary {pointer-events:none;list-style:none;}
+body[data-input-mode="url"] .header-field summary::-webkit-details-marker {display:none;}
+#websiteUrl {width:100%;min-height:42px;font-size:14px;border:1px solid var(--ui-stroke);border-radius:10px;}
+#websiteUrl:focus {border-color:var(--ui-selection);}
+.url-source-hint {font-size:11px;color:var(--muted);line-height:1.5;margin:7px 0;}
+#urlExtractPreview {padding:8px;border:1px solid var(--ui-stroke);border-radius:10px;}
+#urlSourceInfo {cursor:pointer;font-size:12px;font-weight:650;overflow-wrap:anywhere;}
+#urlExtractText {white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;font:inherit;font-size:12px;color:var(--muted);margin:8px 0 0;}

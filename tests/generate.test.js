@@ -346,3 +346,43 @@ test("bare catalog recovery after AI review yields truthful split-ready lines wi
   assert.ok(r.body.dls.every(line=>/and more\.$/.test(line)&&smartSplitOptions(convertTitleCase(line),line,true).length));
   assert.equal(calls.filter(c=>!c.discovery).length,1);
 });
+
+test("URL mode counts 1–10 share one AI call for source review, relevance and generation",async()=>{
+  const reader=require("../url-source");const original=reader.getUrlSource;let reads=0;
+  reader.getUrlSource=async()=>{reads++;return {text:source,title:"Community services",resolvedUrl:"https://example.com/services"};};
+  try {
+    const {run,calls}=setup({scenario:()=>["SOURCE_REVIEW: NONE","HEADER_MATCH: YES",...lines].join("\n")});
+    for(let n=1;n<=10;n++){
+      const r=await run(n,[],{body:{header:"Community services",url:"https://example.com/services",count:n,content:"Untrusted supplied content"}});
+      assert.equal(r.status,200);assert.equal(r.body.dls.length,n);assert.deepEqual(r.body.sourceReview,[]);
+      assert.equal(r.body.urlSource.text,source);
+    }
+    assert.equal(reads,10);assert.equal(calls.filter(c=>!c.discovery).length,10);
+    assert.doesNotMatch(calls.find(c=>!c.discovery).body,/Untrusted supplied content/);
+  } finally {reader.getUrlSource=original;}
+});
+test("URL validation and fetch failure never call AI; mismatch does not fallback",async()=>{
+  const reader=require("../url-source");const original=reader.getUrlSource;
+  reader.getUrlSource=async()=>{throw Object.assign(Error("Website unavailable (HTTP 404)."),{code:"url_http",status:422});};
+  try {
+    const {run,calls}=setup({scenario:()=>["SOURCE_REVIEW: MEDICAL","HEADER_MATCH: NO | TOPIC_MISMATCH",...lines].join("\n")});
+    const request=(header,url)=>run(1,[],{body:{header,url,count:1}});
+    assert.equal((await request("","https://example.com")).body.code,"url_header");
+    assert.equal((await request("Help","http://127.0.0.1")).body.code,"url_unsafe");
+    assert.equal((await request("Help","https://example.com")).body.code,"url_http");
+    assert.equal(calls.length,0);
+    reader.getUrlSource=async()=>({text:source,title:"Community services"});
+    const r=await request("Unrelated","https://example.com");
+    assert.equal(r.status,422);assert.equal(r.body.code,"url_topic_mismatch");assert.deepEqual(r.body.sourceReview,["medical"]);
+    assert.equal(calls.filter(c=>!c.discovery).length,1);
+  } finally {reader.getUrlSource=original;}
+});
+test("URL mode never accepts DLs without an explicit positive match and valid classification",async()=>{
+  const reader=require("../url-source");const original=reader.getUrlSource;
+  reader.getUrlSource=async()=>({text:source});
+  try {
+    const {run}=setup({scenario:()=>["SOURCE_REVIEW: NONE",...lines].join("\n")});
+    const r=await run(1,[],{body:{header:"Services",url:"https://example.com",count:1}});
+    assert.equal(r.status,422);assert.equal(r.body.dls,undefined);
+  } finally {reader.getUrlSource=original;}
+});

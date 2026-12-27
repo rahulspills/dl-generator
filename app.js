@@ -93,6 +93,39 @@ const els = {
   presetButtons: Array.from(document.querySelectorAll("[data-seconds]"))
 };
 
+let inputMode = "manual";
+const urlField=document.getElementById("websiteUrl");
+let urlPreviewKey=null;
+function sourceInputReady(){return inputMode==="url" ? Boolean(urlField.value.trim()&&els.header.value.trim()) : els.content.value.trim().length>=20;}
+function setInputMode(mode){
+  if(isBusy||pairCopyInProgress||editingIndex!==-1)return;
+  inputMode=mode==="url"?"url":"manual";
+  const linked=inputMode==="url";
+  document.body.setAttribute("data-input-mode",inputMode);
+  for(const [id,active] of [["manualContentMode",!linked],["linkContentMode",linked]]){
+    const button=document.getElementById(id);button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));
+  }
+  const headerDetails=document.getElementById("headerDetails");
+  if(linked)headerDetails.open=true;
+  document.getElementById("headerSummaryText").textContent=linked?"Header (required)":"Add header (optional)";
+  els.header.required=linked;
+  document.getElementById("sourceFieldLabel").textContent=linked?"Website link":"Website content";
+  document.getElementById("sourceFieldLabel").setAttribute("for",linked?"websiteUrl":"contentInput");
+  document.getElementById("urlSourceField").hidden=!linked;
+  els.content.hidden=linked;
+  document.getElementById("contentCharCount").hidden=linked;
+  const paste=document.getElementById("pasteContentBtn");
+  paste.title=linked?"Replace website link from clipboard":"Replace website content from clipboard";
+  paste.setAttribute("aria-label",paste.title);
+  invalidateSourceReview();updateControls();
+}
+function showUrlSource(payload,source){
+  if(!payload.url||!source||sourceReviewKey(payload.header,payload.content,payload.url)!==currentSourceReviewKey())return;
+  urlPreviewKey=currentSourceReviewKey();
+  document.getElementById("urlExtractPreview").hidden=false;
+  document.getElementById("urlSourceInfo").textContent=(source.title||"Extracted page")+(source.truncated?" · excerpt":"");
+  document.getElementById("urlExtractText").textContent=source.text||"";
+}
 let selectedCount = 3;
 let isCustomCount = false;
 let allDls = [];
@@ -762,7 +795,8 @@ function updateControls() {
   els.modelMode.disabled = locked;
   els.outputMode.disabled = locked;
   caseSettings.enabled.disabled=caseSettings.input.disabled=caseSettings.add.disabled=locked;
-  els.retryBatchBtn.disabled = locked || els.content.value.trim().length<20;
+  els.retryBatchBtn.disabled = locked || !sourceInputReady();
+  for(const id of ["manualContentMode","linkContentMode","websiteUrl"]) document.getElementById(id).disabled=locked;
   els.clearBtn.disabled = locked;
   els.copyAllBtn.disabled = locked || !allDls.length;
   [...els.presetCountButtons,els.customCountBtn,els.customCountInput,els.customMinusBtn,
@@ -781,12 +815,12 @@ const SOURCE_REVIEW_ICONS={
 };
 const SOURCE_REVIEW_LABELS={medical:"Medical condition",treatment:"Specific medical treatment",sexual:"Sexual-related content",hunting:"Hunting-related content"};
 let sourceReviewState=null;
-function sourceReviewKey(header,content){return JSON.stringify([String(header??"").trim(),String(content??"").trim()]);}
-function currentSourceReviewKey(){return sourceReviewKey(els.header.value,els.content.value);}
+function sourceReviewKey(header,content,url){return JSON.stringify([String(header??"").trim(),url?"url":"manual",String(url||content||"").trim()]);}
+function currentSourceReviewKey(){return sourceReviewKey(els.header.value,els.content.value,inputMode==="url"?urlField.value:"");}
 function renderSourceReview(){
   const review=document.getElementById("sourceReview");
   review.innerHTML="";
-  const content=els.content.value.trim();
+  const content=inputMode==="url"?urlField.value.trim():els.content.value.trim();
   review.hidden=!content;
   if(!content)return;
   const state=sourceReviewState?.key===currentSourceReviewKey()?sourceReviewState:null;
@@ -814,11 +848,16 @@ function renderSourceReview(){
   }
 }
 function invalidateSourceReview(){
+  if(urlPreviewKey!==currentSourceReviewKey()){
+    urlPreviewKey=null;
+    document.getElementById("urlExtractPreview").hidden=true;
+    document.getElementById("urlExtractPreview").open=false;
+  }
   if(sourceReviewState?.key!==currentSourceReviewKey())sourceReviewState=null;
   renderSourceReview();
 }
 function applySourceReview(payload,value,pending=false){
-  const key=sourceReviewKey(payload.header,payload.content);
+  const key=sourceReviewKey(payload.header,payload.content,payload.url);
   if(key!==currentSourceReviewKey())return;
   const categories=normalizeSourceReview(value);
   // Missing data on retries never erases an already-reviewed unchanged source.
@@ -869,7 +908,7 @@ function canGenerate() {
 async function requestDls(payload) {
   applySourceReview(payload,null,true);
   const controller = new AbortController();
-  const timer = setTimeout(()=>controller.abort(),36000);
+  const timer = setTimeout(()=>controller.abort(),payload.url?46000:36000);
   try {
     const response = await fetch("/api/generate", {
       method:"POST", headers:{"Content-Type":"application/json"},
@@ -877,6 +916,7 @@ async function requestDls(payload) {
     });
     const data = await response.json().catch(()=>({}));
     applySourceReview(payload,data.sourceReview);
+    showUrlSource(payload,data.urlSource);
     if (!response.ok) {
       if (response.status === 429) {
         retryReason = data.code || "";
@@ -1448,6 +1488,7 @@ async function regenerateDl(index, button) {
     if (replacement===original || dlFormatError(replacement,index)) throw new Error("No distinct replacement was returned. Your original DL was kept.");
     splitStates.delete(allDlIds[index]);
     allDls[index]=replacement;
+    if(data.urlSource?.text)allDlSources[index]={...source,content:data.urlSource.text};
     allDlIds[index]=recordGeneratedDls([replacement])[0];
     showWarnings(data.warnings);
     setStatus(providerLabel(data.provider) ? `DL regenerated · ${providerLabel(data.provider)}.` : "DL regenerated.","success");
@@ -1477,11 +1518,17 @@ function renderResults(animate = false, animatedIndex = -1) {
 async function generateDls({ retry = false } = {}) {
   if (!canGenerate()) return;
   const header = els.header.value.trim();
-  const content = els.content.value.trim();
-  const sameSource = allDlSources.length>0 && allDlSources.every(src=>src.header===header&&src.content===content);
+  const url=inputMode==="url"?urlField.value.trim():"";
+  const content = inputMode==="url"?"":els.content.value.trim();
+  const sameSource = allDlSources.length>0 && allDlSources.every(src=>src.header===header&&(inputMode==="url"?src.url===url:!src.url&&src.content===content));
   const previous = retry && sameSource ? allDls.slice(-500) : [];
   const count = selectedCount;
-  if (!content || content.length < 20) {
+  if(inputMode==="url"){
+    if(!header){setStatus("Enter a header for Website Link mode.","error");els.header.focus();return;}
+    try {const parsed=new URL(url);if(!["https:","http:"].includes(parsed.protocol)||url.length>2048)throw Error();}
+    catch {setStatus("Enter a complete public website link (https:// or http://).","error");urlField.focus();return;}
+  }
+  if (inputMode==="manual" && (!content || content.length < 20)) {
     setStatus("Please add at least 20 characters of content before generating DLs.","error");
     return;
   }
@@ -1490,14 +1537,14 @@ async function generateDls({ retry = false } = {}) {
   }
   setBusy(true);
   if (!allDls.length) renderLoadingSkeleton();
-  setStatus(retry ? "Retrying generation..." : "Generating...", "info");
+  setStatus(url ? "Reading website and generating DLs…" : retry ? "Retrying generation..." : "Generating...", "info");
   showWarnings([]);
   try {
-    const data = await requestDls({header,content,count,previous});
+    const data = await requestDls({header,content,count,previous,...(url?{url}:{})});
     const dls = data.dls.filter(line=>!previous.includes(line));
     if (!dls.length) throw new Error("No new valid DLs were returned.");
     const ids = recordGeneratedDls(dls);
-    const sources = dls.map(()=>({header,content}));
+    const sources = dls.map(()=>({header,content:data.urlSource?.text||content,...(url?{url}:{})}));
     // Keep valid old candidates when a same-source retry returns only some replacements.
     const retain = retry && sameSource ? allDls.map((dl,i)=>i).filter(i=>!dlFormatError(allDls[i])).slice(0,Math.max(0,count-dls.length)) : [];
     const keep = retain.length;
@@ -1555,33 +1602,39 @@ function clearCurrentContent() {
   allDlSources = [];
   els.content.value = "";
   els.header.value = "";
-  document.getElementById("headerDetails").open = false;
+  urlField.value="";
+  document.getElementById("headerDetails").open = inputMode==="url";
   updateContentCharCount();
   showWarnings([]);
   setStatus("Cleared.", "success");
   renderResults();
-  els.content.focus();
+  (inputMode==="url"?urlField:els.content).focus();
 }
 els.clearBtn.addEventListener("click",clearCurrentContent);
 function updateContentCharCount() {
   document.getElementById("contentCharCount").textContent = els.content.value.length.toLocaleString("en-IN") + " characters";
-  els.retryBatchBtn.disabled=isBusy||pairCopyInProgress||editingIndex!==-1||els.content.value.trim().length<20;
+  els.retryBatchBtn.disabled=isBusy||pairCopyInProgress||editingIndex!==-1||!sourceInputReady();
   invalidateSourceReview();
 }
 els.content.addEventListener("input",updateContentCharCount);
-els.header.addEventListener("input",invalidateSourceReview);
+els.header.addEventListener("input",()=>{invalidateSourceReview();updateControls();});
+urlField.addEventListener("input",()=>{invalidateSourceReview();updateControls();});
+document.getElementById("manualContentMode").addEventListener("click",()=>setInputMode("manual"));
+document.getElementById("linkContentMode").addEventListener("click",()=>setInputMode("url"));
+document.getElementById("headerSummaryText").addEventListener("click",event=>{if(inputMode==="url")event.preventDefault();});
 document.getElementById("pasteContentBtn").addEventListener("click",async()=>{
-  const field = els.content;
+  const modeAtPaste=inputMode;
+  const field = inputMode==="url"?urlField:els.content;
   if (isBusy || editingIndex !== -1 || pairCopyInProgress) return;
   field.focus();
   try {
     const pasted = await navigator.clipboard.readText();
-    if (isBusy || editingIndex !== -1 || pairCopyInProgress) return;
+    if (isBusy || editingIndex !== -1 || pairCopyInProgress || modeAtPaste!==inputMode) return;
     if (!pasted.trim()) {setStatus("Clipboard is empty.","info");return;}
-    field.value = pasted;
-    if (typeof field.setSelectionRange==="function") field.setSelectionRange(pasted.length,pasted.length);
+    field.value = modeAtPaste==="url"?pasted.trim():pasted;
+    if (modeAtPaste==="manual" && typeof field.setSelectionRange==="function") field.setSelectionRange(pasted.length,pasted.length);
     updateContentCharCount();
-    setStatus("Website content replaced from clipboard.","success");
+    setStatus(modeAtPaste==="url"?"Website link replaced from clipboard.":"Website content replaced from clipboard.","success");
   } catch {
     setStatus("Clipboard access unavailable. Select all in the content box (Ctrl+A), then use Ctrl+V.","info");
   }
@@ -1598,7 +1651,7 @@ async function handleWorkbenchShortcut(event) {
   if (!["n","r"].includes(key)) return;
   event.preventDefault();
   if (key==="n") return clearCurrentContent();
-  if (key==="r" && els.content.value.trim().length>=20) return generateDls({retry:true});
+  if (key==="r" && sourceInputReady()) return generateDls({retry:true});
 }
 document.addEventListener("keydown",handleWorkbenchShortcut);
 

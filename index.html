@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css?v=liquid-theme-studio-2" />
+  <link rel="stylesheet" href="style.css?v=smart-url-1" />
   <link rel="stylesheet" href="breakroom.css?v=3" />
 </head>
 
@@ -67,8 +67,12 @@
       </header>
 
       <div class="form-grid">
+        <div class="source-mode segmented" role="group" aria-label="Input source">
+          <button id="manualContentMode" class="count-btn active" type="button" aria-pressed="true">Manual Content</button>
+          <button id="linkContentMode" class="count-btn" type="button" aria-pressed="false">Website Link</button>
+        </div>
         <details id="headerDetails" class="field header-field">
-          <summary>Add header <span>(optional)</span></summary>
+          <summary id="headerSummaryText">Add header <span>(optional)</span></summary>
           <label class="sr-only" for="headerInput">Header (optional)</label>
           <input
             id="headerInput"
@@ -80,7 +84,7 @@
 
         <div class="field content-field">
           <div class="content-label-row">
-            <label for="contentInput">Website content</label>
+            <label id="sourceFieldLabel" for="contentInput">Website content</label>
             <div class="content-quick-actions">
             <button id="clearBtn" aria-keyshortcuts="Alt+N" title="New content (Alt+N)" aria-label="Clear for new content" class="small-btn copy-icon clear-content" type="button">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>
@@ -91,6 +95,14 @@
             </div>
           </div>
           <div id="sourceReview" class="source-review" role="status" aria-live="polite" hidden></div>
+          <div id="urlSourceField" hidden>
+            <input id="websiteUrl" type="url" inputmode="url" placeholder="https://example.com/page" autocomplete="off" maxlength="2048" aria-label="Public website link">
+            <p class="url-source-hint">Uses the linked page or section and your required header.</p>
+            <details id="urlExtractPreview" hidden>
+              <summary id="urlSourceInfo">Extracted page</summary>
+              <pre id="urlExtractText"></pre>
+            </details>
+          </div>
           <textarea
             id="contentInput"
             placeholder="Paste your content details here..."
@@ -476,7 +488,7 @@
   <script src="smart-split.js?v=3"></script>
   <script src="case-reminders.js?v=2"></script>
   <script src="dl-writing-rules.js?v=4"></script>
-  <script src="app.js?v=liquid-theme-studio-1"></script>
+  <script src="app.js?v=smart-url-1"></script>
   <script src="breakroom.js?v=1"></script>
 </body>
 </html>
