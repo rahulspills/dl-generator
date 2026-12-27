@@ -253,3 +253,55 @@ test("zero useful candidates increase next buffer rather than silently relaxing 
   assert.match(generated[0].body,/Write 4 distinct/);
   assert.match(generated[1].body,/Write 5 distinct/);
 });
+
+test("new listing rules apply in Gemini and Groq, retaining valid candidates and repairing rejected ones",async()=>{
+  const content="Rahul Fruits\nApples, Bananas, Cherries, Mangoes, Grapes, Oranges, Guava, Pomegranate, Dragon Fruit, Kiwi, Strawberry, Custard Apple, Sapota, Papaya, Pineapple, Watermelon.";
+  const valid="We supply a variety of fruits like apples, mangoes and more.";
+  const withComma="We supply a variety of fruits like apples, mangoes, and more.";
+  const repeated="We offer fresh apples and mangoes and more fruits for customers.";
+  const missingEnding="We stock fresh apples and mangoes for our community customers.";
+  for(const provider of ["gemini","groq"]){
+    let call=0;
+    const {run,calls}=setup({groq:true,scenario:()=>++call===1?[repeated,missingEnding].join("\n"):withComma});
+    const result=await run(1,[],{body:{content,count:1,mode:provider}});
+    assert.equal(result.status,200);
+    assert.deepEqual(result.body.dls,[valid]);
+    const generations=calls.filter(c=>!c.discovery);
+    assert.equal(generations.length,2);
+    assert.match(generations[0].body,/Never repeat any word/);
+    assert.match(generations[0].body,/and others/);
+    assert.match(generations[1].body,/Fix:/);
+  }
+});
+test("comma removal is validated against the strict lower length limit before retaining any DL",async()=>{
+  const tooShortAfter="We offer apples, mangoes, and more fruits for local shoppers";
+  assert.equal(tooShortAfter.length,60);
+  const {run}=setup({scenario:()=>tooShortAfter+"\n"+lines[0]});
+  const r=await run(1);assert.equal(r.status,200);assert.deepEqual(r.body.dls,[lines[0]]);
+});
+test("AI source review is collected from Gemini and Groq in the existing generation call, never in DL text",async()=>{
+  for(const mode of ["gemini","groq"]){
+    const {run,calls}=setup({groq:true,scenario:()=>"SOURCE_REVIEW: MEDICAL,TREATMENT,SEXUAL,HUNTING\n"+lines[0]});
+    const r=await run(1,[],{body:{content:source,count:1,mode}});
+    assert.equal(r.status,200);
+    assert.deepEqual(r.body.sourceReview,["medical","treatment","sexual","hunting"]);
+    assert.deepEqual(r.body.dls,[lines[0]]);
+    assert.equal(calls.filter(c=>!c.discovery).length,1);
+    assert.match(calls.find(c=>!c.discovery).body,/classify ONLY the website source/);
+  }
+});
+test("NONE, malformed, missing and multiple review metadata rows never contaminate DLs",async()=>{
+  for(const [meta,expected] of [["SOURCE_REVIEW: NONE",[]],["SOURCE_REVIEW: MEDICAL,UNKNOWN",null],["",null],["SOURCE_REVIEW: NONE\nSOURCE_REVIEW: MEDICAL",null]]){
+    const {run,calls}=setup({scenario:()=>meta+"\n"+lines[0]});
+    const r=await run(1);
+    assert.equal(r.status,200);assert.deepEqual(r.body.sourceReview,expected);assert.deepEqual(r.body.dls,[lines[0]]);
+    assert.equal(calls.filter(c=>!c.discovery).length,1);
+  }
+});
+test("classification survives partial generation without additional classification requests",async()=>{
+  let attempt=0;
+  const {run,calls}=setup({llama:false,scenario:()=>++attempt===1?"SOURCE_REVIEW: SEXUAL\n"+lines[0]:"SOURCE_REVIEW: TREATMENT\nToo short"});
+  const r=await run(3);
+  assert.equal(r.status,200);assert.equal(r.body.partial,true);assert.deepEqual(r.body.sourceReview,["treatment","sexual"]);
+  assert.deepEqual(r.body.dls,[lines[0]]);assert.ok(calls.filter(c=>!c.discovery).length<=3);
+});

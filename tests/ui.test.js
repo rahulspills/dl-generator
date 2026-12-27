@@ -40,17 +40,18 @@ function setup(outputMode="normal",savedReview=null){
   const storage=new Map([["dlHistoryV2",JSON.stringify([{id:"old",text:lines[6],chars:lines[6].length,createdAt:"2026-12-01T10:00:00Z",favorite:true}])],["dlStatsV2",JSON.stringify({total:42})],["dlThemePreset","dark"],["dlOutputMode",outputMode]]);
   if(savedReview) storage.set("dlDailySelectionV1",savedReview);
   const document={body:new Element(),getElementById:id=>nodes[id]||null,querySelectorAll:()=>[],createElement:t=>new Element(t),createTextNode:t=>Object.assign(new Element("text"),{textContent:t}),createDocumentFragment:()=>new Element("fragment"),addEventListener(){}};
-  const requests=[];let mode="normal";let clipboard="";const clipboardWrites=[];
+  const requests=[];let mode="normal";let sourceReview=null;let clipboard="";const clipboardWrites=[];
   const context=vm.createContext({document,navigator:{clipboard:{writeText:async text=>{clipboard=text;clipboardWrites.push({text,at:Date.now()});}}},window:{isSecureContext:true},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval:()=>0,clearInterval(){},setTimeout,clearTimeout,AbortController,Intl,Date,Math,console,JSON,fetch:async(url,opts)=>{
     const payload=JSON.parse(opts.body);requests.push(payload);
-    return mode==="error"?Response.json({error:"Provider unavailable."},{status:503}):mode==="quota"?Response.json({error:"Free API limit reached. Please try again later.",code:"provider_quota"},{status:429,headers:{"Retry-After":"60"}}):mode==="throttle"?Response.json({error:"The website is temporarily slowing requests.",code:"site_throttle"},{status:429,headers:{"Retry-After":"5"}}):Response.json({dls:payload.replace?[lines[3]]:lines.filter(line=>!payload.previous?.includes(line)).slice(0,mode==="partial"?1:payload.count)});
+    return mode==="error"?Response.json({error:"Provider unavailable."},{status:503}):mode==="quota"?Response.json({error:"Free API limit reached. Please try again later.",code:"provider_quota"},{status:429,headers:{"Retry-After":"60"}}):mode==="throttle"?Response.json({error:"The website is temporarily slowing requests.",code:"site_throttle"},{status:429,headers:{"Retry-After":"5"}}):Response.json({sourceReview,dls:payload.replace?[lines[3]]:lines.filter(line=>!payload.previous?.includes(line)).slice(0,mode==="partial"?1:payload.count)});
   }});
   // Reuse the same conversion and split functions as the browser, without mounting the independent studio.
+  Object.assign(context,require("../dl-writing-rules.js"));
   context.convertTitleCase=require("../title-case.js").convertTitleCase;
   Object.assign(context,require("../case-reminders.js"));
   Object.assign(context,require("../smart-split.js"));
   vm.runInContext(fs.readFileSync(require.resolve("../app.js"),"utf8"),context);
-  return {nodes,document,requests,storage,context,clipboard:()=>clipboard,clipboardWrites,mode:m=>mode=m,eval:code=>vm.runInContext(code,context)};
+  return {nodes,document,requests,storage,context,clipboard:()=>clipboard,clipboardWrites,mode:m=>mode=m,sourceReview:v=>sourceReview=v,eval:code=>vm.runInContext(code,context)};
 }
 const arr=value=>JSON.parse(JSON.stringify(value));
 test("edit rejects short text, saves history, preserves favorites and cancels",async()=>{
@@ -635,4 +636,49 @@ test("compact rail retry regenerates only its own DL and invalid splits retain r
   assert.equal(row().descendants().find(e=>e.classList.contains("split-action-rail")),undefined);
   assert.ok(row().descendants().find(e=>e.classList.contains("edit-action")));
   assert.ok(row().descendants().find(e=>e.classList.contains("retry-action")));
+});
+
+test("AI source review marks only website content, clears on edits and does not consume extra requests",async()=>{
+  const s=setup("smart"),n=s.nodes;
+  n.contentInput.value="We provide information about diabetes, insulin therapy, sexual health and animal hunting.";
+  await n.contentInput.fire("input");
+  assert.equal(n.sourceReview.children[0].textContent,"AI review on Generate");
+  assert.equal(s.requests.length,0);
+  s.sourceReview(["medical","treatment","sexual","hunting"]);
+  await s.eval("generateDls()");
+  assert.equal(n.sourceReview.children.length,4);
+  assert.ok(n.sourceReview.children.every(e=>e.classList.contains("source-review-flag")&&/<svg/.test(e.html)));
+  assert.equal(n.dlList.descendants().filter(e=>e.classList.contains("source-review-flag")||e.classList.contains("dl-sensitive-flag")).length,0);
+  assert.equal(s.requests.length,1);
+  n.headerInput.value="Changed header";await n.headerInput.fire("input");
+  assert.equal(n.sourceReview.children[0].textContent,"AI review on Generate");
+  s.sourceReview([]);await s.eval("generateDls()");
+  assert.equal(n.sourceReview.children[0].textContent,"AI review: no categories detected");
+  n.contentInput.value=source;await n.contentInput.fire("input");
+  s.sourceReview(null);await s.eval("generateDls()");
+  assert.equal(n.sourceReview.children[0].textContent,"AI review unavailable");
+  await n.clearBtn.fire("click");assert.equal(n.sourceReview.hidden,true);
+});
+test("late classification for an older source cannot mark new content",async()=>{
+  const s=setup(),n=s.nodes;
+  n.contentInput.value=source;
+  s.context.fetch=async()=>{n.contentInput.value="Different source content about fruit and apples.";await n.contentInput.fire("input");return Response.json({dls:lines.slice(0,3),sourceReview:["medical"]});};
+  await s.eval("generateDls()");
+  assert.equal(n.sourceReview.children[0].textContent,"AI review on Generate");
+});
+test("DL editing rejects repeated function words and comma before and",async()=>{
+  const s=setup();s.nodes.contentInput.value=source;await s.eval("generateDls()");
+  const row=s.nodes.dlList.children[0];
+  await row.descendants().find(e=>e.classList.contains("edit-action")).fire("click");
+  const editor=row.descendants().find(e=>e.tag==="textarea");
+  editor.value="We offer fresh apples and mangoes and more fruits for customers.";
+  await editor.fire("input");
+  assert.match(row.descendants().find(e=>e.classList.contains("dl-edit-message")).textContent,/Avoid repeated words/);
+  assert.equal(row.descendants().find(e=>e.textContent==="Save").disabled,true);
+  editor.value="We supply a variety of fruits like apples, mangoes, and more.";
+  await editor.fire("input");
+  assert.match(row.descendants().find(e=>e.classList.contains("dl-edit-message")).textContent,/Remove the comma/);
+  editor.value="We supply a variety of fruits like apples, mangoes and more.";
+  await editor.fire("input");
+  assert.equal(row.descendants().find(e=>e.textContent==="Save").disabled,false);
 });

@@ -732,11 +732,70 @@ function updateControls() {
     document.getElementById(id).disabled = pairCopyInProgress;
   document.getElementById("manualSplitResult").querySelectorAll("[data-dl-mutate]").forEach(button=>button.disabled=pairCopyInProgress);
 }
+const SOURCE_REVIEW_ICONS={
+  medical:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v8a5 5 0 0 0 10 0V3M4 3h4m6 0h4M11 16v2a4 4 0 0 0 8 0v-3"/><circle cx="19" cy="12" r="3"/></svg>',
+  treatment:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M12 10v8m-4-4h8"/></svg>',
+  sexual:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 8 4v6c0 5-3 8-8 10-5-2-8-5-8-10V6Z"/><path d="M12 8v5m0 4h.01"/></svg>',
+  hunting:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>'
+};
+const SOURCE_REVIEW_LABELS={medical:"Medical condition",treatment:"Specific medical treatment",sexual:"Sexual-related content",hunting:"Hunting-related content"};
+let sourceReviewState=null;
+function sourceReviewKey(header,content){return JSON.stringify([String(header??"").trim(),String(content??"").trim()]);}
+function currentSourceReviewKey(){return sourceReviewKey(els.header.value,els.content.value);}
+function renderSourceReview(){
+  const review=document.getElementById("sourceReview");
+  review.innerHTML="";
+  const content=els.content.value.trim();
+  review.hidden=!content;
+  if(!content)return;
+  const state=sourceReviewState?.key===currentSourceReviewKey()?sourceReviewState:null;
+  if(!state || state.categories===null){
+    const status=document.createElement("span");
+    status.className="source-review-status";
+    status.textContent=state?.pending?"AI review pending…":state?"AI review unavailable":"AI review on Generate";
+    review.appendChild(status); return;
+  }
+  if(!state.categories.length){
+    const status=document.createElement("span");
+    status.className="source-review-status";
+    status.textContent="AI review: no categories detected";
+    review.appendChild(status);return;
+  }
+  for(const category of state.categories){
+    const badge=document.createElement("span");
+    badge.className="source-review-flag flag-"+category;
+    badge.title="AI flagged source content: "+SOURCE_REVIEW_LABELS[category];
+    badge.innerHTML=SOURCE_REVIEW_ICONS[category];
+    const label=document.createElement("span");
+    label.textContent=SOURCE_REVIEW_LABELS[category];
+    badge.appendChild(label);
+    review.appendChild(badge);
+  }
+}
+function invalidateSourceReview(){
+  if(sourceReviewState?.key!==currentSourceReviewKey())sourceReviewState=null;
+  renderSourceReview();
+}
+function applySourceReview(payload,value,pending=false){
+  const key=sourceReviewKey(payload.header,payload.content);
+  if(key!==currentSourceReviewKey())return;
+  const categories=normalizeSourceReview(value);
+  // Missing data on retries never erases an already-reviewed unchanged source.
+  if(categories===null&&sourceReviewState?.key===key&&sourceReviewState.categories!==null)return;
+  sourceReviewState={key,categories,pending};
+  renderSourceReview();
+}
 function dlFormatError(line, index = -1) {
   if (typeof line !== "string" || line.length < 60 || line.length > 65)
     return "Use 60–65 characters.";
   if (!/^(We|Our) /.test(line)) return "Start with We or Our.";
   if (line !== line.trim() || /[\n\r\t"`]|\s{2,}/.test(line)) return "Use one plain line without extra spaces or quotes.";
+  const writingError = writingRuleError(line);
+  if (writingError) return writingError;
+  if (index !== -1 && allDlSources[index]) {
+    const listingError = listingRuleError(line,allDlSources[index].content);
+    if (listingError) return listingError;
+  }
   const tokens = line.toLowerCase().match(/[a-z0-9+#-]+/g) || [];
   if (tokens.some(w=>["best","most","top","#1","leading","ultimate","world-class","guaranteed","fastest","newest","perfect","greatest","finest","superb","unmatched","unbeatable"].includes(w)) || /world class/i.test(line))
     return "Avoid superlatives and promotional claims.";
@@ -765,6 +824,7 @@ function canGenerate() {
   return true;
 }
 async function requestDls(payload) {
+  applySourceReview(payload,null,true);
   const controller = new AbortController();
   const timer = setTimeout(()=>controller.abort(),36000);
   try {
@@ -773,6 +833,7 @@ async function requestDls(payload) {
       body:JSON.stringify({...payload,mode:selectedModelMode(),smartSplit:outputMode === "smart"}), signal:controller.signal
     });
     const data = await response.json().catch(()=>({}));
+    applySourceReview(payload,data.sourceReview);
     if (!response.ok) {
       if (response.status === 429) {
         retryReason = data.code || "";
@@ -787,6 +848,7 @@ async function requestDls(payload) {
     if (!dls.length) throw new Error("No valid 60–65 character DLs were returned.");
     return {...data,dls,partial:Boolean(data.partial || dls.length<payload.count)};
   } catch(error) {
+    applySourceReview(payload,null);
     if (controller.signal.aborted) throw new Error("Generation timed out. Your existing DLs are unchanged. Try again.");
     throw error;
   } finally { clearTimeout(timer); }
@@ -1454,8 +1516,10 @@ els.clearBtn.addEventListener("click",clearCurrentContent);
 function updateContentCharCount() {
   document.getElementById("contentCharCount").textContent = els.content.value.length.toLocaleString("en-IN") + " characters";
   els.retryBatchBtn.disabled=isBusy||pairCopyInProgress||editingIndex!==-1||els.content.value.trim().length<20;
+  invalidateSourceReview();
 }
 els.content.addEventListener("input",updateContentCharCount);
+els.header.addEventListener("input",invalidateSourceReview);
 document.getElementById("pasteContentBtn").addEventListener("click",async()=>{
   const field = els.content;
   if (isBusy || editingIndex !== -1 || pairCopyInProgress) return;
