@@ -43,7 +43,7 @@ function setup(outputMode="normal",savedReview=null){
   const requests=[];let mode="normal";let clipboard="";const clipboardWrites=[];
   const context=vm.createContext({document,navigator:{clipboard:{writeText:async text=>{clipboard=text;clipboardWrites.push({text,at:Date.now()});}}},window:{isSecureContext:true},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval:()=>0,clearInterval(){},setTimeout,clearTimeout,AbortController,Intl,Date,Math,console,JSON,fetch:async(url,opts)=>{
     const payload=JSON.parse(opts.body);requests.push(payload);
-    return mode==="error"?Response.json({error:"Provider unavailable."},{status:503}):mode==="quota"?Response.json({error:"Free API limit reached. Please try again later.",code:"provider_quota"},{status:429,headers:{"Retry-After":"60"}}):mode==="throttle"?Response.json({error:"The website is temporarily slowing requests.",code:"site_throttle"},{status:429,headers:{"Retry-After":"5"}}):Response.json({dls:payload.replace?[lines[3]]:lines.filter(line=>!payload.previous?.includes(line)).slice(0,payload.count)});
+    return mode==="error"?Response.json({error:"Provider unavailable."},{status:503}):mode==="quota"?Response.json({error:"Free API limit reached. Please try again later.",code:"provider_quota"},{status:429,headers:{"Retry-After":"60"}}):mode==="throttle"?Response.json({error:"The website is temporarily slowing requests.",code:"site_throttle"},{status:429,headers:{"Retry-After":"5"}}):Response.json({dls:payload.replace?[lines[3]]:lines.filter(line=>!payload.previous?.includes(line)).slice(0,mode==="partial"?1:payload.count)});
   }});
   // Reuse the same conversion and split functions as the browser, without mounting the independent studio.
   context.convertTitleCase=require("../title-case.js").convertTitleCase;
@@ -220,17 +220,22 @@ test("selection is absent in both output modes and legacy selections are left un
   assert.equal(s.requests.length,1);
 });
 
-test("More requests only two after the default three and keeps five candidates visible",async()=>{
+test("Retry replaces the selected batch with new candidates, keeps prior results on failure",async()=>{
   const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
   assert.equal(s.requests[0].count,3);
-  await s.eval("generateDls({more:true})");
-  assert.equal(s.requests[1].count,2);
-  assert.deepEqual(arr(s.eval("allDls")),lines.slice(0,5));
-  assert.equal(s.nodes.dlList.children.length,5);
-  s.nodes.contentInput.value=source+" Changed.";
-  await s.eval("generateDls({more:true})");
-  assert.equal(s.requests.length,2);
-  assert.match(s.nodes.statusMsg.textContent,/Content changed/);
+  await s.nodes.retryBatchBtn.fire("click");
+  assert.equal(s.requests[1].count,3);
+  assert.deepEqual(s.requests[1].previous,lines.slice(0,3));
+  assert.deepEqual(arr(s.eval("allDls")),lines.slice(3,6));
+  assert.equal(s.nodes.dlList.children.length,3);
+  s.mode("error");
+  await s.nodes.retryBatchBtn.fire("click");
+  assert.deepEqual(arr(s.eval("allDls")),lines.slice(3,6));
+  s.mode("normal");s.nodes.contentInput.value=source+" Changed.";
+  await s.nodes.retryBatchBtn.fire("click");
+  assert.equal(s.requests.length,4);
+  assert.deepEqual(s.requests[3].previous,[]);
+  assert.deepEqual(arr(s.eval("allDls")),lines.slice(0,3));
 });
 test("edit and regeneration remain available without selection and retain legacy data",async()=>{
   const legacy=JSON.stringify({date:"2026-12-27",items:{example:{id:"old",text:lines[6]}}});
@@ -309,17 +314,17 @@ test("history search and favorites remain available without Selected today",asyn
   assert.equal(s.requests.length,1);
 });
 
-test("shortcuts create, more and reset remain; Alt+1 and Alt+2 are no longer intercepted",async()=>{
+test("shortcuts create, retry and reset; removed More shortcut is not intercepted",async()=>{
   const s=setup("smart");s.nodes.infoModal.hidden=true;s.nodes.contentInput.value=source;
   let prevented=0;
   const key=(key,props={})=>s.eval("handleWorkbenchShortcut")({key,preventDefault(){prevented++},...props});
   await key("Enter",{ctrlKey:true});assert.equal(s.requests.length,1);
-  await key("m",{altKey:true});assert.equal(s.requests.length,2);
+  await key("r",{altKey:true});assert.equal(s.requests.length,2);
   const n=prevented;
-  await key("1",{altKey:true});await key("2",{altKey:true});
+  await key("1",{altKey:true});await key("2",{altKey:true});await key("m",{altKey:true});
   assert.equal(prevented,n);assert.equal(s.clipboardWrites.length,0);
   await key("n",{altKey:true});assert.equal(s.nodes.contentInput.value,"");
-  assert.equal(s.requests.length,2);assert.equal(JSON.parse(s.storage.get("dlHistoryV2")).length,6);
+  assert.equal(s.requests.length,2);assert.equal(JSON.parse(s.storage.get("dlHistoryV2")).length,7);
 });
 
 test("Copy Both makes two spaced clipboard writes in reverse order so Box 1 is latest",async()=>{
@@ -328,7 +333,7 @@ test("Copy Both makes two spaced clipboard writes in reverse order so Box 1 is l
   const row=()=>s.nodes.dlList.children[0];
   const both=()=>row().descendants().find(e=>e.attrs["aria-label"]==="Copy both split boxes of DL 1");
   const boxes=()=>row().descendants().filter(e=>e.className==="split-value").map(e=>e.textContent);
-  assert.match(both().html,/<svg/);assert.ok(both().children.some(e=>e.textContent==="Both"));
+  assert.match(both().html,/<svg/);assert.ok(both().children.some(e=>e.textContent==="Copy Both"));
   const copying=both().fire("click");
   assert.equal(both().disabled,true);
   assert.equal(s.nodes.generateBtn.disabled,true);
@@ -385,11 +390,15 @@ test("refined input supports optional header, paste, live counts and new content
   s.eval("activatePresetCount(3)");
   s.nodes.headerDetails.open=true;
   s.nodes.headerInput.value="Example";
+  s.nodes.contentInput.value="Old website content";
   s.context.navigator.clipboard.readText=async()=>source;
   await s.nodes.pasteContentBtn.fire("click");
   assert.equal(s.nodes.contentInput.value,source);
   assert.equal(s.nodes.contentCharCount.textContent,source.length+" characters");
   assert.equal(s.requests.length,0);
+  s.context.navigator.clipboard.readText=async()=>"";
+  await s.nodes.pasteContentBtn.fire("click");
+  assert.equal(s.nodes.contentInput.value,source);
   s.nodes.contentInput.value+="!";
   await s.nodes.contentInput.fire("input");
   assert.equal(s.nodes.contentCharCount.textContent,(source.length+1)+" characters");
@@ -514,4 +523,71 @@ test("personal case dictionary needs explicit input, persists, removes and leave
   assert.deepEqual(JSON.parse(s.storage.get("dlPersonalCaseV1")),[]);
   assert.equal(find("case-reminder-hints").textContent,"Review: ShopClues");
   assert.equal(s.requests.length,1);
+});
+
+test("manual splitter preserves exact case, checks both limits and copies separately without API calls",async()=>{
+  const s=setup("smart");
+  const n=s.nodes;
+  const result=n.manualSplitResult;
+  const find=cls=>result.descendants().find(e=>e.classList.contains(cls));
+  const findAll=cls=>result.descendants().filter(e=>e.classList.contains(cls));
+  await n.toolsSplitTab.fire("click");
+  assert.equal(n.toolsCasePanel.hidden,true);
+  assert.equal(n.toolsSplitPanel.hidden,false);
+  assert.equal(n.toolsSplitTab.attrs["aria-pressed"],"true");
+  const original="We offer iPhone support and AI training for local businesses.";
+  n.manualSplitInput.value=original;
+  await n.manualSplitInput.fire("input");
+  const parts=findAll("split-value").map(e=>e.textContent);
+  assert.equal(parts.join(" "),original);
+  assert.equal(n.manualSplitCount.textContent,original.length+" characters");
+  assert.ok(parts.every(p=>p.length>=20&&p.length<=35));
+  const both=find("copy-both");
+  assert.ok(both.children.some(e=>e.textContent==="Copy Both"));
+  await both.fire("click");
+  assert.deepEqual(s.clipboardWrites.map(w=>w.text),[parts[1],parts[0]]);
+  assert.equal(n.manualSplitStatus.dataset.status,"success");
+  assert.equal(s.requests.length,0);
+  const adjust=result.descendants().find(e=>e.textContent.startsWith("Adjust split"));
+  await adjust.fire("click");
+  assert.ok(!find("copy-both").classList.contains("split-copied"));
+  n.manualSplitInput.value="Too short";
+  await n.manualSplitInput.fire("input");
+  assert.equal(find("copy-both"),undefined);
+  assert.match(n.manualSplitStatus.textContent,/60–65/);
+  n.manualSplitInput.value="A".repeat(61);
+  await n.manualSplitInput.fire("input");
+  assert.match(n.manualSplitStatus.textContent,/No valid whole-word split/);
+  assert.equal(find("copy-both"),undefined);
+  n.titleCaseInput.value=original;
+  await n.sendToSplitter.fire("click");
+  assert.equal(n.manualSplitInput.value,original);
+  assert.ok(find("copy-both"));
+  await n.manualSplitClear.fire("click");
+  assert.equal(n.manualSplitCount.textContent,"0 characters");
+  assert.equal(n.contentInput.value,"");
+  assert.equal(s.requests.length,0);
+});
+test("paste failure leaves existing content unchanged; replacement never appends",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value="Existing text";
+  s.context.navigator.clipboard.readText=async()=>{throw Error("Denied");};
+  await s.nodes.pasteContentBtn.fire("click");
+  assert.equal(s.nodes.contentInput.value,"Existing text");
+  s.context.navigator.clipboard.readText=async()=>source;
+  await s.nodes.pasteContentBtn.fire("click");
+  assert.equal(s.nodes.contentInput.value,source);
+  assert.equal(s.nodes.retryBatchBtn.disabled,false);
+  assert.equal(s.requests.length,0);
+});
+
+test("partial retry keeps old valid candidates and only records newly generated ones",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value=source;
+  await s.eval("generateDls()");
+  s.mode("partial");
+  await s.nodes.retryBatchBtn.fire("click");
+  assert.deepEqual(arr(s.eval("allDls")),[lines[3],lines[0],lines[1]]);
+  assert.equal(s.nodes.dlList.children.length,3);
+  assert.equal(JSON.parse(s.storage.get("dlHistoryV2")).length,5);
+  assert.match(s.nodes.statusMsg.textContent,/Kept 2 previous DLs/);
+  assert.equal(s.requests.length,2);
 });

@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css?v=verified-case-1" />
+  <link rel="stylesheet" href="style.css?v=tools-1" />
   <link rel="stylesheet" href="breakroom.css?v=3" />
 </head>
 
@@ -26,7 +26,7 @@
 
         <div class="top-actions">
           <button id="titleCaseOpen" class="small-btn title-case-launch" type="button" aria-haspopup="dialog">
-            <span aria-hidden="true">Aa</span> Title Case
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg> Tools
           </button>
           <button
             id="focusBtn"
@@ -81,9 +81,14 @@
         <div class="field content-field">
           <div class="content-label-row">
             <label for="contentInput">Website content</label>
-            <button id="pasteContentBtn" type="button" class="small-btn copy-icon paste-content" aria-label="Paste website content" title="Paste website content">
+            <div class="content-quick-actions">
+            <button id="clearBtn" aria-keyshortcuts="Alt+N" title="New content (Alt+N)" aria-label="Clear for new content" class="small-btn copy-icon clear-content" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>
+            </button>
+            <button id="pasteContentBtn" type="button" class="small-btn copy-icon paste-content" aria-label="Replace website content from clipboard" title="Replace website content from clipboard">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H6a2 2 0 0 0-2 2v13h16V7a2 2 0 0 0-2-2h-3"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M8 12h8M8 16h8"/></svg>
             </button>
+            </div>
           </div>
           <textarea
             id="contentInput"
@@ -166,24 +171,10 @@
           </button>
         </div>
 
-        <!-- MORE + CLEAR UNDER CREATE -->
-        <div class="secondary-dock">
-          <button id="moreBtn" aria-keyshortcuts="Alt+M" title="More (Alt+M)" class="tool-action more-action" type="button" disabled>
-            <span class="action-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M12 5v14M5 12h14"></path>
-              </svg>
-            </span>
-            <span id="moreBtnLabel">More +2</span>
-          </button>
-
-          <button id="clearBtn" aria-keyshortcuts="Alt+N" title="New content (Alt+N)" class="tool-action clear-action" type="button">
-            <span class="action-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9M13 3v7h7M13 3l7 7M8 15h8M12 11v8"></path>
-              </svg>
-            </span>
-            <span>New Content</span>
+        <div class="secondary-dock retry-dock">
+          <button id="retryBatchBtn" aria-keyshortcuts="Alt+R" title="Retry generation (Alt+R)" class="tool-action batch-retry-action" type="button" disabled>
+            <span class="action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></span>
+            <span id="retryBatchLabel">Retry generation</span>
           </button>
         </div>
 
@@ -248,7 +239,7 @@
         </section>
         <div class="shortcut-list">
           <span>Create <kbd>Ctrl+Enter</kbd></span>
-          <span>More <kbd>Alt+M</kbd></span>
+          <span>Retry <kbd>Alt+R</kbd></span>
           <span>New content <kbd>Alt+N</kbd></span>
         </div>
         <div class="hub-stats secondary-stats">
@@ -412,9 +403,14 @@
 
   <dialog id="titleCaseDialog" class="title-case-dialog" aria-labelledby="titleCaseHeading">
     <header class="title-case-head">
-      <h2 id="titleCaseHeading">Title Case Studio</h2>
-      <button id="titleCaseClose" class="small-btn" type="button" aria-label="Close Title Case Studio">×</button>
+      <h2 id="titleCaseHeading">Tools</h2>
+      <button id="titleCaseClose" class="small-btn" type="button" aria-label="Close Tools">×</button>
     </header>
+    <div class="workbench-tools-tabs" role="group" aria-label="Choose a tool">
+      <button id="toolsCaseTab" class="small-btn" type="button" aria-pressed="true" aria-controls="toolsCasePanel">Title Case</button>
+      <button id="toolsSplitTab" class="small-btn" type="button" aria-pressed="false" aria-controls="toolsSplitPanel">DL Splitter</button>
+    </div>
+    <section id="toolsCasePanel" aria-label="Title Case">
     <div class="field title-case-field">
       <label for="titleCaseInput">Text</label>
       <textarea id="titleCaseInput" placeholder="Paste or type your text here..." spellcheck="false" autofocus>the quick brown fox jumps over a lazy dog</textarea>
@@ -432,12 +428,26 @@
       <button id="titleCaseClear" class="small-btn" type="button">Clear</button>
     </div>
     <div id="titleCaseStatus" class="title-case-status" role="status" aria-live="polite"></div>
+    <button id="sendToSplitter" class="small-btn tools-transfer" type="button">Use this text in DL Splitter →</button>
+    </section>
+    <section id="toolsSplitPanel" aria-label="Manual DL Splitter" hidden>
+      <div class="field title-case-field">
+        <label for="manualSplitInput">Your DL</label>
+        <textarea id="manualSplitInput" placeholder="Enter or paste your finished DL…" spellcheck="false"></textarea>
+      </div>
+      <div class="manual-split-meta">
+        <output id="manualSplitCount" for="manualSplitInput">0 characters</output>
+        <button id="manualSplitClear" class="small-btn" type="button">Clear</button>
+      </div>
+      <div id="manualSplitResult" class="manual-split-result"></div>
+      <p id="manualSplitStatus" class="title-case-status" role="status" aria-live="polite"></p>
+    </section>
   </dialog>
 
   <script src="title-case.js?v=smart-split-1"></script>
   <script src="smart-split.js?v=1"></script>
   <script src="case-reminders.js?v=2"></script>
-  <script src="app.js?v=verified-case-1"></script>
+  <script src="app.js?v=tools-1"></script>
   <script src="breakroom.js?v=1"></script>
 </body>
 </html>

@@ -33,11 +33,11 @@ const els = {
   outputMode: document.getElementById("outputMode"),
 
   generateBtn: document.getElementById("generateBtn"),
-  moreBtn: document.getElementById("moreBtn"),
+  retryBatchBtn: document.getElementById("retryBatchBtn"),
   clearBtn: document.getElementById("clearBtn"),
   copyAllBtn: document.getElementById("copyAllBtn"),
   createBtnLabel: document.getElementById("createBtnLabel"),
-  moreBtnLabel: document.getElementById("moreBtnLabel"),
+  retryBatchLabel: document.getElementById("retryBatchLabel"),
 
   status: document.getElementById("statusMsg"),
   warningBox: document.getElementById("warningBox"),
@@ -712,7 +712,7 @@ function setBusy(value) {
   isBusy = value;
   updateControls();
   els.createBtnLabel.textContent = value ? "Generating..." : generateButtonLabel();
-  els.moreBtnLabel.textContent = value ? "Please wait" : "More +" + moreRequestCount();
+  els.retryBatchLabel.textContent = value ? "Please wait" : "Retry generation";
 }
 function updateControls() {
   const locked = isBusy || pairCopyInProgress || editingIndex !== -1;
@@ -721,13 +721,16 @@ function updateControls() {
   els.modelMode.disabled = locked;
   els.outputMode.disabled = locked;
   caseSettings.enabled.disabled=caseSettings.input.disabled=caseSettings.add.disabled=locked;
-  els.moreBtn.disabled = locked || !allDls.length;
+  els.retryBatchBtn.disabled = locked || els.content.value.trim().length<20;
   els.clearBtn.disabled = locked;
   els.copyAllBtn.disabled = locked || !allDls.length;
   [...els.presetCountButtons,els.customCountBtn,els.customCountInput,els.customMinusBtn,
     els.customPlusBtn,els.customApplyBtn].forEach(button=>button.disabled = locked);
   els.dlList.querySelectorAll("[data-dl-mutate]").forEach(button=>button.disabled = locked);
-  if (!isBusy) els.moreBtnLabel.textContent = "More +" + moreRequestCount();
+  if (!isBusy) els.retryBatchLabel.textContent = "Retry generation";
+  for (const id of ["manualSplitInput","manualSplitClear","toolsCaseTab","toolsSplitTab","sendToSplitter","titleCaseClose"])
+    document.getElementById(id).disabled = pairCopyInProgress;
+  document.getElementById("manualSplitResult").querySelectorAll("[data-dl-mutate]").forEach(button=>button.disabled=pairCopyInProgress);
 }
 function dlFormatError(line, index = -1) {
   if (typeof line !== "string" || line.length < 60 || line.length > 65)
@@ -749,7 +752,7 @@ function providerLabel(provider) {
   return String(provider || "").split(" + ").map(p=>p==="gemini"?"Gemini":p==="llama"?"Groq":"").filter(Boolean).join(" + ");
 }
 function canGenerate() {
-  if (isBusy || editingIndex !== -1) return false;
+  if (isBusy || pairCopyInProgress || editingIndex !== -1) return false;
   const providerUntil = providerRetryUntil.get(selectedModelMode()) || 0;
   const until = Math.max(retryUntil,providerUntil);
   if (Date.now() < until) {
@@ -811,7 +814,7 @@ function copyText(text, pairWrite = false) {
     textarea.value = text;
     textarea.style.position = "fixed";
     textarea.style.opacity = "0";
-    (historyDialog.open ? historyDialog : document.body).appendChild(textarea);
+    (historyDialog.open ? historyDialog : document.getElementById("titleCaseDialog").open ? document.getElementById("titleCaseDialog") : document.body).appendChild(textarea);
 
     try {
       textarea.focus();
@@ -876,7 +879,7 @@ function setCopyIcon(button, label, copied = false) {
   button.innerHTML = copied ? CHECK_ICON : COPY_ICON;
   button.classList.toggle("split-copied", copied);
 }
-function splitCopyButton(value, key, state, ariaLabel, both = false) {
+function splitCopyButton(value, key, state, ariaLabel, both = false, report = setStatus) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "dl-action split-copy";
@@ -886,7 +889,7 @@ function splitCopyButton(value, key, state, ariaLabel, both = false) {
     if (both) {
       button.classList.add("copy-both");
       const label = document.createElement("span");
-      label.textContent = "Both";
+      label.textContent = copied ? "Copied Both" : "Copy Both";
       button.appendChild(label);
     }
   }
@@ -901,7 +904,7 @@ function splitCopyButton(value, key, state, ariaLabel, both = false) {
       state.copied.delete(key);
       update();
       updateControls();
-      setStatus("Copying both boxes separately…","info");
+      report("Copying both boxes separately…","info");
       let box2Copied = false;
       try {
         await copyText(value[1],true);
@@ -910,9 +913,9 @@ function splitCopyButton(value, key, state, ariaLabel, both = false) {
         await copyText(value[0],true);
         state.copied.add(key);
         update();
-        setStatus("Both boxes copied separately. Box 1 is latest; open clipboard history for Box 2.","success");
+        report("Both boxes copied separately. Box 1 is latest; open clipboard history for Box 2.","success");
       } catch {
-        setStatus(box2Copied
+        report(box2Copied
           ? "Box 2 copied. Could not copy Box 1 automatically; use its copy icon."
           : "Could not copy both boxes. Please use the individual copy icons.","error");
       } finally {
@@ -927,12 +930,83 @@ function splitCopyButton(value, key, state, ariaLabel, both = false) {
       await copyText(value);
       state.copied.add(key);
       update();
-      setStatus(ariaLabel.replace(/^Copy /, "") + " copied.", "success");
-    } catch { setStatus("Could not copy this text. Please try again.", "error"); }
+      report(ariaLabel.replace(/^Copy /, "") + " copied.", "success");
+    } catch { report("Could not copy this text. Please try again.", "error"); }
   });
   update();
   return button;
 }
+
+// Tools: manual, lossless splitting of finished text without any AI calls or casing changes.
+const manualTools = {
+  dialog:document.getElementById("titleCaseDialog"),
+  caseTab:document.getElementById("toolsCaseTab"), splitTab:document.getElementById("toolsSplitTab"),
+  casePanel:document.getElementById("toolsCasePanel"), splitPanel:document.getElementById("toolsSplitPanel"),
+  input:document.getElementById("manualSplitInput"), count:document.getElementById("manualSplitCount"),
+  result:document.getElementById("manualSplitResult"), status:document.getElementById("manualSplitStatus")
+};
+let manualChoice=0;
+let manualCopyState={copied:new Set()};
+function manualReport(message,type="") {
+  manualTools.status.textContent=message;
+  manualTools.status.dataset.status=type;
+}
+function openTool(which) {
+  if (pairCopyInProgress) return;
+  const split=which==="split";
+  manualTools.casePanel.hidden=split;manualTools.splitPanel.hidden=!split;
+  manualTools.caseTab.setAttribute("aria-pressed",String(!split));
+  manualTools.splitTab.setAttribute("aria-pressed",String(split));
+  if (split) manualTools.input.focus();
+  else document.getElementById("titleCaseInput").focus();
+}
+function renderManualSplit() {
+  const text=manualTools.input.value;
+  manualTools.count.textContent=text.length+" characters";
+  manualTools.result.innerHTML="";
+  const options=smartSplitOptions(text);
+  if (!options.length) {
+    manualReport(!text.length ? "60–65 characters · 20–35 per box." :
+      text.length<60||text.length>65 ? "Use 60–65 characters. No text will be truncated." :
+      "No valid whole-word split. Use one line with single spaces and adjust the wording.","info");
+    return;
+  }
+  if (manualChoice>=options.length) manualChoice=0;
+  const split=options[manualChoice];
+  const boxes=document.createElement("div");boxes.className="split-boxes manual-split-boxes";
+  [split.first,split.second].forEach((part,i)=>{
+    const box=document.createElement("div");box.className="split-box";
+    const label=document.createElement("div");label.className="split-box-label";label.textContent="Box "+(i+1);
+    const count=document.createElement("span");count.className="dl-count ok";count.textContent=part.length+"/35";
+    label.append(count,splitCopyButton(part,"manual"+i,manualCopyState,"Copy manual box "+(i+1),false,manualReport));
+    const value=document.createElement("p");value.className="split-value";value.textContent=part;
+    box.append(label,value);boxes.appendChild(box);
+  });
+  const actions=document.createElement("div");actions.className="manual-split-actions";
+  if (options.length>1) {
+    const next=document.createElement("button");next.type="button";next.className="small-btn";next.dataset.dlMutate="";
+    next.textContent="Adjust split ("+(manualChoice+1)+"/"+options.length+")";
+    next.addEventListener("click",()=>{if(pairCopyInProgress)return;manualChoice=(manualChoice+1)%options.length;manualCopyState={copied:new Set()};renderManualSplit();});
+    actions.appendChild(next);
+  }
+  actions.appendChild(splitCopyButton([split.first,split.second],"manualBoth",manualCopyState,"Copy both manual split boxes",true,manualReport));
+  manualTools.result.append(boxes,actions);
+  manualReport("Valid split · exact original spelling preserved.","success");
+}
+function resetManualSplit() {manualChoice=0;manualCopyState={copied:new Set()};renderManualSplit();}
+manualTools.caseTab.addEventListener("click",()=>openTool("case"));
+manualTools.splitTab.addEventListener("click",()=>openTool("split"));
+document.getElementById("titleCaseOpen").addEventListener("click",()=>openTool("case"));
+document.getElementById("sendToSplitter").addEventListener("click",()=>{
+  if(pairCopyInProgress)return;
+  manualTools.input.value=document.getElementById("titleCaseInput").value;resetManualSplit();openTool("split");
+});
+manualTools.input.addEventListener("input",resetManualSplit);
+document.getElementById("manualSplitClear").addEventListener("click",()=>{
+  if(pairCopyInProgress)return;manualTools.input.value="";resetManualSplit();manualTools.input.focus();
+});
+manualTools.dialog.addEventListener("cancel",event=>{if(pairCopyInProgress)event.preventDefault();});
+resetManualSplit();
 
 function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
   const legacyTitle = convertTitleCase(dl);
@@ -1100,11 +1174,6 @@ function suggestedIndex(start,end) {
   }
   return best;
 }
-function moreRequestCount() {
-  return allDls.length && allDls.length < selectedCount
-    ? selectedCount - allDls.length : Math.min(2,selectedCount);
-}
-
 function createDlRow(dl, index, absoluteIndex, suggested = false) {
   const row = document.createElement("div");
   row.className = "dl-row result-in" + (outputMode === "smart" ? " smart-split-row" : "");
@@ -1268,19 +1337,13 @@ function renderResults() {
   updateControls();
 }
 
-async function generateDls({ more = false } = {}) {
+async function generateDls({ retry = false } = {}) {
   if (!canGenerate()) return;
   const header = els.header.value.trim();
   const content = els.content.value.trim();
-  const previous = more ? allDls.slice(-500) : [];
-  const count = more ? moreRequestCount() : selectedCount;
-  if (more && allDlSources.length) {
-    const active = allDlSources.at(-1);
-    if (active.header !== header || active.content !== content) {
-      setStatus("Content changed. Use Create to start a new content.","info");
-      return;
-    }
-  }
+  const sameSource = allDlSources.length>0 && allDlSources.every(src=>src.header===header&&src.content===content);
+  const previous = retry && sameSource ? allDls.slice(-500) : [];
+  const count = selectedCount;
   if (!content || content.length < 20) {
     setStatus("Please add at least 20 characters of content before generating DLs.","error");
     return;
@@ -1290,7 +1353,7 @@ async function generateDls({ more = false } = {}) {
   }
   setBusy(true);
   if (!allDls.length) renderLoadingSkeleton();
-  setStatus(more ? "Generating more DLs..." : "Generating...", "info");
+  setStatus(retry ? "Retrying generation..." : "Generating...", "info");
   showWarnings([]);
   try {
     const data = await requestDls({header,content,count,previous});
@@ -1298,15 +1361,18 @@ async function generateDls({ more = false } = {}) {
     if (!dls.length) throw new Error("No new valid DLs were returned.");
     const ids = recordGeneratedDls(dls);
     const sources = dls.map(()=>({header,content}));
-    if (!more) splitStates.clear();
-    allDls = more ? [...allDls,...dls] : dls;
-    allDlIds = more ? [...allDlIds,...ids] : ids;
-    allDlSources = more ? [...allDlSources,...sources] : sources;
+    // Keep valid old candidates when a same-source retry returns only some replacements.
+    const keep = retry && sameSource ? Math.min(count-dls.length,allDls.length) : 0;
+    const retainedDls = allDls.slice(0,keep), retainedIds = allDlIds.slice(0,keep), retainedSources = allDlSources.slice(0,keep);
+    splitStates.clear();
+    allDls = [...dls,...retainedDls];
+    allDlIds = [...ids,...retainedIds];
+    allDlSources = [...sources,...retainedSources];
     renderResults();
     showWarnings(data.warnings);
     const partial = data.partial || dls.length<count;
     const provider = providerLabel(data.provider);
-    setStatus(partial ? `Generated ${dls.length} valid DLs (partial result)${provider ? " · "+provider : ""}.` : provider ? `Done · ${provider}.` : "Done.",partial?"info":"success");
+    setStatus(partial ? `Generated ${dls.length} valid DLs${keep ? " · Kept "+keep+" previous DLs" : " (partial result)"}${provider ? " · "+provider : ""}.` : provider ? `Done · ${provider}.` : "Done.",partial?"info":"success");
   } catch(error) {
     renderResults();
     setStatus(error.message || "Something went wrong.","error");
@@ -1323,12 +1389,10 @@ els.outputMode.addEventListener("change", () => {
 });
 els.modelMode.value = "auto";
 els.generateBtn.addEventListener("click", () => {
-  generateDls({ more: false });
+  generateDls();
 });
 
-els.moreBtn.addEventListener("click", () => {
-  generateDls({ more: true });
-});
+els.retryBatchBtn.addEventListener("click", () => generateDls({ retry: true }));
 
 els.copyAllBtn.addEventListener("click", async () => {
   if (!allDls.length) return;
@@ -1346,7 +1410,7 @@ els.copyAllBtn.addEventListener("click", async () => {
 });
 
 function clearCurrentContent() {
-  if (isBusy || editingIndex !== -1) return;
+  if (isBusy || pairCopyInProgress || editingIndex !== -1) return;
   splitStates.clear();
   allDls = [];
   allDlIds = [];
@@ -1363,6 +1427,7 @@ function clearCurrentContent() {
 els.clearBtn.addEventListener("click",clearCurrentContent);
 function updateContentCharCount() {
   document.getElementById("contentCharCount").textContent = els.content.value.length.toLocaleString("en-IN") + " characters";
+  els.retryBatchBtn.disabled=isBusy||pairCopyInProgress||editingIndex!==-1||els.content.value.trim().length<20;
 }
 els.content.addEventListener("input",updateContentCharCount);
 document.getElementById("pasteContentBtn").addEventListener("click",async()=>{
@@ -1372,13 +1437,13 @@ document.getElementById("pasteContentBtn").addEventListener("click",async()=>{
   try {
     const pasted = await navigator.clipboard.readText();
     if (isBusy || editingIndex !== -1 || pairCopyInProgress) return;
-    if (!pasted) {setStatus("Clipboard is empty.","info");return;}
-    if (typeof field.setRangeText === "function") field.setRangeText(pasted,field.selectionStart,field.selectionEnd,"end");
-    else field.value += pasted;
+    if (!pasted.trim()) {setStatus("Clipboard is empty.","info");return;}
+    field.value = pasted;
+    if (typeof field.setSelectionRange==="function") field.setSelectionRange(pasted.length,pasted.length);
     updateContentCharCount();
-    setStatus("Content pasted.","success");
+    setStatus("Website content replaced from clipboard.","success");
   } catch {
-    setStatus("Clipboard access unavailable. Use Ctrl+V in the content box.","info");
+    setStatus("Clipboard access unavailable. Select all in the content box (Ctrl+A), then use Ctrl+V.","info");
   }
 });
 updateContentCharCount();
@@ -1390,10 +1455,10 @@ async function handleWorkbenchShortcut(event) {
     event.preventDefault(); return generateDls();
   }
   if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  if (!["n","m"].includes(key)) return;
+  if (!["n","r"].includes(key)) return;
   event.preventDefault();
   if (key==="n") return clearCurrentContent();
-  if (key==="m" && allDls.length) return generateDls({more:true});
+  if (key==="r" && els.content.value.trim().length>=20) return generateDls({retry:true});
 }
 document.addEventListener("keydown",handleWorkbenchShortcut);
 
