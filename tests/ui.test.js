@@ -685,3 +685,44 @@ test("DL editing rejects repeated function words and comma before and",async()=>
   await editor.fire("input");
   assert.equal(row.descendants().find(e=>e.textContent==="Save").disabled,false);
 });
+
+test("Theme Studio remembers favorite dark theme and preserves existing history",async()=>{
+  const s=setup();
+  s.eval('applyTheme("emerald")');
+  assert.equal(s.document.body.dataset.theme,"emerald");
+  await s.nodes.themeToggleBtn.fire("click");
+  assert.equal(s.document.body.dataset.theme,"pastel");
+  await s.nodes.themeToggleBtn.fire("click");
+  assert.equal(s.document.body.dataset.theme,"emerald");
+  assert.equal(s.storage.get("dlThemePreset"),"emerald");
+  assert.equal(JSON.parse(s.storage.get("dlThemeStudioV1")).lastDark,"emerald");
+  assert.equal(JSON.parse(s.storage.get("dlHistoryV2"))[0].id,"old");
+  assert.equal(s.requests.length,0);
+});
+test("Theme Studio surface, accent, motion preferences save without AI requests",async()=>{
+  const s=setup();
+  s.nodes.themeSurface.value="solid";await s.nodes.themeSurface.fire("change");
+  s.nodes.themeAccent.value="#123456";await s.nodes.themeAccent.fire("input");
+  s.nodes.themeMotion.value="off";await s.nodes.themeMotion.fire("change");
+  assert.equal(s.document.body.dataset.surface,"solid");
+  assert.equal(s.document.body.dataset.customAccent,"true");
+  assert.equal(s.document.body.dataset.motion,"off");
+  assert.equal(s.eval('accentInk("#000000")'),"#ffffff");
+  assert.equal(s.eval('accentInk("#ffffff")'),"#000000");
+  assert.equal(JSON.parse(s.storage.get("dlThemeStudioV1")).accent,"#123456");
+  await s.nodes.themeAccentReset.fire("click");
+  assert.equal(s.document.body.dataset.customAccent,"false");
+  assert.equal(s.nodes.themeAccent.value,"#f3a7b7");
+  assert.equal(s.requests.length,0);
+});
+test("Motion follows generation busy state and animates new result cards",async()=>{
+  const s=setup();s.nodes.contentInput.value=source;
+  s.eval("setBusy(true)");
+  assert.equal(s.nodes.generateBtn.attrs["aria-busy"],"true");
+  assert.ok(s.document.body.classList.contains("generation-active"));
+  s.eval("setBusy(false)");
+  assert.equal(s.nodes.generateBtn.attrs["aria-busy"],"false");
+  await s.eval("generateDls()");
+  assert.ok(s.nodes.dlList.children[0].classList.contains("motion-enter"));
+  assert.equal(s.document.body.classList.contains("generation-active"),false);
+});

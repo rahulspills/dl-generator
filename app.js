@@ -172,58 +172,96 @@ let historyVisible = HISTORY_PAGE;
 
 /* ---------------- Theme Presets ---------------- */
 
+const THEME_NAMES = ["pastel","dark","ruby","ocean","midnight","graphite","emerald","aurora","system"];
+const DARK_THEME_NAMES = THEME_NAMES.filter(name=>name!=="pastel"&&name!=="system");
+const DEFAULT_ACCENTS = {pastel:"#126c60",dark:"#f3a7b7",ruby:"#ffc78d",ocean:"#a9e8fb",midnight:"#a9baff",graphite:"#e4e4e7",emerald:"#65dfb5",aurora:"#bfadff"};
+const THEME_OPTIONS_KEY = "dlThemeStudioV1";
+const systemTheme = window.matchMedia?.("(prefers-color-scheme: dark)");
+const themeControls = {
+  surface:document.getElementById("themeSurface"),
+  accent:document.getElementById("themeAccent"),
+  reset:document.getElementById("themeAccentReset"),
+  motion:document.getElementById("themeMotion")
+};
+const savedThemeOptions = readStorage(THEME_OPTIONS_KEY,{}) || {};
+let themeOptions = {
+  lastDark:DARK_THEME_NAMES.includes(savedThemeOptions.lastDark)?savedThemeOptions.lastDark:"dark",
+  surface:savedThemeOptions.surface==="solid"?"solid":"liquid",
+  accent:/^#[0-9a-f]{6}$/i.test(savedThemeOptions.accent||"")?savedThemeOptions.accent:"",
+  motion:["full","gentle","off"].includes(savedThemeOptions.motion)?savedThemeOptions.motion:"full"
+};
+let selectedTheme = "pastel";
+let themeMotionTimer;
 function getStoredTheme() {
   try {
-    const saved = localStorage.getItem(THEME_KEY);
-    const allowed = ["pastel", "dark", "ruby", "ocean"];
-    return allowed.includes(saved) ? saved : "pastel";
-  } catch (error) {
-    return "pastel";
-  }
+    const saved=localStorage.getItem(THEME_KEY);
+    return THEME_NAMES.includes(saved)?saved:"pastel";
+  } catch { return "pastel"; }
 }
-
+function accentInk(hex) {
+  const channels=hex.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+  const luminance=channels[0]*.2126+channels[1]*.7152+channels[2]*.0722;
+  return luminance>.179?"#000000":"#ffffff";
+}
+function applyThemeOptions() {
+  const body=document.body;
+  body.dataset.surface=themeOptions.surface;
+  body.dataset.motion=themeOptions.motion;
+  body.dataset.customAccent=String(Boolean(themeOptions.accent));
+  if (themeOptions.accent) {
+    body.style.setProperty?.("--custom-accent",themeOptions.accent);
+    body.style.setProperty?.("--custom-ink",accentInk(themeOptions.accent));
+  } else {
+    body.style.removeProperty?.("--custom-accent");
+    body.style.removeProperty?.("--custom-ink");
+  }
+  themeControls.surface.value=themeOptions.surface;
+  themeControls.motion.value=themeOptions.motion;
+  themeControls.accent.value=themeOptions.accent||DEFAULT_ACCENTS[body.dataset.theme]||DEFAULT_ACCENTS.pastel;
+  themeControls.reset.disabled=!themeOptions.accent;
+}
+function saveThemeOptions() { writeStorage(THEME_OPTIONS_KEY,themeOptions); }
 function applyTheme(preset, save = true) {
-  const allowed = ["pastel", "dark", "ruby", "ocean"];
-  const theme = allowed.includes(preset) ? preset : "pastel";
-  const darkish = theme !== "pastel";
-
-  document.body.dataset.theme = theme;
-
-  els.themeIcon.innerHTML = darkish ? ICON_SUN : ICON_MOON;
-  els.themeToggleBtn.setAttribute("aria-pressed", String(darkish));
-  els.themeToggleBtn.setAttribute(
-    "aria-label",
-    darkish ? "Switch to Pastel Mode" : "Switch to Dark Mode"
-  );
-  els.themeToggleBtn.setAttribute(
-    "title",
-    darkish ? "Pastel Mode" : "Dark Mode"
-  );
-
-  els.themePresetButtons.forEach((button) => {
-    button.classList.toggle("active", button.dataset.themePreset === theme);
+  selectedTheme=THEME_NAMES.includes(preset)?preset:"pastel";
+  if (DARK_THEME_NAMES.includes(selectedTheme)) themeOptions.lastDark=selectedTheme;
+  const theme=selectedTheme==="system"?(systemTheme?.matches?themeOptions.lastDark:"pastel"):selectedTheme;
+  const darkish=theme!=="pastel";
+  const changed=document.body.dataset.theme!==theme;
+  document.body.dataset.theme=theme;
+  applyThemeOptions();
+  if (changed&&save) {
+    clearTimeout(themeMotionTimer);
+    document.body.classList.remove("theme-changing");
+    // Restart the transition, including if two choices are made quickly.
+    void document.body.offsetWidth;
+    document.body.classList.add("theme-changing");
+    themeMotionTimer=setTimeout(()=>document.body.classList.remove("theme-changing"),360);
+  }
+  els.themeIcon.innerHTML=darkish?ICON_SUN:ICON_MOON;
+  els.themeToggleBtn.setAttribute("aria-pressed",String(darkish));
+  const nextLabel=darkish?"Switch to Pastel Mode":"Switch to your dark theme";
+  els.themeToggleBtn.setAttribute("aria-label",nextLabel);
+  els.themeToggleBtn.setAttribute("title",nextLabel);
+  els.themePresetButtons.forEach(button=>{
+    const active=button.dataset.themePreset===selectedTheme;
+    button.classList.toggle("active",active);
+    button.setAttribute("aria-pressed",String(active));
   });
-
   if (save) {
-    try {
-      localStorage.setItem(THEME_KEY, theme);
-    } catch (error) {}
+    try { localStorage.setItem(THEME_KEY,selectedTheme); } catch {}
+    saveThemeOptions();
   }
 }
-
 function toggleQuickTheme() {
-  const current = document.body.dataset.theme || "pastel";
-  applyTheme(current === "pastel" ? "dark" : "pastel");
+  applyTheme(document.body.dataset.theme==="pastel"?themeOptions.lastDark:"pastel");
 }
-
-els.themeToggleBtn.addEventListener("click", toggleQuickTheme);
-
-els.themePresetButtons.forEach((button) => {
-  button.addEventListener("click", () => {
-    applyTheme(button.dataset.themePreset);
-  });
-});
-
+els.themeToggleBtn.addEventListener("click",toggleQuickTheme);
+els.themePresetButtons.forEach(button=>button.addEventListener("click",()=>applyTheme(button.dataset.themePreset)));
+systemTheme?.addEventListener?.("change",()=>{if(selectedTheme==="system")applyTheme("system");});
+themeControls.surface.addEventListener("change",()=>{themeOptions.surface=themeControls.surface.value==="solid"?"solid":"liquid";applyThemeOptions();saveThemeOptions();});
+themeControls.accent.addEventListener("input",()=>{const color=themeControls.accent.value;if(/^#[0-9a-f]{6}$/i.test(color)){themeOptions.accent=color;applyThemeOptions();saveThemeOptions();}});
+themeControls.reset.addEventListener("click",()=>{themeOptions.accent="";applyThemeOptions();saveThemeOptions();});
+themeControls.motion.addEventListener("change",()=>{themeOptions.motion=["full","gentle","off"].includes(themeControls.motion.value)?themeControls.motion.value:"full";applyThemeOptions();saveThemeOptions();});
 els.themePanelToggle.addEventListener("click", () => {
   const willOpen = els.themePanel.hidden;
 
@@ -710,6 +748,9 @@ function setStatus(message, type = "") {
 
 function setBusy(value) {
   isBusy = value;
+  document.body.classList.toggle("generation-active",value);
+  els.generateBtn.setAttribute("aria-busy",String(value));
+  els.dlList.setAttribute("aria-busy",String(value));
   updateControls();
   els.createBtnLabel.textContent = value ? "Generating..." : generateButtonLabel();
   els.retryBatchLabel.textContent = value ? "Please wait" : "Retry generation";
@@ -1412,10 +1453,10 @@ async function regenerateDl(index, button) {
     setStatus(providerLabel(data.provider) ? `DL regenerated · ${providerLabel(data.provider)}.` : "DL regenerated.","success");
   } catch(error) {
     setStatus(error.message || "Could not regenerate. Your original DL was kept.","error");
-  } finally { renderResults(); setBusy(false); }
+  } finally { renderResults(false,index); setBusy(false); }
 }
 
-function renderResults(animate = false) {
+function renderResults(animate = false, animatedIndex = -1) {
   els.dlList.innerHTML = "";
   const visibleDls = allDls.slice(-10);
   const offset = allDls.length-visibleDls.length;
@@ -1427,7 +1468,7 @@ function renderResults(animate = false) {
   const suggested = suggestedIndex(offset,allDls.length);
   visibleDls.forEach((dl,index)=>{
     const row=createDlRow(dl,index,offset+index,suggested===offset+index);
-    if (animate) {row.classList.add("motion-enter");row.style.animationDelay=Math.min(index*35,140)+"ms";}
+    if (animate || animatedIndex===offset+index) {row.classList.add("motion-enter");row.style.animationDelay=(animate?Math.min(index*45,180):0)+"ms";}
     els.dlList.appendChild(row);
   });
   updateControls();

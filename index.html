@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css?v=smart-motion-3" />
+  <link rel="stylesheet" href="style.css?v=liquid-theme-studio-1" />
   <link rel="stylesheet" href="breakroom.css?v=3" />
 </head>
 
@@ -220,12 +220,33 @@
       </div>
       <div class="hub-scroll">
       <div id="themePanel" class="theme-panel" hidden>
-        <div class="theme-grid">
-          <button class="theme-preset active" type="button" data-theme-preset="pastel">Pastel</button>
-          <button class="theme-preset" type="button" data-theme-preset="dark">Dark</button>
-          <button class="theme-preset" type="button" data-theme-preset="ruby">Royal Red</button>
-          <button class="theme-preset" type="button" data-theme-preset="ocean">Ocean Blue</button>
-        </div>
+        <section class="theme-studio" aria-label="Theme Studio">
+          <h3>Theme Studio</h3>
+          <button class="theme-preset theme-system" type="button" data-theme-preset="system" aria-pressed="false">Follow system</button>
+          <div class="theme-grid">
+          <button class="theme-preset theme-preview active" type="button" data-theme-preset="pastel" aria-pressed="true"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Pastel</span></button>
+          <button class="theme-preset theme-preview" type="button" data-theme-preset="dark" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Dark</span></button>
+          <button class="theme-preset theme-preview" type="button" data-theme-preset="ruby" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Royal Red</span></button>
+          <button class="theme-preset theme-preview" type="button" data-theme-preset="ocean" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Ocean Blue</span></button>
+          <button class="theme-preset theme-preview" type="button" data-theme-preset="midnight" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Midnight Pro</span></button>
+          <button class="theme-preset theme-preview" type="button" data-theme-preset="graphite" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Graphite</span></button>
+          <button class="theme-preset theme-preview" type="button" data-theme-preset="emerald" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Emerald</span></button>
+          <button class="theme-preset theme-preview" type="button" data-theme-preset="aurora" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Aurora</span></button>
+          </div>
+          <div class="theme-option-row">
+            <label for="themeSurface">Appearance</label>
+            <select id="themeSurface"><option value="liquid">Liquid</option><option value="solid">Solid</option></select>
+          </div>
+          <div class="theme-option-row">
+            <label for="themeAccent">Accent</label>
+            <input id="themeAccent" type="color" value="#126c60" aria-label="Custom accent color" />
+            <button id="themeAccentReset" type="button" class="small-btn">Reset</button>
+          </div>
+          <div class="theme-option-row">
+            <label for="themeMotion">Motion</label>
+            <select id="themeMotion"><option value="full">Enhanced</option><option value="gentle">Gentle</option><option value="off">Off</option></select>
+          </div>
+        </section>
         <section class="case-settings" aria-label="Verified Case Protection">
           <label class="case-setting-toggle"><input type="checkbox" id="caseProtectionEnabled" checked /> Verified Case Protection</label>
           <p>Protect exact spellings with evidence. Review uncertain words.</p>
@@ -455,7 +476,7 @@
   <script src="smart-split.js?v=3"></script>
   <script src="case-reminders.js?v=2"></script>
   <script src="dl-writing-rules.js?v=4"></script>
-  <script src="app.js?v=smart-reliability-4"></script>
+  <script src="app.js?v=liquid-theme-studio-1"></script>
   <script src="breakroom.js?v=1"></script>
 </body>
 </html>
