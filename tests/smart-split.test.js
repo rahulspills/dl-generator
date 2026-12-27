@@ -63,3 +63,13 @@ test("manual splitter supports every boundary 45–70, without relaxing generate
     }
   }
 });
+
+test("known compound boundaries are avoided and impossible natural splits are rejected in strict mode",()=>{
+  const good="We offer iPhone support and AI training for local businesses.";
+  const [split]=smartSplitOptions(convertTitleCase(good),good,true);
+  assert.match(split.second,/Ai Training/);
+  for(const line of ["We publish diabetes, insulin therapy, sexual health and hunting.","We provide iPhone support, AI training, workshops and more here."]){
+    assert.ok(smartSplitOptions(convertTitleCase(line)).length);
+    assert.deepEqual(smartSplitOptions(convertTitleCase(line),line,true),[]);
+  }
+});
