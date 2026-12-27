@@ -62,11 +62,43 @@
     return "";
   }
 
+  // Narrow deterministic recovery for a bare, explicitly labelled catalog.
+  // Only when the AI has responded but failed validation; never invent availability,
+  // item names, adjectives or categories. Ordinary prose stays with the model.
+  function catalogRecovery(source, header=""){
+    const rows=String(source??"").trim().split(/\r?\n/).filter(row=>row.trim());
+    const label=rows.length===2?rows[0]:rows.length===1?header:"";
+    const row=rows.at(-1)||"";
+    const type=String(label).trim().match(/\b(fruits|vegetables|products|services|activities|courses|locations|team members|staff members)\s*:?$/i)?.[1]?.toLowerCase();
+    if(!type || label.length>80 || rows.length>2 || !row.includes(","))return [];
+    const items=row.replace(/[.!]$/,"").split(/,\s*/).map(v=>v.trim().replace(/^and\s+/i,""));
+    if(items.length<4||items.length>80||items.some(v=>!/^[-\p{L}\p{N}’' ]{1,35}$/u.test(v)||wordTokens(v).length>4))return [];
+    const people=type.endsWith("members"), ending=people?"and others.":"and more.";
+    const prefixes=people?["Our "+type+" include ","We list "+type+" such as ","Our roster of "+type+" includes "]:
+      ["Our "+type+" include ","We list "+type+" such as ","Our selection of "+type+" includes ","We feature a selection of "+type+" including "];
+    const result=[];
+    for(let i=0;i<items.length;i++){
+      for(let step=1;step<items.length;step++) {
+        const pair=[items[i],items[(i+step)%items.length]];
+        const trio=[...pair,items[(i+step+1)%items.length]];
+        for(const group of [pair,trio]){
+          if(new Set(group.map(v=>v.toLowerCase())).size!==group.length)continue;
+          for(const prefix of prefixes){
+            const text=prefix+group.join(", ")+" "+ending;
+            if(text.length>=60&&text.length<=65&&!writingRuleError(text)&&!listingRuleError(text,source))result.push(text);
+            if(result.length>=250)return [...new Set(result)];
+          }
+        }
+      }
+    }
+    return [...new Set(result)];
+  }
+
   // Accept only the four review categories; null means the model did not classify the source.
   const SOURCE_REVIEW_CATEGORIES=["medical","treatment","sexual","hunting"];
   function normalizeSourceReview(value){
     if(!Array.isArray(value)||value.some(v=>!SOURCE_REVIEW_CATEGORIES.includes(v)))return null;
     return SOURCE_REVIEW_CATEGORIES.filter(v=>value.includes(v));
   }
-  return {repeatedDLWord,removeCommaBeforeAnd,writingRuleError,listingRuleError,normalizeSourceReview};
+  return {repeatedDLWord,removeCommaBeforeAnd,writingRuleError,listingRuleError,catalogRecovery,normalizeSourceReview};
 });
