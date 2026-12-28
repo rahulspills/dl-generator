@@ -1,0 +1,35 @@
+
+/* Fixed right-hand chat drawer. It overlays, never resizes the workbench. */
+#copilotDialog { position:fixed; inset:12px 12px 12px auto; margin:0; width:min(455px,calc(100% - 24px)); height:calc(100dvh - 24px); max-height:calc(100dvh - 24px); padding:14px; border-radius:18px; background:var(--solid-panel,var(--panel-bg)); color:var(--text); overflow:hidden; box-sizing:border-box; }
+#copilotDialog[open] { display:flex;flex-direction:column;gap:10px; }
+#copilotDialog::backdrop { background:rgb(15 25 32 / .24);backdrop-filter:none; }
+.copilot-head { display:flex;gap:8px;align-items:center;flex:none; }
+.copilot-head>div {flex:1;min-width:0;}
+.copilot-head h2 {font-size:20px;letter-spacing:-.035em;margin:0;}
+.copilot-head p,.copilot-context p,.copilot-note {font-size:11px;line-height:1.4;color:var(--ui-muted);margin:3px 0;}
+.copilot-context { flex:none;border:1px solid var(--ui-stroke);border-radius:10px;padding:9px;background:var(--ui-card);font-size:12px; }
+#copilotTargetLabel {font-weight:700;} #copilotDetach {float:right;}
+#copilotTarget {font-size:13px;color:var(--text);overflow-wrap:anywhere;}
+.copilot-context label {display:flex;gap:6px;align-items:center;font-size:11px;margin-top:5px;}
+.copilot-context input {width:14px;height:14px;flex:none;}
+.copilot-messages { flex:1 1 0;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;scrollbar-gutter:stable;overscroll-behavior:contain;padding:3px; }
+.copilot-message { flex:none;border:1px solid var(--ui-stroke);background:var(--ui-card);border-radius:12px;padding:10px;overflow-wrap:anywhere; }
+.copilot-message.user {margin-left:28px;background:var(--ui-box);}
+.copilot-message.error {border-color:var(--danger);}
+.copilot-role {font-size:11px;color:var(--ui-muted);}
+.copilot-text {white-space:pre-wrap;font-size:13px;line-height:1.5;margin:5px 0;}
+.copilot-provider,.copilot-suggestion small {color:var(--ui-muted);font-size:10px;}
+.copilot-suggestion {margin-top:8px;padding:8px;border:1px solid var(--ui-stroke);background:var(--ui-box);border-radius:8px;}
+.copilot-suggestion p {margin:0 0 4px;font-size:13px;font-weight:600;}
+.copilot-suggestion-actions,.copilot-actions,.copilot-quick {display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.copilot-suggestion-actions {margin-top:6px;}
+.copilot-quick {flex:none;}
+.copilot-quick button {border:1px solid var(--ui-stroke);background:var(--ui-control);color:var(--text);font-size:11px;border-radius:20px;padding:6px 9px;}
+.copilot-compose {flex:none;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--ui-stroke);padding-top:8px;}
+.copilot-label {font-size:11px;color:var(--ui-muted);}
+#copilotQuestion {width:100%;min-height:65px;height:76px;max-height:120px;resize:vertical;font-size:13px;}
+.copilot-actions select {flex:1;min-width:85px;font-size:12px;}
+.copilot-actions button {width:auto;min-height:34px;font-size:12px;}
+.copilot-review {font-size:11px;min-height:28px;}
+@media(prefers-reduced-motion:no-preference){body:is([data-motion="full"],[data-motion="gentle"]) #copilotDialog[open]{animation:copilot-slide 180ms ease-out both;}@keyframes copilot-slide{from{opacity:0;translate:16px 0;}to{opacity:1;translate:0 0;}}}
+@media(max-width:600px){#copilotDialog{inset:6px 6px 6px auto;width:calc(100% - 12px);height:calc(100dvh - 12px);max-height:calc(100dvh - 12px);padding:10px;gap:7px;}}

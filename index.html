@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="style.css?v=glass-daylight-1" />
   <link rel="stylesheet" href="breakroom.css?v=glass-daylight-1" />
     <link rel="stylesheet" href="workbench-fluid.css?v=4" />
+    <link rel="stylesheet" href="copilot.css?v=1" />
 </head>
 
 <body>
@@ -21,6 +22,7 @@
     <header class="workspace-toolbar" aria-label="Workbench controls">
       <h1>DL Generator</h1>
         <div class="top-actions">
+          <button id="copilotOpen" class="toolbar-action" type="button" aria-haspopup="dialog" aria-controls="copilotDialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg><span>Copilot</span></button>
           <button id="commandOpen" class="toolbar-action" type="button" aria-haspopup="dialog" aria-controls="commandDialog" aria-keyshortcuts="Control+K Meta+K" title="Commands (Ctrl+K)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>Commands</span></button>
           <button id="hubToggle" class="toolbar-action" type="button" aria-pressed="false" title="Toggle Breakroom"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg><span>Breakroom</span></button>
           <button id="titleCaseOpen" class="toolbar-action title-case-launch" type="button" aria-haspopup="dialog">
@@ -337,10 +339,18 @@
     </div>
   </main>
 
+  <dialog id="copilotDialog" class="workspace-dialog copilot-dialog" aria-labelledby="copilotHeading">
+    <header class="copilot-head"><div><h2 id="copilotHeading">DL Copilot</h2><p>Writing and quality assistant</p></div><button id="copilotReset" class="small-btn" type="button">New chat</button><button id="copilotClose" class="small-btn" type="button" aria-label="Close Copilot">×</button></header>
+    <div class="copilot-context"><span id="copilotTargetLabel">General DL questions</span><button id="copilotDetach" class="small-btn" type="button" hidden>Clear DL</button><p id="copilotTarget" hidden></p><label><input id="copilotIncludeSource" type="checkbox"> Include current source and header in AI request</label><p id="copilotContextNote"></p></div>
+    <div id="copilotMessages" class="copilot-messages" role="log" aria-live="polite" aria-label="Copilot conversation"></div>
+    <div class="copilot-quick" aria-label="Quick questions"><button type="button" data-copilot-question="Is this DL fine?">Review DL</button><button type="button" data-copilot-question="Improve this DL with a natural complete sentence.">Improve</button><button type="button" data-copilot-question="Compare these DLs and explain which is strongest.">Compare</button></div>
+    <form id="copilotForm" class="copilot-compose"><label for="copilotQuestion" class="copilot-label">Your question or DL</label><textarea id="copilotQuestion" rows="3" maxlength="1800" placeholder="Ask a DL question or paste a line to review…"></textarea><div class="copilot-actions"><select id="copilotModel" aria-label="Copilot AI model"><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="cloudflare">Cloudflare</option></select><button id="copilotLocal" type="button" class="small-btn">Local check</button><button id="copilotSend" type="submit" class="primary-btn">Ask AI</button></div><p class="copilot-note">Local check is free. Ask AI uses your existing provider allowance. Your question and selected DLs are sent to that provider; source is optional. Chat stays in this tab.</p></form>
+  </dialog>
   <dialog id="commandDialog" class="title-case-dialog workspace-dialog fluid-command" aria-labelledby="commandHeading">
     <header class="title-case-head"><h2 id="commandHeading">Commands</h2><button id="commandClose" type="button" class="small-btn" aria-label="Close commands">×</button></header>
     <label class="fluid-command-label" for="commandQuery">Search actions</label><input id="commandQuery" type="search" placeholder="Search tools, history, themes…" autocomplete="off" />
     <div id="commandItems" class="fluid-command-items">
+      <button type="button" data-command="copilotOpen">DL Copilot <span>Review · Improve · Ask</span></button>
       <button type="button" data-command="titleCaseOpen">Tools <span>Title Case · DL Splitter</span></button>
       <button type="button" data-command="historyOpen">History <span>Saved DLs</span></button>
       <button type="button" data-command="apiUsageOpen">API Usage <span>Provider usage</span></button>
@@ -556,8 +566,9 @@
   <script src="case-reminders.js?v=2"></script>
   <script src="dl-writing-rules.js?v=intelligence-2"></script>
   <script src="usage-tracker.js?v=nvidia-evaluation-1"></script>
-  <script src="app.js?v=nvidia-evaluation-1"></script>
+  <script src="app.js?v=copilot-1"></script>
   <script src="workbench-fluid.js?v=4"></script>
+  <script src="copilot.js?v=1"></script>
   <script src="breakroom.js?v=2"></script>
 </body>
 </html>

@@ -598,3 +598,19 @@ test("NVIDIA rejects unexpected endpoint without sending its secret",async()=>{
   const r=await run(1,[],{body:{mode:"nvidia",nvidiaEvaluation:true,content:source,count:1}});
   assert.equal(r.body.code,"nvidia_not_configured");assert.equal(calls.length,0);
 });
+
+
+test("Copilot uses one provider call and validates actionable suggestions",async()=>{
+ const {run,calls}=setup({scenario:()=>JSON.stringify({answer:"Use a distinct angle.",suggestions:["Too short",lines[0]]})});
+ const result=await run(1,[],{body:{task:"copilot",mode:"gemini",question:"Improve a DL",content:source,header:"",target:"",lines:[],history:[],smartSplit:false}});
+ assert.equal(result.status,200);assert.deepEqual(result.body.suggestions,[lines[0]]);assert.equal(result.body.rejected,1);
+ assert.equal(calls.filter(x=>!x.discovery).length,1);
+ assert.equal(result.body.apiUsage.attempts[0].provider,"gemini");
+});
+test("Copilot rejects evaluation-only NVIDIA and oversized questions before calling AI",async()=>{
+ const {run,calls}=setup({scenario:()=>""});
+ for(const body of [{task:"copilot",mode:"nvidia",question:"Review",lines:[],history:[]},{task:"copilot",mode:"gemini",question:"x".repeat(1801),lines:[],history:[]}]){
+  assert.equal((await run(1,[],{body})).status,400);
+ }
+ assert.equal(calls.length,0);
+});

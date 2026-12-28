@@ -1565,6 +1565,11 @@ function createDlRow(dl, index, absoluteIndex, suggested = false) {
   } else {
     actions.append(edit,regen);
   }
+  const reviewBtn=document.createElement("button");
+  reviewBtn.type="button";reviewBtn.className="dl-action copilot-review";reviewBtn.textContent="Review";
+  reviewBtn.setAttribute("aria-label","Review DL "+(index+1)+" with Copilot");reviewBtn.dataset.dlMutate="";
+  reviewBtn.addEventListener("click",()=>window.DLCopilot?.open(allDlIds[absoluteIndex]));
+  actions.appendChild(reviewBtn);
   if (outputMode === "normal") actions.appendChild(copyBtn);
   row.appendChild(actions);
 
@@ -1823,7 +1828,7 @@ document.getElementById("pasteContentBtn").addEventListener("click",async()=>{
 updateContentCharCount();
 async function handleWorkbenchShortcut(event) {
   if (event.repeat || event.isComposing || isBusy || pairCopyInProgress || editingIndex !== -1 ||
-      document.getElementById("commandDialog")?.open || document.getElementById("titleCaseDialog")?.open || historyDialog.open || settingsDialog.open || apiUsageDialog.open || document.getElementById("breakroomDialog")?.open || event.target?.closest?.("#breakroomRoot") || !els.infoModal.hidden) return;
+      document.getElementById("commandDialog")?.open || document.getElementById("copilotDialog")?.open || document.getElementById("titleCaseDialog")?.open || historyDialog.open || settingsDialog.open || apiUsageDialog.open || document.getElementById("breakroomDialog")?.open || event.target?.closest?.("#breakroomRoot") || !els.infoModal.hidden) return;
   const key = event.key.toLowerCase();
   if (event.ctrlKey && !event.altKey && !event.metaKey && key==="enter") {
     event.preventDefault(); return generateDls();
@@ -2169,3 +2174,28 @@ renderCaseSettings();
 renderResults();
 
 
+
+
+// Narrow integration surface for the independent Copilot panel. No automatic generation.
+window.DLCopilotBridge={
+  snapshot(id){
+    const i=allDlIds.indexOf(id),origin=i>=0?allDlSources[i]:null;
+    return {id:i>=0?id:null,target:i>=0?allDls[i]:"",header:origin?.header??els.header.value,content:origin?.content??(inputMode==="manual"?els.content.value:""),lines:allDls.slice(0,10),smartSplit:outputMode==="smart"};
+  },
+  check(text,context){
+    const i=context.id==null?-1:allDlIds.indexOf(context.id);
+    return dlFormatError(text,i) || sourceAccuracyError(text,context.content) || listingRuleError(text,context.content) || "";
+  },
+  apply(context,text){
+    const i=allDlIds.indexOf(context.id);
+    if(context.id==null||i<0||allDls[i]!==context.target)return "The original DL changed. Open its Review button again.";
+    if(isBusy||editingIndex!==-1||pairCopyInProgress)return "Finish the current workbench action first.";
+    const error=dlFormatError(text,i);if(error)return error;
+    splitStates.delete(allDlIds[i]);allDls[i]=text;
+    const item=historyItems.find(entry=>entry.id===allDlIds[i]);
+    if(item){item.text=text;item.chars=text.length;saveHistory();renderHistory();renderDashboard();}
+    renderResults();setStatus("Copilot improvement applied.","success");return "";
+  },
+  recordUsage:recordApiUsage,
+  copy:copyText
+};
