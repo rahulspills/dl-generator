@@ -2536,7 +2536,7 @@ body[data-input-mode="url"] .header-field summary::-webkit-details-marker {displ
 .api-usage-stats strong{font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 
 /* Workbench 3.0: a single toolbar, dedicated utility windows, and clear work decks. */
-.workspace-toolbar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:7px 12px;border:1px solid var(--ui-stroke);border-radius:13px;background:var(--panel-bg);color:var(--text);backdrop-filter:blur(16px);box-shadow:0 3px 12px #0000000b}
+.workspace-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:7px 12px;border:1px solid var(--ui-stroke);border-radius:13px;background:var(--panel-bg);color:var(--text);backdrop-filter:blur(16px);box-shadow:0 3px 12px #0000000b}
 .workspace-toolbar h1{font-size:clamp(19px,2vw,24px);letter-spacing:-.04em;margin:0;white-space:nowrap;line-height:1.2}
 .workspace-toolbar .top-actions{display:flex;width:auto;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap;margin:0}
 .workspace-toolbar .toolbar-action{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:33px;padding:6px 10px;border-radius:8px;border:1px solid var(--ui-stroke);background:var(--ui-control);color:var(--text);font-size:12px;font-weight:650;white-space:nowrap;box-shadow:none}
@@ -2587,9 +2587,8 @@ body[data-input-mode="url"] .header-field summary::-webkit-details-marker {displ
 .api-usage-dialog .api-usage-quota{font-size:11px;color:var(--ui-muted);line-height:1.4;border-top:1px solid var(--ui-stroke);margin:auto 0 0;padding-top:9px;overflow-wrap:anywhere}
 .tools-dictionary{margin-top:9px;color:var(--text);width:100%;font-size:12px}
 @media(min-width:1000px){
-  .workbench{grid-template-rows:49px minmax(0,1fr)}
+  .workbench{grid-template-rows:minmax(0,1fr)}
   .controls-panel .content-field textarea{height:clamp(100px,29dvh,300px)}
-  body.focus-mode .workspace-toolbar{grid-column:1/-1}
 }
 @media(max-width:999px){
   .workbench{grid-template-rows:auto;align-content:start}
@@ -2609,3 +2608,42 @@ body[data-input-mode="url"] .header-field summary::-webkit-details-marker {displ
   .api-usage-dialog .api-usage-grid{grid-template-columns:1fr}
 }
 body.focus-mode[data-input-mode="url"] .header-field{display:block}
+
+
+/* Workbench 3.2 — the toolbar is outside the content grid; no grid-row contention. */
+.workspace-shell{position:relative;z-index:1;width:min(1900px,100%);margin:0 auto;padding:10px;display:flex;flex-direction:column;gap:10px;min-width:0;isolation:isolate}
+.workspace-shell > .workspace-toolbar{position:relative;z-index:2;flex:0 0 auto;min-height:49px;min-width:0;overflow:visible;align-self:stretch}
+.workspace-shell > .workbench{width:100%;margin:0;padding:0;min-width:0;min-height:0;height:auto;flex:1 1 auto;z-index:1;overflow-anchor:none}
+.workspace-toolbar .top-actions{min-width:0}
+.workspace-toolbar h1{flex:0 0 auto}
+.controls-panel > .deck-head,.controls-panel > .source-mode{flex:0 0 auto}
+.controls-panel > .source-mode{margin-bottom:8px}
+.controls-panel #generatorForm{min-height:0;min-width:0;overflow-anchor:none}
+@media (min-width:1000px){
+  body{overflow:hidden}
+  .workspace-shell{height:100vh;height:100dvh;overflow:hidden}
+  .workspace-shell > .workbench{height:auto;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(238px,.72fr) minmax(400px,1.65fr) minmax(235px,.74fr)}
+  body.focus-mode .workspace-shell > .workbench{grid-template-columns:minmax(265px,.75fr) minmax(0,1.7fr)}
+  .workspace-shell .controls-panel{overflow:hidden}
+  .workspace-shell .controls-panel #generatorForm{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;scrollbar-width:thin;overscroll-behavior-y:contain;padding-right:2px}
+  .workspace-shell .work-hub{min-height:0}
+  .workspace-shell .results-panel{min-height:0}
+}
+@media (max-width:999px){
+  body{overflow-y:auto;overflow-x:hidden}
+  .workspace-shell{min-height:100dvh;overflow:visible}
+  .workspace-shell > .workspace-toolbar{position:sticky;top:0;background:var(--solid-panel,var(--panel-bg))}
+  .workspace-shell > .workbench{height:auto;min-height:0;grid-template-rows:none;grid-auto-rows:auto;align-content:start;overflow:visible}
+  .workspace-shell .controls-panel #generatorForm{overflow:visible}
+  .workspace-shell .controls-panel{overflow:visible}
+}
+@media (max-width:779px){
+  .workspace-shell > .workbench,body.focus-mode .workspace-shell > .workbench{grid-template-columns:minmax(0,1fr)}
+  .workspace-shell{padding:8px;gap:8px}
+}
+@media (max-width:600px){
+  .workspace-shell > .workspace-toolbar{position:relative}
+  .workspace-toolbar .top-actions{width:100%;flex-wrap:wrap}
+}
+/* Keep the source switch still even while its form changes; hover feedback stays in place. */
+body:not([data-motion="off"]) :is(.source-mode,.workspace-toolbar) button:not(:disabled):hover{translate:none}

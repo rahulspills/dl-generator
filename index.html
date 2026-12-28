@@ -11,12 +11,12 @@
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css?v=workbench-3-1" />
-  <link rel="stylesheet" href="breakroom.css?v=workbench-3-1" />
+  <link rel="stylesheet" href="style.css?v=workbench-3-2" />
+  <link rel="stylesheet" href="breakroom.css?v=workbench-3-2" />
 </head>
 
 <body>
-  <main class="workbench">
+  <main class="workspace-shell">
     <header class="workspace-toolbar" aria-label="Workbench controls">
       <h1>DL Generator</h1>
         <div class="top-actions">
@@ -63,14 +63,15 @@
           </button>
         </div>
     </header>
+    <div class="workbench">
     <!-- LEFT: INPUT DECK -->
     <section class="panel controls-panel">
       <div class="deck-head"><h2>Generator</h2></div>
-      <div class="form-grid">
-        <div class="source-mode segmented" role="group" aria-label="Input source">
+      <div class="source-mode segmented" role="group" aria-label="Input source">
           <button id="manualContentMode" class="count-btn active" type="button" aria-pressed="true">Manual Content</button>
           <button id="linkContentMode" class="count-btn" type="button" aria-pressed="false">Website Link</button>
         </div>
+      <div class="form-grid" id="generatorForm">
         <details id="headerDetails" class="field header-field">
           <summary id="headerSummaryText">Add header <span>(optional)</span></summary>
           <label class="sr-only" for="headerInput">Header (optional)</label>
@@ -328,6 +329,7 @@
         </a>
       </div>
     </aside>
+    </div>
   </main>
 
   <dialog id="settingsDialog" class="title-case-dialog workspace-dialog settings-dialog" aria-labelledby="settingsHeading">
@@ -531,7 +533,7 @@
   <script src="case-reminders.js?v=2"></script>
   <script src="dl-writing-rules.js?v=intelligence-2"></script>
   <script src="usage-tracker.js?v=1"></script>
-  <script src="app.js?v=workbench-3"></script>
+  <script src="app.js?v=workbench-3-2"></script>
   <script src="breakroom.js?v=2"></script>
 </body>
 </html>

@@ -834,7 +834,30 @@ test("generation defaults and timer preference persist without changing existing
   assert.equal(JSON.parse(next.storage.get("dlHistoryV2"))[0].id,"old");assert.equal(next.requests.length,0);assert.equal(s.requests.length,0);
 });
 
-test("desktop toolbar row remains compact in the later-loaded Breakroom stylesheet",()=>{
-  const css=fs.readFileSync(require.resolve("../breakroom.css"),"utf8");
-  assert.match(css,/\.workbench\s*\{[^}]*grid-template-rows:\s*49px minmax\(0,1fr\)/);
+test("toolbar and source switch are outside independently scrolling work areas",()=>{
+  const html=fs.readFileSync(require.resolve("../index.html"),"utf8");
+  const css=fs.readFileSync(require.resolve("../style.css"),"utf8");
+  const breakroom=fs.readFileSync(require.resolve("../breakroom.css"),"utf8");
+  assert.match(html,/<main class="workspace-shell">\s*<header class="workspace-toolbar"/);
+  assert.match(html,/<\/header>\s*<div class="workbench">/);
+  assert.ok(html.indexOf('class="source-mode segmented"')<html.indexOf('id="generatorForm"'));
+  assert.match(css,/\.workspace-shell > \.workspace-toolbar\{[^}]*flex:0 0 auto/);
+  assert.match(css,/\.workspace-shell > \.workbench\{height:auto;grid-template-rows:minmax\(0,1fr\)/);
+  assert.doesNotMatch(breakroom,/\.workbench\s*\{/);
+});
+test("repeated mode changes preserve the optional header preference, drafts and generator scroll",async()=>{
+  const s=setup("smart"),n=s.nodes;
+  n.headerDetails.open=false;n.headerInput.value="Example header";
+  n.contentInput.value="Manual content draft";n.websiteUrl.value="https://example.test/page";
+  for(let i=0;i<10;i++){
+    n.generatorForm.scrollTop=100;
+    await n.linkContentMode.fire("click");assert.equal(n.headerDetails.open,true);assert.equal(n.generatorForm.scrollTop,0);
+    assert.equal(n.contentInput.hidden,true);assert.equal(n.urlSourceField.hidden,false);
+    n.generatorForm.scrollTop=90;
+    await n.manualContentMode.fire("click");assert.equal(n.headerDetails.open,false);assert.equal(n.generatorForm.scrollTop,0);
+    assert.equal(n.contentInput.hidden,false);assert.equal(n.urlSourceField.hidden,true);
+  }
+  n.headerDetails.open=true;await n.linkContentMode.fire("click");await n.manualContentMode.fire("click");assert.equal(n.headerDetails.open,true);
+  assert.equal(n.headerInput.value,"Example header");assert.equal(n.contentInput.value,"Manual content draft");assert.equal(n.websiteUrl.value,"https://example.test/page");
+  assert.equal(s.requests.length,0);
 });

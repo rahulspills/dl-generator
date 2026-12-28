@@ -94,19 +94,24 @@ const els = {
 };
 
 let inputMode = "manual";
+let manualHeaderWasOpen=false;
 const urlField=document.getElementById("websiteUrl");
 let urlPreviewKey=null;
 function sourceInputReady(){return inputMode==="url" ? Boolean(urlField.value.trim()&&els.header.value.trim()) : els.content.value.trim().length>=20;}
 function setInputMode(mode){
   if(isBusy||pairCopyInProgress||editingIndex!==-1)return;
+  const priorMode=inputMode;
+  const headerDetails=document.getElementById("headerDetails");
   inputMode=mode==="url"?"url":"manual";
   const linked=inputMode==="url";
+  if(priorMode==="manual"&&linked)manualHeaderWasOpen=Boolean(headerDetails.open);
   document.body.setAttribute("data-input-mode",inputMode);
   for(const [id,active] of [["manualContentMode",!linked],["linkContentMode",linked]]){
     const button=document.getElementById(id);button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));
   }
-  const headerDetails=document.getElementById("headerDetails");
   if(linked)headerDetails.open=true;
+  else if(priorMode==="url")headerDetails.open=manualHeaderWasOpen;
+  if(priorMode!==inputMode)document.getElementById("generatorForm").scrollTop=0;
   document.getElementById("headerSummaryText").textContent=linked?"Header (required)":"Add header (optional)";
   els.header.required=linked;
   document.getElementById("sourceFieldLabel").textContent=linked?"Website link":"Website content";
@@ -1726,6 +1731,7 @@ function clearCurrentContent() {
   els.content.value = "";
   els.header.value = "";
   urlField.value="";
+  manualHeaderWasOpen=false;
   document.getElementById("headerDetails").open = inputMode==="url";
   updateContentCharCount();
   showWarnings([]);
