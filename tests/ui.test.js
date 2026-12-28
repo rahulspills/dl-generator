@@ -33,12 +33,13 @@ class Element {
   descendants(){return this.children.flatMap(c=>[c,...c.descendants()]);}
   focus(){}
 }
-function setup(outputMode="normal",savedReview=null){
+function setup(outputMode="normal",savedReview=null,extraStorage={}){
   const nodes={};
   const html=fs.readFileSync(require.resolve("../index.html"),"utf8");
   for(const m of html.matchAll(/id="([^"]+)"/g))nodes[m[1]]=new Element();
   const storage=new Map([["dlHistoryV2",JSON.stringify([{id:"old",text:lines[6],chars:lines[6].length,createdAt:"2026-12-01T10:00:00Z",favorite:true}])],["dlStatsV2",JSON.stringify({total:42})],["dlThemePreset","dark"],["dlOutputMode",outputMode]]);
   if(savedReview) storage.set("dlDailySelectionV1",savedReview);
+  for(const [k,v] of Object.entries(extraStorage))storage.set(k,v);
   const document={body:new Element(),getElementById:id=>nodes[id]||null,querySelectorAll:()=>[],createElement:t=>new Element(t),createTextNode:t=>Object.assign(new Element("text"),{textContent:t}),createDocumentFragment:()=>new Element("fragment"),addEventListener(){}};
   const requests=[];let mode="normal";let sourceReview=null;let apiUsage=null;let clipboard="";const clipboardWrites=[];
   const context=vm.createContext({document,navigator:{clipboard:{writeText:async text=>{clipboard=text;clipboardWrites.push({text,at:Date.now()});}}},window:{isSecureContext:true},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval:()=>0,clearInterval(){},setTimeout,clearTimeout,AbortController,Intl,Date,Math,console,JSON,fetch:async(url,opts)=>{
@@ -795,4 +796,40 @@ test("usage tracker records success and failure once without extra fetches or ch
   assert.ok(s.nodes.apiUsageGrid.descendants().some(x=>x.textContent==="—"));
   assert.equal(s.requests.length,2);
   assert.ok(JSON.parse(s.storage.get("dlHistoryV2")).some(x=>x.id==="old"));
+});
+
+test("Workbench 3 global toolbar opens independent Settings and Usage, with clean Breakroom",async()=>{
+  const s=setup(),n=s.nodes;
+  for(const id of ["settingsDialog","apiUsageDialog","titleCaseDialog"]){
+    n[id].showModal=function(){this.open=true;};
+    n[id].close=function(){this.open=false;};
+  }
+  const html=fs.readFileSync(require.resolve("../index.html"),"utf8");
+  const toolbar=html.slice(html.indexOf('class="workspace-toolbar"'),html.indexOf('</header>'));
+  for(const id of ["titleCaseOpen","apiUsageOpen","historyOpen","themePanelToggle","focusBtn"])assert.ok(toolbar.includes('id="'+id+'"'));
+  const hub=html.slice(html.indexOf('<aside class="panel tools-column'),html.indexOf('</aside>'));
+  for(const id of ["themePanel","apiUsageGrid","hubSession","caseProtectionEnabled","historyOpen"])assert.ok(!hub.includes('id="'+id+'"'));
+  assert.ok(hub.includes("https://www.bored.com/"));
+  await n.themePanelToggle.fire("click");assert.equal(n.settingsDialog.open,true);assert.equal(n.settingsAppearance.hidden,false);
+  await n.settingsTabWriting.fire("click");assert.equal(n.settingsAppearance.hidden,true);assert.equal(n.settingsWriting.hidden,false);
+  await s.eval('handleWorkbenchShortcut({key:"Enter",ctrlKey:true,preventDefault(){throw Error("shortcut triggered inside dialog")}})');
+  await n.settingsClose.fire("click");assert.equal(n.settingsDialog.open,false);
+  await n.apiUsageOpen.fire("click");assert.equal(n.apiUsageDialog.open,true);assert.equal(n.settingsDialog.open,false);
+  assert.equal(n.apiUsageGrid.children.length,3);await n.apiUsageClose.fire("click");
+  n.titleCaseDialog.open=true;await n.toolsDictionary.fire("click");assert.equal(n.titleCaseDialog.open,false);assert.equal(n.settingsDialog.open,true);assert.equal(n.settingsWriting.hidden,false);
+  assert.equal(s.requests.length,0);
+});
+test("generation defaults and timer preference persist without changing existing storage or requesting AI",async()=>{
+  const s=setup("smart"),n=s.nodes;
+  n.defaultDlCount.value="7";await n.defaultDlCount.fire("change");
+  assert.equal(n.createBtnLabel.textContent,"Generate 7 DLs");assert.equal(s.eval("selectedCount"),7);
+  n.defaultModelMode.value="cloudflare";await n.defaultModelMode.fire("change");assert.equal(n.modelMode.value,"cloudflare");
+  n.defaultOutputMode.value="normal";await n.defaultOutputMode.fire("change");assert.equal(n.outputMode.value,"normal");
+  n.defaultBreakDuration.value="180";await n.defaultBreakDuration.fire("change");
+  const prefs=s.storage.get("dlWorkbenchDefaultsV1");
+  assert.deepEqual(JSON.parse(prefs),{count:7,model:"cloudflare",duration:180});
+  const next=setup("normal",null,{"dlWorkbenchDefaultsV1":prefs});
+  assert.equal(next.eval("selectedCount"),7);assert.equal(next.nodes.modelMode.value,"cloudflare");
+  assert.equal(next.nodes.timerDisplay.textContent,"00:03:00");
+  assert.equal(JSON.parse(next.storage.get("dlHistoryV2"))[0].id,"old");assert.equal(next.requests.length,0);assert.equal(s.requests.length,0);
 });

@@ -188,8 +188,9 @@
     abortRequest();stopTicker();
     sessions.set(mode,makeSession(mode));setFeedback();render();
   }
-  function updateMute(){muteBtn.textContent=muted?"🔇":"🔊";muteBtn.setAttribute("aria-pressed",String(muted));muteBtn.setAttribute("aria-label",muted?"Unmute timer sound":"Mute timer sound");muteBtn.title=muted?"Unmute timer sound":"Mute timer sound";}
+  function updateMute(){if($("settingsMute"))$("settingsMute").checked=muted;muteBtn.textContent=muted?"🔇":"🔊";muteBtn.setAttribute("aria-pressed",String(muted));muteBtn.setAttribute("aria-label",muted?"Unmute timer sound":"Mute timer sound");muteBtn.title=muted?"Unmute timer sound":"Mute timer sound";}
   muteBtn.addEventListener("click",()=>{muted=!muted;write(muteKey,muted);updateMute();});
+  $("settingsMute")?.addEventListener("change",event=>{muted=event.target.checked;write(muteKey,muted);updateMute();});
   updateMute();
   function toggleExpand(){
     if(dialog.open){dialog.close();return;}

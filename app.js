@@ -317,7 +317,7 @@ function renderApiUsage(){
   const date=usageEngine.day(), summaries=usageLedger[date]?.providers||{};
   const fmt=n=>Number(n).toLocaleString("en-IN");
   const total=Object.values(summaries).reduce((n,s)=>n+s.requests,0);
-  document.getElementById("apiUsageSummary").textContent=fmt(total)+" calls today";
+  document.getElementById("apiUsageSummary").textContent=fmt(total)+(total===1?" call today":" calls today");
   document.getElementById("apiUsageDay").textContent=date+" · Local day";
   grid.innerHTML="";
   const names={gemini:"Gemini",groq:"Groq",cloudflare:"Cloudflare",other:"Other provider"};
@@ -351,13 +351,74 @@ if(usageEngine){
   window.addEventListener?.("storage",event=>{if(event.key===usageEngine.KEY){readApiUsage();renderApiUsage();}});
   setInterval(()=>{readApiUsage();renderApiUsage();},60000);
 }
-els.themePanelToggle.addEventListener("click", () => {
-  const willOpen = els.themePanel.hidden;
-
-  els.themePanel.hidden = !willOpen;
-  if(willOpen&&usageEngine){readApiUsage();renderApiUsage();}
-  els.themePanelToggle.setAttribute("aria-expanded", String(willOpen));
-  els.themePanelToggle.textContent = willOpen ? "Close settings" : "Settings";
+/* Dedicated workspace windows and local preferences. */
+const settingsDialog=document.getElementById("settingsDialog");
+const apiUsageDialog=document.getElementById("apiUsageDialog");
+const settingsPages=["Appearance","Generation","Writing","Shortcuts","Breakroom"];
+const prefKey="dlWorkbenchDefaultsV1";
+const rawPrefs=readStorage(prefKey,{})||{};
+const defaults={
+  count:Number.isInteger(rawPrefs.count)&&rawPrefs.count>=1&&rawPrefs.count<=10?rawPrefs.count:3,
+  model:["auto","gemini","groq","cloudflare"].includes(rawPrefs.model)?rawPrefs.model:"auto",
+  duration:rawPrefs.duration===180?180:130
+};
+const defaultCount=document.getElementById("defaultDlCount");
+const defaultModel=document.getElementById("defaultModelMode");
+const defaultOutput=document.getElementById("defaultOutputMode");
+const defaultBreak=document.getElementById("defaultBreakDuration");
+function showSettingsPage(key){
+  for(const page of settingsPages){
+    document.getElementById("settingsTab"+page).setAttribute("aria-pressed",String(page===key));
+    document.getElementById("settings"+page).hidden=page!==key;
+  }
+}
+function openSettings(page){
+  defaultCount.value=String(defaults.count);defaultModel.value=defaults.model;
+  defaultOutput.value=outputMode;defaultBreak.value=String(defaults.duration);
+  showSettingsPage(page||"Appearance");
+  if(!settingsDialog.open)settingsDialog.showModal();
+}
+settingsPages.forEach(page=>document.getElementById("settingsTab"+page).addEventListener("click",()=>showSettingsPage(page)));
+els.themePanelToggle.addEventListener("click",()=>openSettings("Appearance"));
+document.getElementById("settingsClose").addEventListener("click",()=>settingsDialog.close());
+settingsDialog.addEventListener("close",()=>els.themePanelToggle.focus());
+const apiUsageOpen=document.getElementById("apiUsageOpen");
+apiUsageOpen.addEventListener("click",()=>{
+  if(usageEngine){readApiUsage();renderApiUsage();}
+  if(!apiUsageDialog.open)apiUsageDialog.showModal();
+});
+document.getElementById("apiUsageClose").addEventListener("click",()=>apiUsageDialog.close());
+apiUsageDialog.addEventListener("close",()=>apiUsageOpen.focus());
+function saveDefaults(){writeStorage(prefKey,defaults);}
+function applyDefaultCount(){
+  if(defaults.count<=5)activatePresetCount(defaults.count);
+  else{
+    els.customCountInput.value=String(defaults.count);
+    activateCustomCount();
+    els.customCountBox.hidden=true;
+  }
+}
+defaultCount.addEventListener("change",()=>{
+  if(isBusy||pairCopyInProgress||editingIndex!==-1)return;
+  defaults.count=clampCustomCount(defaultCount.value);saveDefaults();applyDefaultCount();
+});
+defaultModel.addEventListener("change",()=>{
+  if(isBusy||pairCopyInProgress||editingIndex!==-1)return;
+  if(!["auto","gemini","groq","cloudflare"].includes(defaultModel.value))return;
+  defaults.model=defaultModel.value;els.modelMode.value=defaults.model;saveDefaults();
+});
+defaultOutput.addEventListener("change",()=>{
+  if(isBusy||pairCopyInProgress||editingIndex!==-1)return;
+  outputMode=defaultOutput.value==="normal"?"normal":"smart";
+  els.outputMode.value=outputMode;try{localStorage.setItem(OUTPUT_MODE_KEY,outputMode);}catch{}
+  renderResults();
+});
+defaultBreak.addEventListener("change",()=>{
+  defaults.duration=defaultBreak.value==="180"?180:130;saveDefaults();
+});
+document.getElementById("toolsDictionary").addEventListener("click",()=>{
+  if(pairCopyInProgress)return;
+  manualTools.dialog.close();openSettings("Writing");
 });
 
 /* ---------------- Info Popup ---------------- */
@@ -852,6 +913,7 @@ function updateControls() {
   els.modelMode.disabled = locked;
   els.outputMode.disabled = locked;
   caseSettings.enabled.disabled=caseSettings.input.disabled=caseSettings.add.disabled=locked;
+  defaultCount.disabled=defaultModel.disabled=defaultOutput.disabled=locked;
   els.retryBatchBtn.disabled = locked || !sourceInputReady();
   for(const id of ["manualContentMode","linkContentMode","websiteUrl"]) document.getElementById(id).disabled=locked;
   els.clearBtn.disabled = locked;
@@ -860,7 +922,7 @@ function updateControls() {
     els.customPlusBtn,els.customApplyBtn].forEach(button=>button.disabled = locked);
   els.dlList.querySelectorAll("[data-dl-mutate]").forEach(button=>button.disabled = locked);
   if (!isBusy) els.retryBatchLabel.textContent = "Retry generation";
-  for (const id of ["manualSplitInput","manualSplitClear","toolsCaseTab","toolsSplitTab","sendToSplitter","titleCaseClose"])
+  for (const id of ["manualSplitInput","manualSplitClear","toolsCaseTab","toolsSplitTab","sendToSplitter","titleCaseClose","toolsDictionary"])
     document.getElementById(id).disabled = pairCopyInProgress;
   document.getElementById("manualSplitResult").querySelectorAll("[data-dl-mutate]").forEach(button=>button.disabled=pairCopyInProgress);
 }
@@ -1633,7 +1695,7 @@ els.outputMode.addEventListener("change", () => {
   try { localStorage.setItem(OUTPUT_MODE_KEY, outputMode); } catch {}
   renderResults();
 });
-els.modelMode.value = "auto";
+els.modelMode.value = defaults.model;
 els.generateBtn.addEventListener("click", () => {
   generateDls();
 });
@@ -1722,7 +1784,7 @@ document.getElementById("pasteContentBtn").addEventListener("click",async()=>{
 updateContentCharCount();
 async function handleWorkbenchShortcut(event) {
   if (event.repeat || event.isComposing || isBusy || pairCopyInProgress || editingIndex !== -1 ||
-      document.getElementById("titleCaseDialog")?.open || historyDialog.open || document.getElementById("breakroomDialog")?.open || event.target?.closest?.("#breakroomRoot") || !els.infoModal.hidden) return;
+      document.getElementById("titleCaseDialog")?.open || historyDialog.open || settingsDialog.open || apiUsageDialog.open || document.getElementById("breakroomDialog")?.open || event.target?.closest?.("#breakroomRoot") || !els.infoModal.hidden) return;
   const key = event.key.toLowerCase();
   if (event.ctrlKey && !event.altKey && !event.metaKey && key==="enter") {
     event.preventDefault(); return generateDls();
@@ -2060,7 +2122,9 @@ renderDashboard();
 renderHistory();
 updateHistoryFilterButton();
 
+if(defaults.duration===180){els.timerHours.value=0;els.timerMinutes.value=3;els.timerSeconds.value=0;}
 resetTimerPreview();
+if(defaults.count!==3)applyDefaultCount();
 updateSelectedCountLabel();
 renderCaseSettings();
 renderResults();

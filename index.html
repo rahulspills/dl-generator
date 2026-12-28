@@ -11,23 +11,21 @@
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css?v=api-usage-1" />
+  <link rel="stylesheet" href="style.css?v=workbench-3" />
   <link rel="stylesheet" href="breakroom.css?v=3" />
 </head>
 
 <body>
   <main class="workbench">
-    <!-- LEFT: INPUT DECK -->
-    <section class="panel controls-panel">
-      <header class="topbar">
-        <div>
-          <h1>DL Generator</h1>
-        </div>
-
+    <header class="workspace-toolbar" aria-label="Workbench controls">
+      <h1>DL Generator</h1>
         <div class="top-actions">
-          <button id="titleCaseOpen" class="small-btn title-case-launch" type="button" aria-haspopup="dialog">
+          <button id="titleCaseOpen" class="toolbar-action title-case-launch" type="button" aria-haspopup="dialog">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg> Tools
           </button>
+          <button id="apiUsageOpen" class="toolbar-action" type="button" aria-haspopup="dialog" aria-controls="apiUsageDialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 15v-4m5 4V5m5 10V8"/></svg><span>API Usage</span></button>
+          <button id="historyOpen" class="toolbar-action" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 2.7 6.4M3 5v7h7m2-5v5l3 2"/></svg><span>History</span></button>
+          <button id="themePanelToggle" class="toolbar-action" type="button" aria-haspopup="dialog" aria-controls="settingsDialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 3-1 3-3 1-3 1 1 4-1 4 3 1 3 1 1 3h4l1-3 3-1 3-1-1-4 1-4-3-1-3-1-1-3z"/><circle cx="12" cy="12" r="3"/></svg><span>Settings</span></button>
           <button
             id="focusBtn"
             class="focus-toggle icon-btn"
@@ -64,8 +62,10 @@
             </svg>
           </button>
         </div>
-      </header>
-
+    </header>
+    <!-- LEFT: INPUT DECK -->
+    <section class="panel controls-panel">
+      <div class="deck-head"><h2>Generator</h2></div>
       <div class="form-grid">
         <div class="source-mode segmented" role="group" aria-label="Input source">
           <button id="manualContentMode" class="count-btn active" type="button" aria-pressed="true">Manual Content</button>
@@ -212,7 +212,6 @@
             <option value="normal">Normal</option>
           </select>
           <span id="resultCount">0 DLs</span>
-          <button id="historyOpen" class="small-btn" type="button" aria-haspopup="dialog">History</button>
           <button id="copyAllBtn" class="small-btn copy-icon" type="button" aria-label="Copy all original DLs" title="Copy all original DLs" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
         </div>
       </div>
@@ -229,68 +228,8 @@
     <aside class="panel tools-column work-hub" aria-label="DL Breakroom">
       <div class="side-head">
         <h2>DL Breakroom</h2>
-        <button id="themePanelToggle" class="small-btn" type="button" aria-expanded="false" aria-controls="themePanel">Settings</button>
       </div>
       <div class="hub-scroll">
-      <div id="themePanel" class="theme-panel" hidden>
-        <details class="api-usage-panel" id="apiUsageDetails">
-          <summary>API Usage Tracker <span id="apiUsageSummary">Today</span></summary>
-          <p id="apiUsageDay"></p>
-          <div id="apiUsageGrid" class="api-usage-grid"></div>
-          <p id="apiUsageNote">This browser only. Counts generation calls, including retries and failures. Missing token data is shown as — or a partial total. Provider quotas may differ.</p>
-        </details>
-        <section class="theme-studio" aria-label="Theme Studio">
-          <h3>Theme Studio</h3>
-          <button class="theme-preset theme-system" type="button" data-theme-preset="system" aria-pressed="false">Follow system</button>
-          <div class="theme-grid">
-          <button class="theme-preset theme-preview active" type="button" data-theme-preset="pastel" aria-pressed="true"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Pastel</span></button>
-          <button class="theme-preset theme-preview" type="button" data-theme-preset="dark" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Dark</span></button>
-          <button class="theme-preset theme-preview" type="button" data-theme-preset="ruby" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Royal Red</span></button>
-          <button class="theme-preset theme-preview" type="button" data-theme-preset="ocean" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Ocean Blue</span></button>
-          <button class="theme-preset theme-preview" type="button" data-theme-preset="midnight" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Midnight Pro</span></button>
-          <button class="theme-preset theme-preview" type="button" data-theme-preset="graphite" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Graphite</span></button>
-          <button class="theme-preset theme-preview" type="button" data-theme-preset="emerald" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Emerald</span></button>
-          <button class="theme-preset theme-preview" type="button" data-theme-preset="aurora" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Aurora</span></button>
-          </div>
-          <div class="theme-option-row">
-            <label for="themeSurface">Appearance</label>
-            <select id="themeSurface"><option value="liquid">Liquid</option><option value="solid">Solid</option></select>
-          </div>
-          <div class="theme-option-row">
-            <label for="themeAccent">Accent</label>
-            <input id="themeAccent" type="color" value="#126c60" aria-label="Custom accent color" />
-            <button id="themeAccentReset" type="button" class="small-btn">Reset</button>
-          </div>
-          <div class="theme-option-row">
-            <label for="themeMotion">Motion</label>
-            <select id="themeMotion"><option value="full">Enhanced</option><option value="gentle">Gentle</option><option value="off">Off</option></select>
-          </div>
-        </section>
-        <section class="case-settings" aria-label="Verified Case Protection">
-          <label class="case-setting-toggle"><input type="checkbox" id="caseProtectionEnabled" checked /> Verified Case Protection</label>
-          <p>Protect exact spellings with evidence. Review uncertain words.</p>
-          <label for="caseSpellingInput">Personal dictionary</label>
-          <div class="case-setting-add">
-            <input id="caseSpellingInput" type="text" maxlength="40" placeholder="e.g. ShopClues" autocomplete="off" spellcheck="false" />
-            <button id="caseSpellingAdd" type="button" class="small-btn">Add</button>
-          </div>
-          <p>Approved spellings apply to every matching word on this device.</p>
-          <div id="caseSpellingList" class="case-spelling-list"></div>
-          <p id="caseSettingsStatus" role="status" aria-live="polite"></p>
-        </section>
-        <div class="shortcut-list">
-          <span>Create <kbd>Ctrl+Enter</kbd></span>
-          <span>Retry <kbd>Alt+R</kbd></span>
-          <span>New content <kbd>Alt+N</kbd></span>
-        </div>
-        <div class="hub-stats secondary-stats">
-          <div class="hub-stat"><span>Session DLs</span><strong id="hubSession">0</strong></div>
-          <div class="hub-stat"><span>Total DLs</span><strong id="hubTotal">0</strong></div>
-          <div class="hub-stat"><span>Timers done</span><strong id="hubTimer">0</strong></div>
-          <div class="hub-stat"><span>Avg chars</span><strong id="hubAvg">—</strong></div>
-          <div class="hub-stat"><span>Last generated</span><strong id="hubLast">—</strong></div>
-        </div>
-      </div>
       <div id="breakroomHome">
         <section id="breakroomRoot" class="breakroom" aria-label="Breakroom activities">
           <div class="br-timer-shell">
@@ -391,6 +330,101 @@
     </aside>
   </main>
 
+  <dialog id="settingsDialog" class="title-case-dialog workspace-dialog settings-dialog" aria-labelledby="settingsHeading">
+    <header class="title-case-head"><h2 id="settingsHeading">Settings</h2><button id="settingsClose" class="small-btn" type="button" aria-label="Close settings">×</button></header>
+    <div class="settings-layout" id="themePanel">
+      <nav class="settings-nav" aria-label="Settings categories">
+        <button id="settingsTabAppearance" class="settings-tab" type="button" aria-pressed="true" aria-controls="settingsAppearance">Appearance</button>
+        <button id="settingsTabGeneration" class="settings-tab" type="button" aria-pressed="false" aria-controls="settingsGeneration">Generation</button>
+        <button id="settingsTabWriting" class="settings-tab" type="button" aria-pressed="false" aria-controls="settingsWriting">Writing rules</button>
+        <button id="settingsTabShortcuts" class="settings-tab" type="button" aria-pressed="false" aria-controls="settingsShortcuts">Shortcuts</button>
+        <button id="settingsTabBreakroom" class="settings-tab" type="button" aria-pressed="false" aria-controls="settingsBreakroom">Breakroom</button>
+      </nav>
+      <div class="settings-content">
+        <section id="settingsAppearance" class="settings-page" aria-label="Appearance">
+        <section class="theme-studio" aria-label="Theme Studio">
+          <h3>Theme</h3>
+          <button class="theme-preset theme-system" type="button" data-theme-preset="system" aria-pressed="false">Follow system</button>
+          <div class="theme-grid">
+          <button class="theme-preset theme-preview active" type="button" data-theme-preset="pastel" aria-pressed="true"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Pastel</span></button>
+          <button class="theme-preset theme-preview" type="button" data-theme-preset="dark" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Dark</span></button>
+          <button class="theme-preset theme-preview" type="button" data-theme-preset="ruby" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Royal Red</span></button>
+          <button class="theme-preset theme-preview" type="button" data-theme-preset="ocean" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Ocean Blue</span></button>
+          <button class="theme-preset theme-preview" type="button" data-theme-preset="midnight" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Midnight Pro</span></button>
+          <button class="theme-preset theme-preview" type="button" data-theme-preset="graphite" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Graphite</span></button>
+          <button class="theme-preset theme-preview" type="button" data-theme-preset="emerald" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Emerald</span></button>
+          <button class="theme-preset theme-preview" type="button" data-theme-preset="aurora" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span>Aurora</span></button>
+          </div>
+          <div class="theme-option-row">
+            <label for="themeSurface">Appearance</label>
+            <select id="themeSurface"><option value="liquid">Liquid</option><option value="solid">Solid</option></select>
+          </div>
+          <div class="theme-option-row">
+            <label for="themeAccent">Accent</label>
+            <input id="themeAccent" type="color" value="#126c60" aria-label="Custom accent color" />
+            <button id="themeAccentReset" type="button" class="small-btn">Reset</button>
+          </div>
+          <div class="theme-option-row">
+            <label for="themeMotion">Motion</label>
+            <select id="themeMotion"><option value="full">Enhanced</option><option value="gentle">Gentle</option><option value="off">Off</option></select>
+          </div>
+        </section>
+        </section>
+        <section id="settingsGeneration" class="settings-page" aria-label="Generation" hidden>
+          <h3>Generation defaults</h3>
+          <div class="settings-field"><label for="defaultDlCount">Default DL count</label><select id="defaultDlCount"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option></select></div>
+          <div class="settings-field"><label for="defaultModelMode">Default AI model</label><select id="defaultModelMode"><option value="auto">Auto (recommended)</option><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="cloudflare">Cloudflare</option></select></div>
+          <div class="settings-field"><label for="defaultOutputMode">Output mode</label><select id="defaultOutputMode"><option value="smart">SmartSplit</option><option value="normal">Normal</option></select></div>
+          <p class="settings-help">Defaults apply when you open the workbench and can be overridden for each generation. All existing writing and length rules remain active.</p>
+        </section>
+        <section id="settingsWriting" class="settings-page" aria-label="Writing rules" hidden>
+          <h3>Verified spelling</h3>
+        <section class="case-settings" aria-label="Verified Case Protection">
+          <label class="case-setting-toggle"><input type="checkbox" id="caseProtectionEnabled" checked /> Verified Case Protection</label>
+          <p>Protect exact spellings with evidence. Review uncertain words.</p>
+          <label for="caseSpellingInput">Personal dictionary</label>
+          <div class="case-setting-add">
+            <input id="caseSpellingInput" type="text" maxlength="40" placeholder="e.g. ShopClues" autocomplete="off" spellcheck="false" />
+            <button id="caseSpellingAdd" type="button" class="small-btn">Add</button>
+          </div>
+          <p>Approved spellings apply to every matching word on this device.</p>
+          <div id="caseSpellingList" class="case-spelling-list"></div>
+          <p id="caseSettingsStatus" role="status" aria-live="polite"></p>
+        </section>
+          <h3>Active generation rules</h3>
+          <ul class="settings-rules"><li>60–65 characters per generated DL; 20–35 per split box.</li><li>Source-grounded writing, no comma before “and”, duplicate checks.</li><li>AI source review for medical, treatment, sexual and hunting content.</li></ul>
+        </section>
+        <section id="settingsShortcuts" class="settings-page" aria-label="Keyboard shortcuts" hidden><h3>Keyboard shortcuts</h3>
+        <div class="shortcut-list">
+          <span>Create <kbd>Ctrl+Enter</kbd></span>
+          <span>Retry <kbd>Alt+R</kbd></span>
+          <span>New content <kbd>Alt+N</kbd></span>
+        </div>
+        </section>
+        <section id="settingsBreakroom" class="settings-page" aria-label="Breakroom" hidden>
+          <h3>Breakroom preferences</h3>
+          <div class="settings-field"><label for="defaultBreakDuration">Default timer on opening</label><select id="defaultBreakDuration"><option value="130">2m 10s</option><option value="180">3 minutes</option></select></div>
+          <label class="case-setting-toggle"><input id="settingsMute" type="checkbox"> Mute timer sound</label>
+          <p class="settings-help">The timer presets and activities stay available in the Breakroom.</p>
+        </section>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="apiUsageDialog" class="title-case-dialog workspace-dialog api-usage-dialog" aria-labelledby="apiUsageHeading">
+    <header class="title-case-head"><h2 id="apiUsageHeading">API Usage Tracker</h2><button id="apiUsageClose" class="small-btn" type="button" aria-label="Close API usage">×</button></header>
+    <div class="usage-overview"><strong id="apiUsageSummary">0 calls today</strong><span id="apiUsageDay"></span></div>
+    <div id="apiUsageGrid" class="api-usage-grid"></div>
+    <p id="apiUsageNote" class="settings-help"></p>
+  </dialog>
+        <div class="hub-stats secondary-stats" hidden aria-hidden="true">
+          <div class="hub-stat"><span>Session DLs</span><strong id="hubSession">0</strong></div>
+          <div class="hub-stat"><span>Total DLs</span><strong id="hubTotal">0</strong></div>
+          <div class="hub-stat"><span>Timers done</span><strong id="hubTimer">0</strong></div>
+          <div class="hub-stat"><span>Avg chars</span><strong id="hubAvg">—</strong></div>
+          <div class="hub-stat"><span>Last generated</span><strong id="hubLast">—</strong></div>
+        </div>
+
+
   <dialog id="breakroomDialog" class="breakroom-dialog" aria-label="Expanded DL Breakroom">
     <div id="breakroomExpandedContent"></div>
   </dialog>
@@ -475,6 +509,7 @@
     <div id="titleCaseStatus" class="title-case-status" role="status" aria-live="polite"></div>
     <div id="titleCaseProtected" class="case-protected-hints" hidden></div>
     <div id="titleCaseReview" class="case-reminder-hints studio-case-review" hidden></div>
+    <button id="toolsDictionary" class="small-btn tools-dictionary" type="button">Manage verified spellings</button>
     <button id="sendToSplitter" class="small-btn tools-transfer" type="button">Use this text in DL Splitter →</button>
     </section>
     <section id="toolsSplitPanel" aria-label="Manual DL Splitter" hidden>
@@ -496,8 +531,8 @@
   <script src="case-reminders.js?v=2"></script>
   <script src="dl-writing-rules.js?v=intelligence-2"></script>
   <script src="usage-tracker.js?v=1"></script>
-  <script src="app.js?v=api-usage-1"></script>
-  <script src="breakroom.js?v=1"></script>
+  <script src="app.js?v=workbench-3"></script>
+  <script src="breakroom.js?v=2"></script>
 </body>
 </html>
 
