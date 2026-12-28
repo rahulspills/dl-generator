@@ -36,6 +36,7 @@ function setup({llama=true,gemini=true,scenario,discoveryFailure,extraGemini=fal
       ...(manyGemini?["gemini-2.5-flash-lite","gemini-3-flash"].map(name=>({name:"models/"+name,supportedGenerationMethods:["generateContent"]})):[])
     ]}:{data:groq?[{id:"openai/gpt-oss-120b"},{id:"paid/model"},...(selectedModel?[{id:"openai/gpt-oss-20b"}]:[])]:[{id:"openai/gpt-oss-20b"}]});
     const result=await scenario({provider,calls,url,body:JSON.parse(opts.body)});
+    if(result instanceof Response)return result;
     if(typeof result==="number") return new Response("private upstream error",{status:result});
     return Response.json(provider==="cloudflare"?(url.includes("/v1/chat/completions")?{choices:[{message:{content:result}}]}:{success:true,result:{choices:[{message:{content:result}}]}}):provider==="gemini"?{candidates:[{content:{parts:[{text:result}]}}]}:{choices:[{message:{content:result}}]});
   };
@@ -527,4 +528,34 @@ test("Cloudflare rejects unsupported examples in generic source description",asy
   const {run}=setup({cloudflare:true,scenario:()=> "SOURCE_REVIEW: NONE\n"+invented+"\n"+valid});
   const r=await run(1,[],{body:{content,count:1,mode:"cloudflare"}});
   assert.equal(r.status,200);assert.deepEqual(r.body.dls,[valid]);
+});
+
+test("usage counts real provider calls, not discovery, including failed fallback and measured Groq quota",async()=>{
+  const {run,calls}=setup({groq:true,scenario:({provider})=>provider==="gemini"?429:Response.json({choices:[{message:{content:lines[0]}}],usage:{prompt_tokens:120,completion_tokens:35,total_tokens:155}},{headers:{"x-ratelimit-remaining-requests":"42","x-ratelimit-limit-requests":"50"}})});
+  const r=await run(1);
+  assert.equal(r.status,200);
+  const a=r.body.apiUsage.attempts;
+  assert.equal(a.length,calls.filter(c=>!c.discovery).length);
+  assert.deepEqual(a.map(x=>[x.provider,x.retry,x.outcome,x.inputTokens,x.outputTokens,x.totalTokens]),[["gemini",false,"error",null,null,null],["groq",true,"success",120,35,155]]);
+  assert.deepEqual(a[1].dailyRequests,{remaining:42,limit:50});
+  assert.ok(!JSON.stringify(a).includes("private upstream error"));
+  assert.ok(r.body.apiUsage.id);
+});
+test("Gemini usage includes thinking and does not invent missing metadata",async()=>{
+  const {run}=setup({llama:false,scenario:()=>Response.json({candidates:[{content:{parts:[{text:lines[0]}]}}],usageMetadata:{promptTokenCount:100,candidatesTokenCount:20,thoughtsTokenCount:30,totalTokenCount:150}})});
+  const r=await run(1);
+  assert.deepEqual(r.body.apiUsage.attempts.map(a=>[a.inputTokens,a.outputTokens,a.totalTokens]),[[100,50,150]]);
+});
+test("Cloudflare usage is captured on rejected DLs and retry models",async()=>{
+  const {run,calls}=setup({gemini:false,llama:false,cloudflare:true,scenario:({url})=>url.includes("/v1/chat/completions")?Response.json({choices:[{message:{content:"Too short"}}],usage:{prompt_tokens:100,completion_tokens:10,total_tokens:110}}):Response.json({success:true,result:{response:lines[0],usage:{prompt_tokens:40,completion_tokens:20,total_tokens:60}}})});
+  const r=await run(1,[],{body:{content:source,count:1,mode:"cloudflare"}});
+  assert.equal(r.status,200);
+  assert.equal(r.body.apiUsage.attempts.length,calls.length);
+  assert.deepEqual(r.body.apiUsage.attempts.map(a=>[a.provider,a.retry,a.inputTokens,a.outputTokens]),[["cloudflare",false,100,10],["cloudflare",true,40,20]]);
+});
+test("local quota blocks do not count as provider requests",async()=>{
+  const {run}=setup({llama:false,scenario:()=>lines[0]});
+  process.env.DL_GEMINI_CALLS_PER_MINUTE="1";
+  assert.equal((await run(1)).body.apiUsage.attempts.length,1);
+  const r=await run(1);assert.equal(r.status,429);assert.deepEqual(r.body.apiUsage.attempts,[]);
 });

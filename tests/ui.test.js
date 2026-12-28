@@ -40,18 +40,19 @@ function setup(outputMode="normal",savedReview=null){
   const storage=new Map([["dlHistoryV2",JSON.stringify([{id:"old",text:lines[6],chars:lines[6].length,createdAt:"2026-12-01T10:00:00Z",favorite:true}])],["dlStatsV2",JSON.stringify({total:42})],["dlThemePreset","dark"],["dlOutputMode",outputMode]]);
   if(savedReview) storage.set("dlDailySelectionV1",savedReview);
   const document={body:new Element(),getElementById:id=>nodes[id]||null,querySelectorAll:()=>[],createElement:t=>new Element(t),createTextNode:t=>Object.assign(new Element("text"),{textContent:t}),createDocumentFragment:()=>new Element("fragment"),addEventListener(){}};
-  const requests=[];let mode="normal";let sourceReview=null;let clipboard="";const clipboardWrites=[];
+  const requests=[];let mode="normal";let sourceReview=null;let apiUsage=null;let clipboard="";const clipboardWrites=[];
   const context=vm.createContext({document,navigator:{clipboard:{writeText:async text=>{clipboard=text;clipboardWrites.push({text,at:Date.now()});}}},window:{isSecureContext:true},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval:()=>0,clearInterval(){},setTimeout,clearTimeout,AbortController,Intl,Date,Math,console,JSON,fetch:async(url,opts)=>{
     const payload=JSON.parse(opts.body);requests.push(payload);
-    return mode==="error"?Response.json({error:"Provider unavailable."},{status:503}):mode==="quota"?Response.json({error:"Free API limit reached. Please try again later.",code:"provider_quota"},{status:429,headers:{"Retry-After":"60"}}):mode==="provider_throttle"?Response.json({error:"Cloudflare is temporarily paused by this website\'s request protection.",code:"provider_throttle"},{status:429,headers:{"Retry-After":"30"}}):mode==="throttle"?Response.json({error:"The website is temporarily slowing requests.",code:"site_throttle"},{status:429,headers:{"Retry-After":"5"}}):Response.json({sourceReview,dls:payload.replace?[lines[3]]:lines.filter(line=>!payload.previous?.includes(line)).slice(0,mode==="partial"?1:payload.count)});
+    return mode==="error"?Response.json({error:"Provider unavailable.",apiUsage},{status:503}):mode==="quota"?Response.json({error:"Free API limit reached. Please try again later.",code:"provider_quota"},{status:429,headers:{"Retry-After":"60"}}):mode==="provider_throttle"?Response.json({error:"Cloudflare is temporarily paused by this website\'s request protection.",code:"provider_throttle"},{status:429,headers:{"Retry-After":"30"}}):mode==="throttle"?Response.json({error:"The website is temporarily slowing requests.",code:"site_throttle"},{status:429,headers:{"Retry-After":"5"}}):Response.json({sourceReview,apiUsage,dls:payload.replace?[lines[3]]:lines.filter(line=>!payload.previous?.includes(line)).slice(0,mode==="partial"?1:payload.count)});
   }});
   // Reuse the same conversion and split functions as the browser, without mounting the independent studio.
   Object.assign(context,require("../dl-writing-rules.js"));
   context.convertTitleCase=require("../title-case.js").convertTitleCase;
   Object.assign(context,require("../case-reminders.js"));
   Object.assign(context,require("../smart-split.js"));
+  context.DLUsageTracker=require("../usage-tracker.js");
   vm.runInContext(fs.readFileSync(require.resolve("../app.js"),"utf8"),context);
-  return {nodes,document,requests,storage,context,clipboard:()=>clipboard,clipboardWrites,mode:m=>mode=m,sourceReview:v=>sourceReview=v,eval:code=>vm.runInContext(code,context)};
+  return {nodes,document,requests,storage,context,clipboard:()=>clipboard,clipboardWrites,mode:m=>mode=m,sourceReview:v=>sourceReview=v,apiUsage:v=>apiUsage=v,eval:code=>vm.runInContext(code,context)};
 }
 const arr=value=>JSON.parse(JSON.stringify(value));
 test("edit rejects short text, saves history, preserves favorites and cancels",async()=>{
@@ -778,4 +779,20 @@ test("Cloudflare local throttle is provider-specific and never says API quota ex
   assert.doesNotMatch(s.nodes.statusMsg.textContent,/Free API limit/);
   s.nodes.modelMode.value="groq";s.mode("success");await s.eval("generateDls()");
   assert.equal(s.requests.length,before+1);assert.equal(s.requests.at(-1).mode,"groq");
+});
+
+test("usage tracker records success and failure once without extra fetches or changing history",async()=>{
+  const s=setup();s.nodes.contentInput.value=source;
+  const make=(id,provider,outcome,tokens)=>({version:1,id,attempts:[{provider,at:Date.now(),retry:false,outcome,inputTokens:tokens,outputTokens:tokens===null?null:10,totalTokens:tokens===null?null:tokens+10}]});
+  s.apiUsage(make("one","gemini","success",200));await s.eval("generateDls()");
+  s.apiUsage(make("two","groq","error",null));s.mode("error");await s.eval("generateDls()");
+  s.eval("recordApiUsage({version:1,id:'one',attempts:[{provider:'gemini',at:Date.now(),outcome:'success',inputTokens:200}]})");
+  const date=s.eval("usageEngine.day()");
+  const data=JSON.parse(s.storage.get("dlApiUsageV1"))[date].providers;
+  assert.equal(data.gemini.requests,1);assert.equal(data.gemini.input,200);
+  assert.equal(data.groq.requests,1);assert.equal(data.groq.inputKnown,0);assert.equal(data.groq.errors,1);
+  assert.equal(s.nodes.apiUsageSummary.textContent,"2 calls today");
+  assert.ok(s.nodes.apiUsageGrid.descendants().some(x=>x.textContent==="—"));
+  assert.equal(s.requests.length,2);
+  assert.ok(JSON.parse(s.storage.get("dlHistoryV2")).some(x=>x.id==="old"));
 });

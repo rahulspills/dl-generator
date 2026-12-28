@@ -296,10 +296,66 @@ themeControls.surface.addEventListener("change",()=>{themeOptions.surface=themeC
 themeControls.accent.addEventListener("input",()=>{const color=themeControls.accent.value;if(/^#[0-9a-f]{6}$/i.test(color)){themeOptions.accent=color;applyThemeOptions();saveThemeOptions();}});
 themeControls.reset.addEventListener("click",()=>{themeOptions.accent="";applyThemeOptions();saveThemeOptions();});
 themeControls.motion.addEventListener("change",()=>{themeOptions.motion=["full","gentle","off"].includes(themeControls.motion.value)?themeControls.motion.value:"full";applyThemeOptions();saveThemeOptions();});
+/* API usage — no network requests are made by the tracker. */
+const usageEngine=globalThis.DLUsageTracker;
+let usageLedger={},usageSaved=true;
+function readApiUsage(){
+  try{if(usageSaved)usageLedger=usageEngine.load(localStorage.getItem(usageEngine.KEY));}catch{usageSaved=false;}
+}
+function recordApiUsage(payload){
+  if(!usageEngine)return;
+  readApiUsage();
+  if(usageEngine.add(usageLedger,payload)){
+    try{localStorage.setItem(usageEngine.KEY,JSON.stringify(usageLedger));usageSaved=true;}catch{usageSaved=false;}
+  }
+  renderApiUsage();
+}
+function renderApiUsage(){
+  if(!usageEngine)return;
+  const grid=document.getElementById("apiUsageGrid");
+  if(!grid)return;
+  const date=usageEngine.day(), summaries=usageLedger[date]?.providers||{};
+  const fmt=n=>Number(n).toLocaleString("en-IN");
+  const total=Object.values(summaries).reduce((n,s)=>n+s.requests,0);
+  document.getElementById("apiUsageSummary").textContent=fmt(total)+" calls today";
+  document.getElementById("apiUsageDay").textContent=date+" · Local day";
+  grid.innerHTML="";
+  const names={gemini:"Gemini",groq:"Groq",cloudflare:"Cloudflare",other:"Other provider"};
+  const links={gemini:"https://aistudio.google.com/rate-limit",groq:"https://console.groq.com/usage",cloudflare:"https://dash.cloudflare.com/"};
+  const node=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
+  for(const provider of usageEngine.providers){
+    const s=summaries[provider]||usageEngine.empty();
+    if(provider==="other"&&!s.requests)continue;
+    const card=node("section","api-usage-card","");
+    const head=node("div","api-usage-head","");
+    head.appendChild(node("strong","",names[provider]));
+    if(links[provider]){
+      const link=node("a","","Usage ↗");link.href=links[provider];link.target="_blank";link.rel="noopener noreferrer";head.appendChild(link);
+    }
+    card.appendChild(head);
+    const stats=node("div","api-usage-stats","");
+    const field=(label,value)=>{const cell=node("div","","");cell.append(node("span","",label),node("strong","",value));stats.appendChild(cell);};
+    const tokens=k=>s[k+"Known"]?fmt(s[k])+(s[k+"Known"]<s.requests?"+*":""):s.requests?"—":"0";
+    field("Requests",fmt(s.requests));field("Retry / fallback",fmt(s.retries));field("Input tokens",tokens("input"));field("Output tokens",tokens("output"));field("Total tokens",tokens("total"));field("API failures",fmt(s.errors));
+    card.appendChild(stats);
+    if(s.quota){
+      const q=s.quota;
+      card.appendChild(node("p","api-usage-quota","Groq last reported: "+fmt(q.remaining)+" / "+fmt(q.limit)+" daily requests remaining · "+q.model+" · "+new Date(q.at).toLocaleTimeString()));
+    }else card.appendChild(node("p","api-usage-quota","Account quota: check provider dashboard."));
+    grid.appendChild(card);
+  }
+  document.getElementById("apiUsageNote").textContent="This browser only, since installation. Counts generation calls, not model discovery. * Partial token totals; — means unavailable. Failed calls may have consumed tokens. "+(usageSaved?"Provider quotas may differ.":"Storage unavailable: usage is temporary.");
+}
+if(usageEngine){
+  readApiUsage();renderApiUsage();
+  window.addEventListener?.("storage",event=>{if(event.key===usageEngine.KEY){readApiUsage();renderApiUsage();}});
+  setInterval(()=>{readApiUsage();renderApiUsage();},60000);
+}
 els.themePanelToggle.addEventListener("click", () => {
   const willOpen = els.themePanel.hidden;
 
   els.themePanel.hidden = !willOpen;
+  if(willOpen&&usageEngine){readApiUsage();renderApiUsage();}
   els.themePanelToggle.setAttribute("aria-expanded", String(willOpen));
   els.themePanelToggle.textContent = willOpen ? "Close settings" : "Settings";
 });
@@ -916,6 +972,7 @@ async function requestDls(payload) {
       body:JSON.stringify({...payload,mode:selectedModelMode(),smartSplit:outputMode === "smart"}), signal:controller.signal
     });
     const data = await response.json().catch(()=>({}));
+    recordApiUsage(data.apiUsage);
     applySourceReview(payload,data.sourceReview);
     showUrlSource(payload,data.urlSource);
     if (!response.ok) {

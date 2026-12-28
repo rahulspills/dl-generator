@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css?v=smart-url-1" />
+  <link rel="stylesheet" href="style.css?v=api-usage-1" />
   <link rel="stylesheet" href="breakroom.css?v=3" />
 </head>
 
@@ -233,6 +233,12 @@
       </div>
       <div class="hub-scroll">
       <div id="themePanel" class="theme-panel" hidden>
+        <details class="api-usage-panel" id="apiUsageDetails">
+          <summary>API Usage Tracker <span id="apiUsageSummary">Today</span></summary>
+          <p id="apiUsageDay"></p>
+          <div id="apiUsageGrid" class="api-usage-grid"></div>
+          <p id="apiUsageNote">This browser only. Counts generation calls, including retries and failures. Missing token data is shown as — or a partial total. Provider quotas may differ.</p>
+        </details>
         <section class="theme-studio" aria-label="Theme Studio">
           <h3>Theme Studio</h3>
           <button class="theme-preset theme-system" type="button" data-theme-preset="system" aria-pressed="false">Follow system</button>
@@ -489,7 +495,8 @@
   <script src="smart-split.js?v=3"></script>
   <script src="case-reminders.js?v=2"></script>
   <script src="dl-writing-rules.js?v=intelligence-2"></script>
-  <script src="app.js?v=intelligence-2-cf-opt"></script>
+  <script src="usage-tracker.js?v=1"></script>
+  <script src="app.js?v=api-usage-1"></script>
   <script src="breakroom.js?v=1"></script>
 </body>
 </html>

@@ -14,6 +14,7 @@ const { convertTitleCase } = require("../title-case.js");
 const { reserveSharedQuota } = require("../shared-quota.js");
 
 const urlReader = require("../url-source.js");
+const {createUsage}=require("../provider-usage.js");
 
 const CF_MODELS=["@cf/openai/gpt-oss-20b","@cf/google/gemma-4-26b-a4b-it"];
 function cloudflareKey() {
@@ -70,9 +71,9 @@ function providerMinuteLimit(provider) {
 function retrySeconds(until) {
   return Math.max(1, Math.ceil((until - Date.now()) / 1000));
 }
-function limited(res, message, seconds, code = "site_throttle") {
+function limited(res, message, seconds, code = "site_throttle", apiUsage) {
   res.setHeader("Retry-After", String(seconds));
-  return res.status(429).json({error: message, code, retryAfter: seconds});
+  return res.status(429).json({error: message, code, retryAfter: seconds,...(apiUsage?{apiUsage}:{})});
 }
 function clientKey(req) {
   // Vercel overwrites this header at its edge; do not trust arbitrary proxy headers locally.
@@ -280,13 +281,15 @@ function isKnownFreeGemini(model) {
   return GEMINI_FREE_MODELS.includes(modelKey(model));
 }
 
-async function fetchJson(url, options, deadline, limit = REQUEST_TIMEOUT_MS) {
+async function fetchJson(url, options, deadline, limit = REQUEST_TIMEOUT_MS, track) {
   const remaining = Math.min(limit, deadline - Date.now());
   if (remaining <= 0) throw Object.assign(new Error("Deadline exceeded"), { code: "timeout" });
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), remaining);
   try {
+    track?.start();
     const response = await fetch(url, { ...options, signal: controller.signal });
+    track?.response(response);
     if (!response.ok) {
       // Never log or return raw provider messages (they may contain secrets).
       const status = response.status;
@@ -301,8 +304,11 @@ async function fetchJson(url, options, deadline, limit = REQUEST_TIMEOUT_MS) {
           status === 402 ? "billing" : status === 404 ? "unavailable" :
           status === 400 ? "bad_request" : "upstream" });
     }
-    return await response.json();
+    const data=await response.json();
+    track?.data(data);
+    return data;
   } catch (error) {
+    track?.error(controller.signal.aborted);
     if (controller.signal.aborted) throw Object.assign(new Error("Provider timed out"), { code: "timeout" });
     if (!error.code) throw Object.assign(new Error("Provider network or response failure"),{code:"upstream"});
     throw error;
@@ -661,27 +667,29 @@ async function discoverUncached(provider, key, deadline) {
   throw lastError || Object.assign(new Error("No model"), { code: "unavailable" });
 }
 
-async function callProvider(provider, key, base, model, prompt, deadline, requested=3) {
+async function callProvider(provider, key, base, model, prompt, deadline, requested=3, usage) {
   consumeProviderBudget(provider);
   const quota = await reserveSharedQuota("provider:"+provider, [
     [60, providerMinuteLimit(provider)],
     ...(process.env["DL_"+provider.toUpperCase()+"_CALLS_PER_DAY"] ? [[86400,positiveLimit("DL_"+provider.toUpperCase()+"_CALLS_PER_DAY",1000)]] : [])
   ]);
   if (!quota.allowed) throw Object.assign(new Error("Shared provider budget reached"), {code:"local_budget",retryAfter:quota.retryAfter});
+  const publicProvider=provider==="llama"?(new URL(base).hostname==="api.groq.com"?"groq":"other"):provider;
+  const trackedFetch=(url,options,deadline,limit)=>fetchJson(url,options,deadline,limit,usage.tracker(publicProvider,model));
   const system = "Write accurate, distinct, source-grounded DLs. Follow the exact format and character limits; return requested metadata lines followed by plain DL lines only.";
   if(provider==="cloudflare"){
     const base="https://api.cloudflare.com/client/v4/accounts/"+process.env.CLOUDFLARE_ACCOUNT_ID+"/ai";
     const messages=[{role:"system",content:system},{role:"user",content:prompt}];
     if(model===CF_MODELS[0]){
-      const data=await fetchJson(base+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model,messages,temperature:0.45,max_tokens:requested>=5?3072:2048,reasoning_effort:"low"})},deadline,CLOUDFLARE_TIMEOUT_MS);
+      const data=await trackedFetch(base+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model,messages,temperature:0.45,max_tokens:requested>=5?3072:2048,reasoning_effort:"low"})},deadline,CLOUDFLARE_TIMEOUT_MS);
       return data.choices?.[0]?.message?.content || "";
     }
-    const data=await fetchJson(base+"/run/"+model,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({messages,temperature:0.4,max_tokens:1200,chat_template_kwargs:{enable_thinking:false}})},deadline,CLOUDFLARE_TIMEOUT_MS);
+    const data=await trackedFetch(base+"/run/"+model,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({messages,temperature:0.4,max_tokens:1200,chat_template_kwargs:{enable_thinking:false}})},deadline,CLOUDFLARE_TIMEOUT_MS);
     if(data.success!==true)throw Object.assign(Error("Cloudflare inference failed"),{code:"upstream"});
     return data.result?.choices?.[0]?.message?.content || data.result?.response || "";
   }
   if (provider === "gemini") {
-    const data = await fetchJson(GEMINI_BASE + "/models/" + encodeURIComponent(modelKey(model)) + ":generateContent", {
+    const data = await trackedFetch(GEMINI_BASE + "/models/" + encodeURIComponent(modelKey(model)) + ":generateContent", {
       method: "POST", headers: {"Content-Type":"application/json", "x-goog-api-key":key},
       body: JSON.stringify({systemInstruction:{parts:[{text:system}]},
         contents:[{role:"user",parts:[{text:prompt}]}],
@@ -690,7 +698,7 @@ async function callProvider(provider, key, base, model, prompt, deadline, reques
     return (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("\n");
   }
   const groq = new URL(base).hostname === "api.groq.com";
-  const data = await fetchJson(base + "/chat/completions", {
+  const data = await trackedFetch(base + "/chat/completions", {
     method:"POST", headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
     body: JSON.stringify({model,messages:[{role:"system",content:system},{role:"user",content:prompt}],
       temperature:0.45,...(groq ? {max_completion_tokens:2048,reasoning_effort:"low"} : {max_tokens:1200})})
@@ -834,6 +842,8 @@ module.exports = async function handler(req, res) {
   if (!providers.length) return res.status(503).json({error:mode === "auto" ? "No AI provider is configured. Please contact the site owner." : "The selected AI provider is not configured."});
   const release = admit(req,res);
   if (typeof release !== "function") return;
+  const usage=createUsage();
+  const reply=(status,data)=>res.status(status).json({...data,apiUsage:usage.payload});
   try {
     let admissionQuota;
     try {
@@ -842,12 +852,12 @@ module.exports = async function handler(req, res) {
         [3600,positiveLimit("DL_REQUESTS_PER_HOUR",120)]
       ]);
     } catch {
-      return res.status(503).json({error:"Website quota protection is temporarily unavailable. Try again shortly.",code:"site_quota_unavailable"});
+      return reply(503,{error:"Website quota protection is temporarily unavailable. Try again shortly.",code:"site_quota_unavailable"});
     }
-    if (!admissionQuota.allowed) return limited(res,"Website request limit reached. Please try again later.",admissionQuota.retryAfter);
+    if (!admissionQuota.allowed) return limited(res,"Website request limit reached. Please try again later.",admissionQuota.retryAfter,"site_throttle",usage.payload);
     if (linkMode) {
       try { urlSource = await urlReader.getUrlSource(body.url,header); sourceContent = urlSource.text; }
-      catch(error) { return res.status(error.status || 422).json({error:error.code ? error.message : "Unable to read this webpage. Use Manual Content.",code:error.code || "url_unavailable"}); }
+      catch(error) { return reply(error.status || 422,{error:error.code ? error.message : "Unable to read this webpage. Use Manual Content.",code:error.code || "url_unavailable"}); }
     }
     const sourceFields = urlSource ? {urlSource} : {};
     const accepted = [];
@@ -883,7 +893,7 @@ module.exports = async function handler(req, res) {
         ? plan.models.filter(m=>modelKey(m)===modelKey(LLAMA_MODEL_ENV))
         : orderedModels(provider, plan.models, provider === "llama" ? LLAMA_MODEL_ENV : GEMINI_MODEL_ENV);
       if (mode === "groq" && !candidates.length)
-        return res.status(503).json({error:"The selected free Groq model is unavailable. Try Auto or Gemini."});
+        return reply(503,{error:"The selected free Groq model is unavailable. Try Auto or Gemini."});
       const models = candidates.filter(model => {
           const until = modelCooldowns.get(provider+":"+modelKey(model));
           if (until > Date.now()) { failures.push("quota"); quotaWaits.push(until); return false; }
@@ -909,7 +919,7 @@ module.exports = async function handler(req, res) {
           const prompt = promptBuilder({header,content:sourceContent,count:requested,previous:[...previous,...accepted],feedback,replace:body.replace,smartSplit:body.smartSplit === true,urlSource,nearMisses});
           // Reserve a little time for a different model if the first call stalls.
           const callDeadline=provider==="cloudflare" && attempt===0 && models.length>1 && providerDeadline-Date.now()>10000?providerDeadline-5000:providerDeadline;
-          const raw = await callProvider(provider,keys[provider],plan.base,model,prompt,callDeadline,requested);
+          const raw = await callProvider(provider,keys[provider],plan.base,model,prompt,callDeadline,requested,usage);
           const review = extractSourceReview(raw);
           if (review !== null) sourceReview = normalizeSourceReview([...(sourceReview || []),...review]);
           if (linkMode) {
@@ -921,7 +931,7 @@ module.exports = async function handler(req, res) {
             if (match !== "YES") {
               if (accepted.length) break;
               const reasons={TOPIC_MISMATCH:"Header does not match the linked page or section.",INSUFFICIENT:"The linked page has insufficient relevant information for this header.",UNCERTAIN:"AI could not confidently verify the header against the linked page."};
-              return res.status(422).json({error:reasons[match]+" Check the header or use Manual Content.",code:"url_"+match.toLowerCase(),sourceReview,...sourceFields});
+              return reply(422,{error:reasons[match]+" Check the header or use Manual Content.",code:"url_"+match.toLowerCase(),sourceReview,...sourceFields});
             }
           }
           const before = accepted.length;
@@ -944,7 +954,7 @@ module.exports = async function handler(req, res) {
             workingModels.set(provider,model);
             if (mode === "auto" && provider!=="cloudflare") lastWorkingProvider = provider;
           } else { failures.push("validation"); diagnostic(provider,"validation",{code:"no_valid_lines",validation:safeValidationReasons(feedback),candidateLengths:parseGeneratedText(raw).filter(line=>/^(We|Our)\s/.test(line)).slice(0,14).map(line=>line.length)},model); if(!(provider==="cloudflare" && attempt===0 && model===CF_MODELS[0] && nearMisses.length)) cursor++; }
-          if (accepted.length === count) return res.status(200).json({dls:accepted,provider:[...used].join(" + "),sourceReview,...sourceFields});
+          if (accepted.length === count) return reply(200,{dls:accepted,provider:[...used].join(" + "),sourceReview,...sourceFields});
         } catch (error) {
           failures.push(error.code || "upstream");
           diagnostic(provider,"generation",error,model);
@@ -963,7 +973,7 @@ module.exports = async function handler(req, res) {
           }
           if (error.code === "site_quota_unavailable") {
             if (accepted.length) break;
-            return res.status(503).json({error:"Website quota protection is temporarily unavailable. Try again shortly.",code:"site_quota_unavailable"});
+            return reply(503,{error:"Website quota protection is temporarily unavailable. Try again shortly.",code:"site_quota_unavailable"});
           }
           if (["auth","billing","local_budget"].includes(error.code)) {
             coolProvider(provider,error,"generation");
@@ -996,21 +1006,21 @@ module.exports = async function handler(req, res) {
     // Only an upstream 429 (or its active cooldown) can trigger the free API message.
     // A successful but invalid AI response or local safety limit has its own diagnosis.
     const quotaOnly = quota && !invalid && !local && !quotaFallbackPending;
-    if (accepted.length) return res.status(200).json({dls:accepted,provider:[...used].join(" + "),sourceReview,...sourceFields,partial:true,
+    if (accepted.length) return reply(200,{dls:accepted,provider:[...used].join(" + "),sourceReview,...sourceFields,partial:true,
       warnings:[`Generated ${accepted.length} of ${count} valid DLs. Use Retry generation to request more lines.`,
         ...(quotaOnly?["Free API limit reached. Please try again later."]:[]),
         ...(local?["Website request protection paused further API attempts. Your valid DLs are kept."]:[])]});
-    if (mode==="cloudflare" && local) return limited(res,"Cloudflare is temporarily paused by this website's request protection. Try Auto or wait a moment.",localWaits.length?retrySeconds(Math.min(...localWaits)):60,"provider_throttle");
+    if (mode==="cloudflare" && local) return limited(res,"Cloudflare is temporarily paused by this website's request protection. Try Auto or wait a moment.",localWaits.length?retrySeconds(Math.min(...localWaits)):60,"provider_throttle",usage.payload);
     if (local && !invalid) return limited(res,"The website is temporarily slowing requests. Please try again shortly.",
-      localWaits.length ? retrySeconds(Math.min(...localWaits)) : 60,"site_throttle");
+      localWaits.length ? retrySeconds(Math.min(...localWaits)) : 60,"site_throttle",usage.payload);
     if (quotaOnly) return limited(res,"Free API limit reached. Please try again later.",
-      quotaWaits.length ? retrySeconds(Math.min(...quotaWaits)) : 60,"provider_quota");
-    if (mode === "cloudflare" && invalid) return res.status(422).json({error:"Cloudflare did not return a DL that passed the writing and split rules. Choose Auto or retry.",code:"provider_validation",sourceReview,...sourceFields});
+      quotaWaits.length ? retrySeconds(Math.min(...quotaWaits)) : 60,"provider_quota",usage.payload);
+    if (mode === "cloudflare" && invalid) return reply(422,{error:"Cloudflare did not return a DL that passed the writing and split rules. Choose Auto or retry.",code:"provider_validation",sourceReview,...sourceFields});
     if (mode === "cloudflare" && !invalid && failures.includes("timeout"))
-      return res.status(503).json({error:"Cloudflare took too long to respond. Retry or choose Auto.",code:"provider_timeout",sourceReview,...sourceFields});
+      return reply(503,{error:"Cloudflare took too long to respond. Retry or choose Auto.",code:"provider_timeout",sourceReview,...sourceFields});
     if (mode === "cloudflare" && !invalid && failures.includes("auth"))
-      return res.status(503).json({error:"Cloudflare rejected the API credentials. Check the token permissions and account ID.",code:"provider_auth",sourceReview,...sourceFields});
-    return res.status(invalid ? 422 : 503).json({sourceReview,...sourceFields,error:invalid ?
+      return reply(503,{error:"Cloudflare rejected the API credentials. Check the token permissions and account ID.",code:"provider_auth",sourceReview,...sourceFields});
+    return reply(invalid ? 422 : 503,{sourceReview,...sourceFields,error:invalid ?
       "AI could not produce valid 60–65 character DLs. Try adding more source details or requesting fewer DLs." :
       "AI providers are currently unavailable. Please try again later."});
   } finally { release(); }

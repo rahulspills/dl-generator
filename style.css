@@ -2520,3 +2520,17 @@ body[data-input-mode="url"] .header-field summary::-webkit-details-marker {displ
 #urlExtractPreview {padding:8px;border:1px solid var(--ui-stroke);border-radius:10px;}
 #urlSourceInfo {cursor:pointer;font-size:12px;font-weight:650;overflow-wrap:anywhere;}
 #urlExtractText {white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;font:inherit;font-size:12px;color:var(--muted);margin:8px 0 0;}
+
+/* Compact usage tracker inside the existing settings panel. */
+.api-usage-panel{margin:0 0 10px;padding:9px;border:1px solid var(--ui-stroke);border-radius:12px;font-size:12px;color:var(--text)}
+.api-usage-panel summary{cursor:pointer;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+.api-usage-panel summary span{display:block;margin-left:14px;font-size:11px;font-weight:500;color:var(--ui-muted)}
+.api-usage-panel p{font-size:10px;color:var(--ui-muted);line-height:1.4;margin:6px 0 0;overflow-wrap:anywhere}
+.api-usage-grid{display:grid;gap:6px;margin-top:7px}
+.api-usage-card{border:1px solid var(--ui-stroke);border-radius:9px;padding:7px;min-width:0}
+.api-usage-head{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:6px}
+.api-usage-head a{color:inherit;font-size:10px;text-decoration:underline;text-underline-offset:2px}
+.api-usage-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.api-usage-stats div{display:grid;gap:2px;min-width:0}
+.api-usage-stats span{color:var(--ui-muted);font-size:10px;line-height:1.2}
+.api-usage-stats strong{font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
