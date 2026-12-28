@@ -1109,9 +1109,31 @@ async function handleCopilot(req,res,body) {
     let raw;
     try {raw=await callProvider(provider,key,plan.base,model,prompt,deadline,3,usage,system);}
     catch(error){diagnostic(provider,"copilot",error,model);coolProvider(provider,error,"generation");throw error;}
-    let parsed;
-    try{parsed=JSON.parse(String(raw).trim().replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,""));}catch{return reply(502,{error:"Copilot returned an unexpected format. No automatic retry was made."});}
-    if(!parsed||typeof parsed.answer!=="string"||!parsed.answer.trim()||!Array.isArray(parsed.suggestions))return reply(502,{error:"Copilot returned an incomplete review. Try again manually."});
+    const responseText=String(raw||"").trim().replace(/^\x60\x60\x60(?:json|text|markdown)?\s*/i,"").replace(/\s*\x60\x60\x60$/,"").trim();
+    let parsed=null;
+    // Accept JSON, fenced JSON and a JSON object surrounded by introductory text.
+    for(const candidate of [responseText,responseText.slice(responseText.indexOf("{"),responseText.lastIndexOf("}")+1)]){
+      if(!candidate.startsWith("{"))continue;
+      try{const value=JSON.parse(candidate);if(value&&typeof value.answer==="string"&&value.answer.trim()){parsed={answer:value.answer,suggestions:Array.isArray(value.suggestions)?value.suggestions:[]};break;}}catch{}
+    }
+    let responseFormat="structured";
+    if(!parsed){
+      responseFormat="plain";
+      // A normal prose answer is useful even if the provider ignores JSON.
+      // Extract only standalone, clearly recognizable suggestions; never execute text.
+      const lines=responseText.split(/\r?\n/);
+      const extracted=lines.map(line=>line.trim().replace(/^(?:[-*•]\s+|\d+[.)]\s+)/,"").replace(/^\*\*|\*\*$/g,"").replace(/^["“]|["”]$/g,"").replace(/\s*\(\d+\s*(?:chars?|characters?)\)\s*$/i,"").trim()).filter(line=>/^(We|Our)\s/.test(line)&&line.length>=60&&line.length<=65);
+      const prose=responseText.replace(/^\s*(?:ANSWER|REVIEW)\s*:\s*/i,"").trim();
+      // Malformed JSON fragments or empty content should not be presented as a review.
+      if(prose&&!/^[{\[]/.test(prose)&&!/^"(?:answer|suggestions)"/i.test(prose)){
+        parsed={answer:prose.slice(0,900),suggestions:extracted.slice(0,3)};
+      }else{
+        responseFormat="local";
+        const issue=target?validateSet([target],1,[],body.content||""):"";
+        parsed={answer:target?"Local review: "+target.length+" characters. "+(issue||"Existing deterministic writing checks pass.")+" The AI response was incomplete; grammar and source meaning still need review.":"The AI response was incomplete. Please restate your DL question or choose another model.",suggestions:[]};
+      }
+      diagnostic(provider,"copilot_format",{code:"response_"+responseFormat},model);
+    }
     const suggestions=[];
     // Only exact, validated suggestions are exposed as actionable text. No silent repair.
     for(const v of parsed.suggestions.slice(0,3)){
@@ -1130,7 +1152,7 @@ async function handleCopilot(req,res,body) {
         answer="Local review: "+target.length+" characters. "+(issue||"The existing deterministic writing checks pass.")+(body.smartSplit?" "+(split?"A natural SmartSplit is available.":"No valid SmartSplit found."):"")+" "+(body.content?.trim()?"Check that the meaning matches the source.":"No source was included, so factual accuracy cannot be confirmed.")+" The AI did not complete a semantic review; try another model for grammar or wording advice.";
       }else answer="I can help with that DL question. Paste the line you want reviewed, or choose a generated DL using Review.";
     }
-    return reply(200,{answer,suggestions,provider,sourceProvided:Boolean(body.content?.trim()),rejected:Math.max(0,Math.min(3,parsed.suggestions.length)-suggestions.length)});
+    return reply(200,{answer,suggestions,provider,responseFormat,sourceProvided:Boolean(body.content?.trim()),rejected:Math.max(0,Math.min(3,parsed.suggestions.length)-suggestions.length)});
   }catch(error){
     if(error.code==="quota"||error.code==="local_budget")return limited(res,"Copilot provider limit reached. Wait or switch models.",Math.max(1,error.retryAfter||60),"provider_quota",usage.payload);
     return reply(503,{error:error.code==="auth"?"Copilot provider rejected its credentials.":error.code==="billing"?"Provider requires billing; no paid fallback was used.":error.code==="site_quota_unavailable"?"Website quota protection unavailable.":error.code==="timeout"?"Copilot timed out. Try again manually.":"Copilot provider unavailable. Try another model."});

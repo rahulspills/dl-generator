@@ -627,3 +627,14 @@ test("Copilot recognizes pasted Title Case DL with an informal review question",
  const r=await run(1,[],{body:{task:"copilot",mode:"gemini",question:target+"\n\nis this ok ?",content:"",header:"",target:"",lines:[],history:[],smartSplit:false}});
  assert.equal(r.status,200);assert.match(r.body.answer,/Local review: 64 characters/);assert.doesNotMatch(r.body.answer,/outside my scope/);assert.equal(calls.filter(x=>!x.discovery).length,1);
 });
+
+test("Copilot accepts ordinary prose and validates standalone improvements without retry",async()=>{
+ const {run,calls}=setup({scenario:()=>"The wording is clear. Consider this alternative:\n"+lines[0]});
+ const r=await run(1,[],{body:{task:"copilot",mode:"gemini",question:"Improve this DL",content:source,header:"",target:"",lines:[],history:[],smartSplit:false}});
+ assert.equal(r.status,200);assert.equal(r.body.responseFormat,"plain");assert.match(r.body.answer,/wording is clear/);assert.deepEqual(r.body.suggestions,[lines[0]]);assert.equal(calls.filter(x=>!x.discovery).length,1);
+});
+test("Copilot handles incomplete JSON with an honest local review",async()=>{
+ const {run,calls}=setup({scenario:()=>'{ "answer": "Incomplete'});
+ const r=await run(1,[],{body:{task:"copilot",mode:"gemini",question:"Is this OK?",content:source,header:"",target:lines[0],lines:[],history:[],smartSplit:false}});
+ assert.equal(r.status,200);assert.equal(r.body.responseFormat,"local");assert.match(r.body.answer,/Local review/);assert.deepEqual(r.body.suggestions,[]);assert.equal(calls.filter(x=>!x.discovery).length,1);
+});
