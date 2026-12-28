@@ -126,35 +126,60 @@
 .br-timer-shell .br-start:hover:not(:disabled) { background:#a4f4d3;color:#173b35; }
 
 /* Pearl Light: keep arcade color cues, but integrate the timer with light surfaces. */
-body[data-theme="pastel"] .br-timer-shell {
+body:is([data-theme="pastel"],[data-theme="glass"]) .br-timer-shell {
   background:#edf2f5;
   color:var(--text);
   border-color:#d3dde5;
   box-shadow:none;
 }
-body[data-theme="pastel"] .br-timer-label,
-body[data-theme="pastel"] .br-timer-shell .timer-card summary,
-body[data-theme="pastel"] .br-timer-shell .timer-card summary::before,
-body[data-theme="pastel"] .br-timer-shell .timer-card .timer-inputs label { color:var(--ui-muted); }
-body[data-theme="pastel"] .br-timer-shell .timer-card summary .timer-display { color:var(--accent); }
-body[data-theme="pastel"] .br-timer-shell .timer-card .timer-progress { background:#cbd5df; }
-body[data-theme="pastel"] .br-timer-shell .timer-card .timer-progress span { background:var(--accent); }
-body[data-theme="pastel"] .br-timer-shell :is(.br-start,.br-icon,.timer-actions button,.preset-row button) {
+body:is([data-theme="pastel"],[data-theme="glass"]) .br-timer-label,
+body:is([data-theme="pastel"],[data-theme="glass"]) .br-timer-shell .timer-card summary,
+body:is([data-theme="pastel"],[data-theme="glass"]) .br-timer-shell .timer-card summary::before,
+body:is([data-theme="pastel"],[data-theme="glass"]) .br-timer-shell .timer-card .timer-inputs label { color:var(--ui-muted); }
+body:is([data-theme="pastel"],[data-theme="glass"]) .br-timer-shell .timer-card summary .timer-display { color:var(--accent); }
+body:is([data-theme="pastel"],[data-theme="glass"]) .br-timer-shell .timer-card .timer-progress { background:#cbd5df; }
+body:is([data-theme="pastel"],[data-theme="glass"]) .br-timer-shell .timer-card .timer-progress span { background:var(--accent); }
+body:is([data-theme="pastel"],[data-theme="glass"]) .br-timer-shell :is(.br-start,.br-icon,.timer-actions button,.preset-row button) {
   background:#fff;
   color:var(--text);
   border:1px solid var(--ui-stroke);
 }
-body[data-theme="pastel"] .br-timer-shell :is(.br-start,.br-icon,.timer-actions button,.preset-row button):hover:not(:disabled) {
+body:is([data-theme="pastel"],[data-theme="glass"]) .br-timer-shell :is(.br-start,.br-icon,.timer-actions button,.preset-row button):hover:not(:disabled) {
   background:var(--ui-control-hover);
   color:var(--text);
   border-color:var(--ui-selection);
 }
-body[data-theme="pastel"] .br-timer-shell .timer-card .timer-actions button.primary-btn {
+body:is([data-theme="pastel"],[data-theme="glass"]) .br-timer-shell .timer-card .timer-actions button.primary-btn {
   background:var(--ui-primary);
   color:var(--ui-on-primary);
 }
-body[data-theme="pastel"] .br-timer-shell .timer-card .timer-inputs input {
+body:is([data-theme="pastel"],[data-theme="glass"]) .br-timer-shell .timer-card .timer-inputs input {
   background:#fff;
   color:var(--text);
   border:1px solid var(--field-border);
+}
+
+
+/* Glass Daylight — playfully tinted glass cards, with readable icons and labels. */
+body[data-theme="glass"] .br-timer-shell {
+  background:var(--ui-box);border-color:var(--ui-stroke);border-radius:13px;
+}
+body[data-theme="glass"] .br-tile {
+  background:color-mix(in srgb,var(--tile) 12%,#f6f9f8);
+  color:var(--text);border-color:color-mix(in srgb,var(--tile) 30%,#d9e1e2);
+  box-shadow:0 2px 5px #314b5510;
+}
+body[data-theme="glass"] .br-tile > span { color:var(--tile); }
+body[data-theme="glass"] .br-tile > small { color:var(--muted); }
+body[data-theme="glass"] .br-tile:hover:not(:disabled) {
+  background:color-mix(in srgb,var(--tile) 20%,#f6f9f8);color:var(--text);border-color:var(--tile);
+}
+body[data-theme="glass"] .br-surprise {
+  background:var(--ui-primary);color:var(--ui-on-primary);border-radius:999px;
+}
+body[data-theme="glass"] .br-surprise:hover:not(:disabled) {
+  background:var(--ui-primary-hover);color:var(--ui-on-primary);
+}
+body[data-theme="glass"] :is(.br-primary,.br-timer-shell .timer-card .timer-actions button.primary-btn) {
+  background:var(--ui-primary);color:var(--ui-on-primary);
 }

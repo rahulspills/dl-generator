@@ -887,7 +887,7 @@ test("Generator source scroll and stable action dock are separate, with accessib
   assert.match(html,/<div id="statusMsg" class="status" role="status" aria-live="polite">/);
   assert.match(css,/generator-dock\s*\{\s*flex:0 0 auto/);
   assert.match(css,/\.generator-dock \.status\.success\s*\{\s*background:#e7f7ee/);
-  assert.match(css,/body:not\(\[data-theme="pastel"\]\) \.controls-panel \.generator-dock \.status\.success/);
+  assert.match(css,/body:not\(\[data-theme="pastel"\]\):not\(\[data-theme="glass"\]\) \.controls-panel \.generator-dock \.status\.success/);
 });
 
 test("Tools switch without moving editor focus or dropping either draft",async()=>{
@@ -969,4 +969,30 @@ test("Typing over an entire previous clipboard source clears its paired header",
   n.contentInput.value="N";await n.contentInput.fire("input",{inputType:"insertText"});
   assert.equal(n.headerInput.value,"");
   assert.equal(s.requests.length,0);
+});
+
+
+test("Glass Daylight is a light preset, remembers the quick-toggle selection and preserves existing data", async()=>{
+  const fresh=setup("smart",null,{dlThemePreset:""});
+  assert.equal(fresh.document.body.dataset.theme,"glass");
+  assert.equal(fresh.nodes.themeAccent.value,"#365667");
+  assert.equal(fresh.nodes.themeToggleBtn.attrs["aria-pressed"],"false");
+  await fresh.nodes.themeToggleBtn.fire("click");
+  assert.equal(fresh.document.body.dataset.theme,"dark");
+  assert.equal(fresh.nodes.themeToggleBtn.attrs.title,"Switch to Glass Daylight");
+  await fresh.nodes.themeToggleBtn.fire("click");
+  assert.equal(fresh.document.body.dataset.theme,"glass");
+  assert.equal(fresh.storage.get("dlThemePreset"),"glass");
+  assert.equal(JSON.parse(fresh.storage.get("dlThemeStudioV1")).lastLight,"glass");
+  assert.equal(JSON.parse(fresh.storage.get("dlHistoryV2"))[0].id,"old");
+  assert.equal(fresh.requests.length,0);
+  const saved=setup("smart",null,{dlThemePreset:"glass"});
+  assert.equal(saved.document.body.dataset.theme,"glass");
+  saved.nodes.themeSurface.value="solid";await saved.nodes.themeSurface.fire("change");
+  assert.equal(saved.document.body.dataset.surface,"solid");
+  saved.eval('applyTheme("system")');
+  assert.equal(saved.document.body.dataset.theme,"glass");
+  saved.eval('applyTheme("pastel")');
+  assert.equal(saved.document.body.dataset.theme,"pastel");
+  assert.equal(saved.nodes.themeAccent.value,"#16756b");
 });

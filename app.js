@@ -221,9 +221,10 @@ let historyVisible = HISTORY_PAGE;
 
 /* ---------------- Theme Presets ---------------- */
 
-const THEME_NAMES = ["pastel","dark","ruby","ocean","midnight","graphite","emerald","aurora","system"];
-const DARK_THEME_NAMES = THEME_NAMES.filter(name=>name!=="pastel"&&name!=="system");
-const DEFAULT_ACCENTS = {pastel:"#16756b",dark:"#f3a7b7",ruby:"#ffc78d",ocean:"#a9e8fb",midnight:"#a9baff",graphite:"#e4e4e7",emerald:"#65dfb5",aurora:"#bfadff"};
+const THEME_NAMES = ["glass","pastel","dark","ruby","ocean","midnight","graphite","emerald","aurora","system"];
+const LIGHT_THEME_NAMES = ["pastel","glass"];
+const DARK_THEME_NAMES = THEME_NAMES.filter(name=>!LIGHT_THEME_NAMES.includes(name)&&name!=="system");
+const DEFAULT_ACCENTS = {glass:"#365667",pastel:"#16756b",dark:"#f3a7b7",ruby:"#ffc78d",ocean:"#a9e8fb",midnight:"#a9baff",graphite:"#e4e4e7",emerald:"#65dfb5",aurora:"#bfadff"};
 const THEME_OPTIONS_KEY = "dlThemeStudioV1";
 const systemTheme = window.matchMedia?.("(prefers-color-scheme: dark)");
 const themeControls = {
@@ -235,6 +236,7 @@ const themeControls = {
 const savedThemeOptions = readStorage(THEME_OPTIONS_KEY,{}) || {};
 let themeOptions = {
   lastDark:DARK_THEME_NAMES.includes(savedThemeOptions.lastDark)?savedThemeOptions.lastDark:"dark",
+  lastLight:LIGHT_THEME_NAMES.includes(savedThemeOptions.lastLight)?savedThemeOptions.lastLight:"pastel",
   surface:savedThemeOptions.surface==="solid"?"solid":"liquid",
   accent:/^#[0-9a-f]{6}$/i.test(savedThemeOptions.accent||"")?savedThemeOptions.accent:"",
   motion:["full","gentle","off"].includes(savedThemeOptions.motion)?savedThemeOptions.motion:"full"
@@ -244,8 +246,8 @@ let themeMotionTimer;
 function getStoredTheme() {
   try {
     const saved=localStorage.getItem(THEME_KEY);
-    return THEME_NAMES.includes(saved)?saved:"pastel";
-  } catch { return "pastel"; }
+    return THEME_NAMES.includes(saved)?saved:"glass";
+  } catch { return "glass"; }
 }
 function accentInk(hex) {
   const channels=hex.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
@@ -273,8 +275,9 @@ function saveThemeOptions() { writeStorage(THEME_OPTIONS_KEY,themeOptions); }
 function applyTheme(preset, save = true) {
   selectedTheme=THEME_NAMES.includes(preset)?preset:"pastel";
   if (DARK_THEME_NAMES.includes(selectedTheme)) themeOptions.lastDark=selectedTheme;
-  const theme=selectedTheme==="system"?(systemTheme?.matches?themeOptions.lastDark:"pastel"):selectedTheme;
-  const darkish=theme!=="pastel";
+  if (LIGHT_THEME_NAMES.includes(selectedTheme)) themeOptions.lastLight=selectedTheme;
+  const theme=selectedTheme==="system"?(systemTheme?.matches?themeOptions.lastDark:themeOptions.lastLight):selectedTheme;
+  const darkish=!LIGHT_THEME_NAMES.includes(theme);
   const changed=document.body.dataset.theme!==theme;
   document.body.dataset.theme=theme;
   applyThemeOptions();
@@ -288,7 +291,7 @@ function applyTheme(preset, save = true) {
   }
   els.themeIcon.innerHTML=darkish?ICON_SUN:ICON_MOON;
   els.themeToggleBtn.setAttribute("aria-pressed",String(darkish));
-  const nextLabel=darkish?"Switch to Pearl Light":"Switch to your dark theme";
+  const nextLabel=darkish?(themeOptions.lastLight==="glass"?"Switch to Glass Daylight":"Switch to Pearl Light"):"Switch to your dark theme";
   els.themeToggleBtn.setAttribute("aria-label",nextLabel);
   els.themeToggleBtn.setAttribute("title",nextLabel);
   els.themePresetButtons.forEach(button=>{
@@ -302,7 +305,7 @@ function applyTheme(preset, save = true) {
   }
 }
 function toggleQuickTheme() {
-  applyTheme(document.body.dataset.theme==="pastel"?themeOptions.lastDark:"pastel");
+  applyTheme(LIGHT_THEME_NAMES.includes(document.body.dataset.theme)?themeOptions.lastDark:themeOptions.lastLight);
 }
 els.themeToggleBtn.addEventListener("click",toggleQuickTheme);
 els.themePresetButtons.forEach(button=>button.addEventListener("click",()=>applyTheme(button.dataset.themePreset)));

@@ -2278,7 +2278,7 @@ button:disabled { opacity:.42; }
 .controls-panel .retry-dock { grid-template-columns:1fr; }
 .controls-panel .retry-dock .batch-retry-action { justify-content:center; }
 body { --copy-both-ink:#fff; }
-body:not([data-theme="pastel"]) { --copy-both-ink:#131b25; }
+body:not([data-theme="pastel"]):not([data-theme="glass"]) { --copy-both-ink:#131b25; }
 .smart-split-row .split-final-head { min-height:34px; }
 .smart-split-row .split-copy.copy-both,.manual-split-boxes .split-copy.copy-both { min-width:112px;width:auto;min-height:35px;height:auto;padding:6px 12px;gap:7px;border-radius:8px;background:var(--ui-selection);color:var(--copy-both-ink);border:1px solid var(--ui-selection);box-shadow:none;justify-content:center; }
 .smart-split-row .split-copy.copy-both span,.manual-split-boxes .split-copy.copy-both span { font-size:12px;font-weight:750;white-space:nowrap; }
@@ -2357,8 +2357,8 @@ body:not([data-theme="pastel"]) { --copy-both-ink:#131b25; }
 .source-review-status { color:var(--muted);font-size:10px;line-height:1.3; }
 .source-review-flag { display:inline-flex;align-items:center;gap:4px;padding:3px 5px;border-radius:6px;color:#9a5600;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.38);font-size:10px;font-weight:650; }
 .source-review-flag.flag-sexual { color:#b92d43;background:rgba(244,63,94,.12);border-color:rgba(244,63,94,.35); }
-body:not([data-theme="pastel"]) .source-review-flag { color:#ffcf75; }
-body:not([data-theme="pastel"]) .source-review-flag.flag-sexual { color:#ff9ba9; }
+body:not([data-theme="pastel"]):not([data-theme="glass"]) .source-review-flag { color:#ffcf75; }
+body:not([data-theme="pastel"]):not([data-theme="glass"]) .source-review-flag.flag-sexual { color:#ff9ba9; }
 .source-review-flag svg { width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round; }
 
 
@@ -2485,6 +2485,29 @@ body[data-theme="pastel"] .theme-studio .theme-preview.active {
   color:var(--ui-on-primary);
 }
 
+/* Glass Daylight — cool neutral, translucent layers inspired by the Glass design library.
+   Tokens precede surface and custom-accent overrides so the existing settings keep working. */
+body[data-theme="glass"] {
+  --text:#1e292e; --muted:#46565e; --placeholder:#576870;
+  --line:#bac7cc; --field-border:#aebdc3;
+  --panel-bg:rgba(250,252,252,.63); --input-bg:rgba(255,255,255,.73);
+  --button-bg:rgba(255,255,255,.66); --button-text:#1e292e;
+  --primary-bg:#365667; --primary-text:#fff; --accent:#365667; --accent-2:#547686;
+  --success:#206047; --warning:#80510a; --danger:#9a3441;
+  --shadow:0 12px 38px #253f4b24; --soft-bg:rgba(240,245,245,.66);
+  --chip-bg:#e3e9e9; --dl-bg:rgba(255,255,255,.65);
+  --ui-control:rgba(255,255,255,.66); --ui-control-hover:#f8fbfb;
+  --ui-stroke:#aebec4; --ui-panel-stroke:#f9fafa;
+  --ui-primary:#365667; --ui-on-primary:#fff; --ui-primary-hover:#294552;
+  --ui-selection:#365667; --ui-card:rgba(250,252,252,.72); --ui-box:rgba(240,245,245,.9);
+  --ui-muted:#46565e; --copy-both-ink:#fff;
+  --solid-bg:#e0e7e8; --solid-panel:#f5f8f8; --solid-field:#edf2f3;
+  background:radial-gradient(ellipse at 12% 0%,#f5f4ed 0%,transparent 55%),
+    radial-gradient(ellipse at 96% 88%,#c0d3dc 0%,transparent 62%),#dce5e6;
+  animation:none;
+}
+body[data-theme="glass"]::before,body[data-theme="glass"]::after { display:none; }
+
 body[data-custom-accent="true"] {
   --ui-primary:var(--custom-accent);--ui-on-primary:var(--custom-ink);--ui-primary-hover:var(--custom-accent);
   --ui-selection:var(--custom-accent);--copy-both-ink:var(--custom-ink);--primary-bg:var(--custom-accent);--primary-text:var(--custom-ink);
@@ -2506,6 +2529,7 @@ body[data-surface="solid"] .panel,body[data-surface="solid"] dialog { backdrop-f
 .theme-swatch i { display:block;border-radius:2px;background:var(--sw-panel);position:relative;min-width:0; }
 .theme-swatch i::after { content:"";position:absolute;left:15%;right:15%;height:3px;bottom:3px;border-radius:1px;background:var(--sw-accent); }
 .theme-swatch i:nth-child(2)::after { bottom:9px;box-shadow:0 5px 0 var(--sw-accent); }
+.theme-preview[data-theme-preset="glass"] { --sw-bg:#dfe7e6;--sw-glow:#c0d3dc;--sw-panel:#f5f8f8;--sw-accent:#365667; }
 .theme-preview[data-theme-preset="pastel"] { --sw-bg:#e3e9ef;--sw-glow:#f3f5f8;--sw-panel:#ffffff;--sw-accent:#16756b; }
 .theme-preview[data-theme-preset="dark"] { --sw-bg:#10111c;--sw-glow:#442a49;--sw-panel:#242536;--sw-accent:#f3a7b7; }
 .theme-preview[data-theme-preset="ruby"] { --sw-bg:#350b19;--sw-glow:#852142;--sw-panel:#4c1830;--sw-accent:#ffc78d; }
@@ -2563,8 +2587,8 @@ body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="of
   *, *::before, *::after { animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important; }
 }
 /* Native menus follow the palette, too. */
-body[data-theme="pastel"] { color-scheme:light; }
-body:not([data-theme="pastel"]) { color-scheme:dark; }
+body:is([data-theme="pastel"],[data-theme="glass"]) { color-scheme:light; }
+body:not([data-theme="pastel"]):not([data-theme="glass"]) { color-scheme:dark; }
 .theme-option-row select { background:var(--input-bg);color:var(--text);border:1px solid var(--ui-stroke);border-radius:6px; }
 .theme-option-row select option { background:var(--solid-panel);color:var(--text); }
 
@@ -2621,7 +2645,7 @@ body[data-input-mode="url"] .header-field summary::-webkit-details-marker {displ
 .settings-page{display:grid;gap:12px;min-width:0}
 .settings-page h3{margin:0;font-size:16px;font-weight:700;letter-spacing:-.02em}
 .settings-page .theme-studio{gap:10px}
-.settings-page .theme-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.settings-page .theme-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .settings-page .theme-preview{padding:7px;font-size:11px;min-height:66px}
 .settings-page .theme-swatch{height:32px}
 .settings-page .theme-system{width:auto;justify-self:start;padding:7px 14px}
@@ -2775,17 +2799,17 @@ body:not([data-motion="off"]) :is(.source-mode,.workspace-toolbar) button:not(:d
   color:#244d7c;
   border-color:#9bb8d9;
 }
-body:not([data-theme="pastel"]) .controls-panel .generator-dock .status.success {
+body:not([data-theme="pastel"]):not([data-theme="glass"]) .controls-panel .generator-dock .status.success {
   color:#bbf7d0;
   background:#183b2d;
   border-color:#4a986c;
 }
-body:not([data-theme="pastel"]) .controls-panel .generator-dock .status.error {
+body:not([data-theme="pastel"]):not([data-theme="glass"]) .controls-panel .generator-dock .status.error {
   color:#fecdd3;
   background:#40202c;
   border-color:#a95b69;
 }
-body:not([data-theme="pastel"]) .controls-panel .generator-dock .status.info {
+body:not([data-theme="pastel"]):not([data-theme="glass"]) .controls-panel .generator-dock .status.info {
   color:#d7e9ff;
   background:#1c344e;
   border-color:#6385ad;
@@ -2931,3 +2955,56 @@ body:not([data-motion="off"]) .controls-panel .header-clear:not(:disabled):is(:h
   translate:none;scale:1;transform:translateY(-50%);box-shadow:none;
 }
 .controls-panel .header-clear:hover:not(:disabled) { background:var(--ui-control-hover);border-color:var(--ui-stroke);color:var(--text); }
+
+
+/* Glass Daylight keeps the workbench dimensions, focus order and action rail unchanged. */
+body[data-theme="glass"] :is(.panel,.workspace-toolbar) {
+  border:1px solid var(--ui-panel-stroke);
+  border-radius:17px;
+  box-shadow:0 4px 16px #314b5512,inset 0 1px 0 #ffffffb3;
+}
+body[data-theme="glass"][data-surface="liquid"] :is(.panel,.workspace-toolbar) {
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+}
+body[data-theme="glass"][data-surface="solid"] :is(.panel,.workspace-toolbar,dialog) {
+  backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--solid-panel);
+  border-color:var(--ui-stroke);
+}
+body[data-theme="glass"] :is(.toolbar-action,.icon-btn,.tool-action,.small-btn,.bottom-create,.primary-btn,.fun-link) {
+  border-radius:999px;
+}
+body[data-theme="glass"] :is(.toolbar-action,.icon-btn,.tool-action,.small-btn,.fun-link):not(:disabled) {
+  box-shadow:0 2px 5px #314b5512,inset 0 1px 0 #ffffff80;
+}
+body[data-theme="glass"] :is(.count-row.segmented,.source-mode,.workbench-tools-tabs) {
+  border-radius:12px;background:var(--soft-bg);
+}
+body[data-theme="glass"] :is(.count-btn,.workbench-tools-tabs button) { border-radius:9px; }
+body[data-theme="glass"] :is(input:not([type="checkbox"]):not([type="color"]),textarea,select) {
+  box-shadow:inset 0 1px 2px #314b550b;
+}
+body[data-theme="glass"] :is(input,textarea,select):focus-visible {
+  outline:2px solid var(--ui-selection);outline-offset:1px;
+}
+body[data-theme="glass"] :is(.dl-row,.dl-row.smart-split-row,.api-usage-card,.history-item) {
+  border-radius:12px;box-shadow:0 2px 6px #314b5509;
+}
+body[data-theme="glass"] :is(.smart-split-row,.manual-split-boxes) .split-box {
+  border-radius:10px;border-color:var(--ui-stroke);
+}
+body[data-theme="glass"] .smart-split-row .split-action-rail > .copy-both:not(.split-copied) {
+  background:var(--ui-primary);color:var(--ui-on-primary);
+}
+body[data-theme="glass"] .smart-split-row .split-action-rail > .copy-both:not(.split-copied):hover:not(:disabled) {
+  background:var(--ui-primary-hover);color:var(--ui-on-primary);
+}
+body[data-theme="glass"] .dl-count.ok { color:var(--success);background:#e0f0e6; }
+body[data-theme="glass"] .dl-count.warn { color:var(--warning);background:#f7ead2; }
+body[data-theme="glass"] dialog { border-radius:19px;border-color:#c4d0d3;box-shadow:var(--shadow); }
+body[data-theme="glass"] dialog::backdrop { background:#223b4b44;backdrop-filter:blur(4px); }
+body[data-theme="glass"] .theme-studio .theme-preview.active { background:var(--ui-primary);color:var(--ui-on-primary); }
+body[data-theme="glass"] .controls-panel .header-clear { box-shadow:none; }
+@media (prefers-reduced-transparency:reduce) {
+  body[data-theme="glass"] { --panel-bg:var(--solid-panel);--input-bg:var(--solid-field);--ui-card:var(--solid-panel);--ui-box:var(--solid-field); }
+  body[data-theme="glass"] :is(.panel,.workspace-toolbar,dialog) { backdrop-filter:none!important;-webkit-backdrop-filter:none!important; }
+}
