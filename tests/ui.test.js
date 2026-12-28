@@ -448,7 +448,7 @@ test("compact breakdown retains both previews, accurate box count and single-row
   assert.equal(badge.textContent,converted.length+" chars");
   assert.match(badge.title,/excluding the separating space/);
   const actions=find("dl-actions");
-  assert.deepEqual(actions.children.map(e=>e.textContent),["View Title Case","Adjust split (1/3)"]);
+  assert.deepEqual(actions.children.map(e=>e.textContent),["View Title Case","Adjust split (1/3)","Review"]);
   const rail=find("split-action-rail");
   assert.equal(rail.children.length,3);
   assert.ok(rail.children[0].classList.contains("copy-both"));
@@ -805,7 +805,9 @@ test("Workbench 3 global toolbar opens independent Settings and Usage, with clea
   }
   const html=fs.readFileSync(require.resolve("../index.html"),"utf8");
   const toolbar=html.slice(html.indexOf('class="workspace-toolbar"'),html.indexOf('</header>'));
-  for(const id of ["titleCaseOpen","apiUsageOpen","historyOpen","themePanelToggle","focusBtn"])assert.ok(toolbar.includes('id="'+id+'"'));
+  assert.ok(toolbar.includes('id="focusBtn"'));
+  const sidebar=html.slice(html.indexOf('id="adaptiveSidebar"'),html.indexOf("</nav>"));
+  for(const id of ["titleCaseOpen","apiUsageOpen","historyOpen","themePanelToggle","copilotOpen","commandOpen","hubToggle"])assert.ok(sidebar.includes('id="'+id+'"'));
   const hub=html.slice(html.indexOf('<aside class="panel tools-column'),html.indexOf('</aside>'));
   for(const id of ["themePanel","apiUsageGrid","hubSession","caseProtectionEnabled","historyOpen"])assert.ok(!hub.includes('id="'+id+'"'));
   assert.ok(hub.includes("https://www.bored.com/"));
@@ -814,7 +816,7 @@ test("Workbench 3 global toolbar opens independent Settings and Usage, with clea
   await s.eval('handleWorkbenchShortcut({key:"Enter",ctrlKey:true,preventDefault(){throw Error("shortcut triggered inside dialog")}})');
   await n.settingsClose.fire("click");assert.equal(n.settingsDialog.open,false);
   await n.apiUsageOpen.fire("click");assert.equal(n.apiUsageDialog.open,true);assert.equal(n.settingsDialog.open,false);
-  assert.equal(n.apiUsageGrid.children.length,3);await n.apiUsageClose.fire("click");
+  assert.equal(n.apiUsageGrid.children.length,4);await n.apiUsageClose.fire("click");
   n.titleCaseDialog.open=true;await n.toolsDictionary.fire("click");assert.equal(n.titleCaseDialog.open,false);assert.equal(n.settingsDialog.open,true);assert.equal(n.settingsWriting.hidden,false);
   assert.equal(s.requests.length,0);
 });
@@ -837,7 +839,7 @@ test("toolbar and source switch are outside independently scrolling work areas",
   const html=fs.readFileSync(require.resolve("../index.html"),"utf8");
   const css=fs.readFileSync(require.resolve("../style.css"),"utf8");
   const breakroom=fs.readFileSync(require.resolve("../breakroom.css"),"utf8");
-  assert.match(html,/<main class="workspace-shell">\s*<header class="workspace-toolbar"/);
+  assert.match(html,/<main class="workspace-shell">\s*<nav id="adaptiveSidebar"[\s\S]*?<\/nav>\s*<header class="workspace-toolbar"/);
   assert.match(html,/<\/header>\s*<div class="workbench">/);
   assert.ok(html.indexOf('class="source-mode segmented"')<html.indexOf('id="generatorForm"'));
   assert.match(css,/\.workspace-shell > \.workspace-toolbar\{[^}]*flex:0 0 auto/);
@@ -1013,4 +1015,32 @@ test("NVIDIA requires confirmation and stays out of saved defaults",async()=>{
  const s=setup();s.nodes.contentInput.value=source;s.nodes.modelMode.value="nvidia";
  s.context.window.confirm=()=>false;await s.eval("generateDls()");assert.equal(s.requests.length,0);
  s.context.window.confirm=()=>true;await s.eval("generateDls()");assert.equal(s.requests.length,1);assert.equal(s.requests[0].mode,"nvidia");assert.equal(s.requests[0].nvidiaEvaluation,true);
+});
+
+test("sidebar reserves its width, ignores hover and restores the saved mode",()=>{
+  const css=fs.readFileSync(require.resolve("../adaptive-sidebar.css"),"utf8");
+  const script=fs.readFileSync(require.resolve("../adaptive-sidebar.js"),"utf8");
+  assert.match(css,/grid-template-columns:var\(--sidebar-width\) minmax\(0,1fr\)/);
+  assert.match(css,/--sidebar-width:48px/);
+  assert.doesNotMatch(css,/data-peek|adaptive-sidebar:hover/);
+  const storage=new Map();
+  function boot(){
+    const nodes=new Map();
+    const get=id=>{
+      if(!nodes.has(id))nodes.set(id,{dataset:{},classList:{contains:()=>false},setAttribute(){},querySelector(){return {}},addEventListener(name,fn){this[name]=fn},focus(){}});
+      return nodes.get(id);
+    };
+    const document=Object.assign(get("doc"),{body:get("body"),getElementById:get});
+    vm.runInNewContext(script,{document,matchMedia:()=>get("media"),localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});
+    return get;
+  }
+  const get=boot();
+  assert.equal(get("body").dataset.sidebar,"compact");
+  assert.equal(get("adaptiveSidebar").pointerenter,undefined);
+  get("sidebarMode").click();
+  assert.equal(boot()("body").dataset.sidebar,"expanded");
+  get("sidebarMode").click();
+  assert.equal(get("body").dataset.sidebar,"hidden");
+  get("sidebarReveal").click();
+  assert.equal(get("body").dataset.sidebar,"compact");
 });

@@ -3,14 +3,13 @@
  "use strict";
  const $=id=>document.getElementById(id),body=document.body,nav=$("adaptiveSidebar"),modeButton=$("sidebarMode"),reveal=$("sidebarReveal");
  if(!nav||!modeButton||!reveal)return;
- const key="dlSidebarV2",modes=["compact","expanded","hidden"],mobile=matchMedia("(max-width:799px)"),hover=matchMedia("(hover:hover) and (pointer:fine)");
- let preferred="compact",peekTimer=null;
+ const key="dlSidebarV2",modes=["compact","expanded","hidden"],mobile=matchMedia("(max-width:799px)");
+ let preferred="compact";
  try{const saved=localStorage.getItem(key);if(modes.includes(saved))preferred=saved;}catch{}
- function clearPeek(){clearTimeout(peekTimer);peekTimer=null;delete nav.dataset.peek;}
- function closeMobile(){delete body.dataset.sidebarMobile;reveal.setAttribute("aria-expanded","false");}
+ function closeMobile(){if(!mobile.matches && !body.dataset.sidebarMobile)return;delete body.dataset.sidebarMobile;reveal.setAttribute("aria-expanded","false");}
  function setMode(mode,save=true){
   if(!modes.includes(mode))return;
-  preferred=mode;clearPeek();
+  preferred=mode;
   body.dataset.sidebar=mode;
   const next=modes[(modes.indexOf(mode)+1)%modes.length],label=mobile.matches?"Close navigation":next==="expanded"?"Expand sidebar":next==="hidden"?"Hide sidebar":"Show compact sidebar";
   modeButton.title=label;modeButton.setAttribute("aria-label",label);
@@ -34,14 +33,8 @@
   if(next==="hidden")reveal.focus();
  });
  reveal.addEventListener("click",revealNav);
- nav.addEventListener("pointerenter",()=>{
-  if(preferred!=="compact"||mobile.matches||!hover.matches)return;
-  clearPeek();peekTimer=setTimeout(()=>{if(preferred==="compact"&&!mobile.matches)nav.dataset.peek="true";},300);
- });
- nav.addEventListener("pointerleave",clearPeek);
- nav.addEventListener("focusout",e=>{if(!nav.contains(e.relatedTarget))clearPeek();});
  $("navGenerator").addEventListener("click",()=>{
-  closeMobile();clearPeek();
+  closeMobile();
   const target=body.dataset.inputMode==="url"?$("websiteUrl"):$("contentInput");
   target?.focus({preventScroll:true});
   document.querySelector(".controls-panel")?.scrollIntoView({block:"nearest",behavior:"auto"});
@@ -49,10 +42,10 @@
  const actions={copilotOpen:"copilotDialog",titleCaseOpen:"titleCaseDialog",historyOpen:"historyDialog",commandOpen:"commandDialog",apiUsageOpen:"apiUsageDialog",themePanelToggle:"settingsDialog"};
  for(const [id,dialogId] of Object.entries(actions)){
   const button=$(id),dialog=$(dialogId);
-  button.addEventListener("click",()=>{closeMobile();clearPeek();queueMicrotask(()=>button.classList.toggle("is-active",Boolean(dialog.open)));});
+  button.addEventListener("click",()=>{closeMobile();queueMicrotask(()=>button.classList.toggle("is-active",Boolean(dialog.open)));});
   dialog.addEventListener("close",()=>{button.classList.remove("is-active");if(mobile.matches||preferred==="hidden"||body.classList.contains("focus-mode"))reveal.focus();});
  }
- $("hubToggle").addEventListener("click",()=>{closeMobile();clearPeek();});
+ $("hubToggle").addEventListener("click",()=>{closeMobile();});
  document.addEventListener("pointerdown",e=>{if(mobile.matches&&body.dataset.sidebarMobile==="open"&&!nav.contains(e.target)&&!reveal.contains(e.target))closeMobile();});
  document.addEventListener("keydown",e=>{
   if(e.key==="Escape"&&body.dataset.sidebarMobile==="open"&&!document.querySelector("dialog[open]")){e.preventDefault();closeMobile();reveal.focus();}
@@ -60,7 +53,7 @@
    e.preventDefault();if(mobile.matches||preferred==="hidden"||body.classList.contains("focus-mode"))revealNav();else modeButton.click();
   }
  });
- $("focusBtn").addEventListener("click",()=>{clearPeek();closeMobile();setMode(preferred,false);});
+ $("focusBtn").addEventListener("click",()=>{closeMobile();setMode(preferred,false);});
  mobile.addEventListener("change",()=>{closeMobile();setMode(preferred,false);});
  setMode(preferred,false);
 })();
