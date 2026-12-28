@@ -13,6 +13,7 @@
 
   <link rel="stylesheet" href="style.css?v=glass-daylight-1" />
   <link rel="stylesheet" href="breakroom.css?v=glass-daylight-1" />
+    <link rel="stylesheet" href="workbench-fluid.css?v=4" />
 </head>
 
 <body>
@@ -20,6 +21,8 @@
     <header class="workspace-toolbar" aria-label="Workbench controls">
       <h1>DL Generator</h1>
         <div class="top-actions">
+          <button id="commandOpen" class="toolbar-action" type="button" aria-haspopup="dialog" aria-controls="commandDialog" aria-keyshortcuts="Control+K Meta+K" title="Commands (Ctrl+K)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>Commands</span></button>
+          <button id="hubToggle" class="toolbar-action" type="button" aria-pressed="false" title="Toggle Breakroom"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg><span>Breakroom</span></button>
           <button id="titleCaseOpen" class="toolbar-action title-case-launch" type="button" aria-haspopup="dialog">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg> Tools
           </button>
@@ -213,7 +216,7 @@
             <option value="smart" selected>SmartSplit</option>
             <option value="normal">Normal</option>
           </select>
-          <span id="resultCount">0 DLs</span>
+          <span class="fluid-request" aria-hidden="true">Working…</span><span id="resultCount">0 DLs</span>
           <button id="copyAllBtn" class="small-btn copy-icon" type="button" aria-label="Copy all original DLs" title="Copy all original DLs" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
         </div>
       </div>
@@ -333,6 +336,20 @@
     </div>
   </main>
 
+  <dialog id="commandDialog" class="title-case-dialog workspace-dialog fluid-command" aria-labelledby="commandHeading">
+    <header class="title-case-head"><h2 id="commandHeading">Commands</h2><button id="commandClose" type="button" class="small-btn" aria-label="Close commands">×</button></header>
+    <label class="fluid-command-label" for="commandQuery">Search actions</label><input id="commandQuery" type="search" placeholder="Search tools, history, themes…" autocomplete="off" />
+    <div id="commandItems" class="fluid-command-items">
+      <button type="button" data-command="titleCaseOpen">Tools <span>Title Case · DL Splitter</span></button>
+      <button type="button" data-command="historyOpen">History <span>Saved DLs</span></button>
+      <button type="button" data-command="apiUsageOpen">API Usage <span>Provider usage</span></button>
+      <button type="button" data-command="themePanelToggle">Settings <span>Appearance · themes</span></button>
+      <button type="button" data-command="hubToggle">Toggle Breakroom <span>Workspace</span></button>
+      <button type="button" data-command="focusBtn">Toggle Focus Mode <span>Workspace</span></button>
+      <button type="button" data-command="themeToggleBtn">Switch light / dark theme <span>Appearance</span></button>
+      <button type="button" data-command="infoBtn">How DLs are generated <span>Help</span></button>
+    </div><p id="commandEmpty" hidden>No matching actions.</p><p class="settings-help">Enter opens the first match · ↑ ↓ navigate · Esc closes</p>
+  </dialog>
   <dialog id="settingsDialog" class="title-case-dialog workspace-dialog settings-dialog" aria-labelledby="settingsHeading">
     <header class="title-case-head"><h2 id="settingsHeading">Settings</h2><button id="settingsClose" class="small-btn" type="button" aria-label="Close settings">×</button></header>
     <div class="settings-layout" id="themePanel">
@@ -370,8 +387,10 @@
           </div>
           <div class="theme-option-row">
             <label for="themeMotion">Motion</label>
-            <select id="themeMotion"><option value="full">Enhanced</option><option value="gentle">Gentle</option><option value="off">Off</option></select>
+            <select id="themeMotion"><option value="full">Expressive</option><option value="gentle">Balanced</option><option value="performance">Performance</option><option value="off">Off</option></select>
           </div>
+          <div class="theme-option-row fluid-width-setting"><label for="generatorWidth">Generator width</label><select id="generatorWidth"><option value="compact">Compact</option><option value="standard" selected>Standard</option><option value="wide">Wide</option></select></div>
+          <p class="settings-help">Desktop width preference. Breakroom can be hidden separately from Focus Mode.</p>
         </section>
         </section>
         <section id="settingsGeneration" class="settings-page" aria-label="Generation" hidden>
@@ -403,6 +422,7 @@
           <span>Create <kbd>Ctrl+Enter</kbd></span>
           <span>Retry <kbd>Alt+R</kbd></span>
           <span>New content <kbd>Alt+N</kbd></span>
+          <span>Commands <kbd>Ctrl+K</kbd></span>
         </div>
         </section>
         <section id="settingsBreakroom" class="settings-page" aria-label="Breakroom" hidden>
@@ -535,7 +555,8 @@
   <script src="case-reminders.js?v=2"></script>
   <script src="dl-writing-rules.js?v=intelligence-2"></script>
   <script src="usage-tracker.js?v=1"></script>
-  <script src="app.js?v=glass-daylight-1"></script>
+  <script src="app.js?v=fluid-4"></script>
+  <script src="workbench-fluid.js?v=4"></script>
   <script src="breakroom.js?v=2"></script>
 </body>
 </html>

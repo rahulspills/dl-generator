@@ -996,3 +996,15 @@ test("Glass Daylight is a light preset, remembers the quick-toggle selection and
   assert.equal(saved.document.body.dataset.theme,"pastel");
   assert.equal(saved.nodes.themeAccent.value,"#16756b");
 });
+
+
+test("Fluid motion preferences keep saved values and use Balanced on a new install",async()=>{
+  const fresh=setup();assert.equal(fresh.document.body.dataset.motion,"gentle");
+  const s=setup("normal",null,{"dlThemeStudioV1":JSON.stringify({motion:"full"})});
+  assert.equal(s.document.body.dataset.motion,"full");
+  s.nodes.themeMotion.value="performance";await s.nodes.themeMotion.fire("change");
+  assert.equal(s.document.body.dataset.motion,"performance");
+  assert.equal(JSON.parse(s.storage.get("dlThemeStudioV1")).motion,"performance");
+  const restored=setup("normal",null,{"dlThemeStudioV1":s.storage.get("dlThemeStudioV1")});
+  assert.equal(restored.document.body.dataset.motion,"performance");
+});

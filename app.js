@@ -239,7 +239,7 @@ let themeOptions = {
   lastLight:LIGHT_THEME_NAMES.includes(savedThemeOptions.lastLight)?savedThemeOptions.lastLight:"pastel",
   surface:savedThemeOptions.surface==="solid"?"solid":"liquid",
   accent:/^#[0-9a-f]{6}$/i.test(savedThemeOptions.accent||"")?savedThemeOptions.accent:"",
-  motion:["full","gentle","off"].includes(savedThemeOptions.motion)?savedThemeOptions.motion:"full"
+  motion:["full","gentle","performance","off"].includes(savedThemeOptions.motion)?savedThemeOptions.motion:"gentle"
 };
 let selectedTheme = "pastel";
 let themeMotionTimer;
@@ -313,7 +313,7 @@ systemTheme?.addEventListener?.("change",()=>{if(selectedTheme==="system")applyT
 themeControls.surface.addEventListener("change",()=>{themeOptions.surface=themeControls.surface.value==="solid"?"solid":"liquid";applyThemeOptions();saveThemeOptions();});
 themeControls.accent.addEventListener("input",()=>{const color=themeControls.accent.value;if(/^#[0-9a-f]{6}$/i.test(color)){themeOptions.accent=color;applyThemeOptions();saveThemeOptions();}});
 themeControls.reset.addEventListener("click",()=>{themeOptions.accent="";applyThemeOptions();saveThemeOptions();});
-themeControls.motion.addEventListener("change",()=>{themeOptions.motion=["full","gentle","off"].includes(themeControls.motion.value)?themeControls.motion.value:"full";applyThemeOptions();saveThemeOptions();});
+themeControls.motion.addEventListener("change",()=>{themeOptions.motion=["full","gentle","performance","off"].includes(themeControls.motion.value)?themeControls.motion.value:"full";applyThemeOptions();saveThemeOptions();});
 /* API usage — no network requests are made by the tracker. */
 const usageEngine=globalThis.DLUsageTracker;
 let usageLedger={},usageSaved=true;
@@ -1818,7 +1818,7 @@ document.getElementById("pasteContentBtn").addEventListener("click",async()=>{
 updateContentCharCount();
 async function handleWorkbenchShortcut(event) {
   if (event.repeat || event.isComposing || isBusy || pairCopyInProgress || editingIndex !== -1 ||
-      document.getElementById("titleCaseDialog")?.open || historyDialog.open || settingsDialog.open || apiUsageDialog.open || document.getElementById("breakroomDialog")?.open || event.target?.closest?.("#breakroomRoot") || !els.infoModal.hidden) return;
+      document.getElementById("commandDialog")?.open || document.getElementById("titleCaseDialog")?.open || historyDialog.open || settingsDialog.open || apiUsageDialog.open || document.getElementById("breakroomDialog")?.open || event.target?.closest?.("#breakroomRoot") || !els.infoModal.hidden) return;
   const key = event.key.toLowerCase();
   if (event.ctrlKey && !event.altKey && !event.metaKey && key==="enter") {
     event.preventDefault(); return generateDls();
