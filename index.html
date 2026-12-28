@@ -11,8 +11,8 @@
   <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
   <meta name="theme-color" content="#00E5FF" />
 
-  <link rel="stylesheet" href="style.css?v=stable-tools-1" />
-  <link rel="stylesheet" href="breakroom.css?v=stable-tools-1" />
+  <link rel="stylesheet" href="style.css?v=header-reset-1" />
+  <link rel="stylesheet" href="breakroom.css?v=header-reset-1" />
 </head>
 
 <body>
@@ -72,16 +72,15 @@
           <button id="linkContentMode" class="count-btn" type="button" aria-pressed="false">Website Link</button>
         </div>
       <div class="form-grid" id="generatorForm">
-        <details id="headerDetails" class="field header-field">
-          <summary id="headerSummaryText">Add header <span>(optional)</span></summary>
-          <label class="sr-only" for="headerInput">Header (optional)</label>
-          <input
-            id="headerInput"
-            type="text"
-            placeholder="Header"
-            autocomplete="off"
-          />
-        </details>
+        <div id="headerDetails" class="field header-field">
+          <label id="headerSummaryText" for="headerInput">Header (optional)</label>
+          <div class="header-input-wrap">
+            <input id="headerInput" type="text" placeholder="Header" autocomplete="off" />
+            <button id="clearHeaderBtn" class="small-btn header-clear" type="button" aria-label="Clear header" title="Clear header" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
+            </button>
+          </div>
+        </div>
 
         <div class="field content-field">
           <div class="content-label-row">
@@ -530,12 +529,12 @@
     </section>
   </dialog>
 
-  <script src="title-case.js?v=stable-tools-1"></script>
+  <script src="title-case.js?v=header-reset-1"></script>
   <script src="smart-split.js?v=3"></script>
   <script src="case-reminders.js?v=2"></script>
   <script src="dl-writing-rules.js?v=intelligence-2"></script>
   <script src="usage-tracker.js?v=1"></script>
-  <script src="app.js?v=stable-tools-1"></script>
+  <script src="app.js?v=header-reset-1"></script>
   <script src="breakroom.js?v=2"></script>
 </body>
 </html>

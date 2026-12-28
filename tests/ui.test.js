@@ -394,7 +394,6 @@ test("refined input supports optional header, paste, live counts and new content
   s.eval("activatePresetCount(5)");
   assert.equal(s.nodes.createBtnLabel.textContent,"Generate 5 DLs");
   s.eval("activatePresetCount(3)");
-  s.nodes.headerDetails.open=true;
   s.nodes.headerInput.value="Example";
   s.nodes.contentInput.value="Old website content";
   s.context.navigator.clipboard.readText=async()=>source;
@@ -414,7 +413,7 @@ test("refined input supports optional header, paste, live counts and new content
   assert.equal(s.nodes.createBtnLabel.textContent,"Generate 3 DLs");
   await s.nodes.clearBtn.fire("click");
   assert.equal(s.nodes.contentCharCount.textContent,"0 characters");
-  assert.equal(s.nodes.headerDetails.open,false);
+  assert.equal(s.nodes.clearHeaderBtn.disabled,true);
   assert.equal(s.nodes.headerInput.value,"");
   assert.equal(s.requests.length,1);
   s.context.navigator.clipboard.readText=async()=>{throw Error("Permission denied");};
@@ -755,7 +754,7 @@ test("intelligent paste detects a standalone URL and switches back for text",asy
   await s.nodes.pasteContentBtn.fire("click");
   assert.equal(s.eval("inputMode"),"url");assert.equal(s.nodes.websiteUrl.value,"https://example.com/products#items");
   assert.equal(s.nodes.contentInput.value,"Existing manual draft");
-  assert.equal(s.nodes.headerDetails.open,true);
+  assert.equal(s.nodes.headerSummaryText.textContent,"Header (required)");
   s.context.navigator.clipboard.readText=async()=>source;
   await s.nodes.pasteContentBtn.fire("click");
   assert.equal(s.eval("inputMode"),"manual");assert.equal(s.nodes.contentInput.value,source);assert.equal(s.requests.length,0);
@@ -845,19 +844,19 @@ test("toolbar and source switch are outside independently scrolling work areas",
   assert.match(css,/\.workspace-shell > \.workbench\{height:auto;grid-template-rows:minmax\(0,1fr\)/);
   assert.doesNotMatch(breakroom,/\.workbench\s*\{/);
 });
-test("repeated mode changes preserve the optional header preference, drafts and generator scroll",async()=>{
+test("repeated mode changes keep the header visible, drafts and generator scroll",async()=>{
   const s=setup("smart"),n=s.nodes;
-  n.headerDetails.open=false;n.headerInput.value="Example header";
+  n.headerInput.value="Example header";
   n.contentInput.value="Manual content draft";n.websiteUrl.value="https://example.test/page";
   for(let i=0;i<10;i++){
     n.generatorForm.scrollTop=100;
-    await n.linkContentMode.fire("click");assert.equal(n.headerDetails.open,true);assert.equal(n.generatorForm.scrollTop,0);
+    await n.linkContentMode.fire("click");assert.equal(n.headerSummaryText.textContent,"Header (required)");assert.equal(n.generatorForm.scrollTop,0);
     assert.equal(n.contentInput.hidden,true);assert.equal(n.urlSourceField.hidden,false);
     n.generatorForm.scrollTop=90;
-    await n.manualContentMode.fire("click");assert.equal(n.headerDetails.open,false);assert.equal(n.generatorForm.scrollTop,0);
+    await n.manualContentMode.fire("click");assert.equal(n.headerSummaryText.textContent,"Header (optional)");assert.equal(n.generatorForm.scrollTop,0);
     assert.equal(n.contentInput.hidden,false);assert.equal(n.urlSourceField.hidden,true);
   }
-  n.headerDetails.open=true;await n.linkContentMode.fire("click");await n.manualContentMode.fire("click");assert.equal(n.headerDetails.open,true);
+  await n.linkContentMode.fire("click");await n.manualContentMode.fire("click");assert.equal(n.headerSummaryText.textContent,"Header (optional)");
   assert.equal(n.headerInput.value,"Example header");assert.equal(n.contentInput.value,"Manual content draft");assert.equal(n.websiteUrl.value,"https://example.test/page");
   assert.equal(s.requests.length,0);
 });
@@ -917,4 +916,57 @@ test("Tools switch without moving editor focus or dropping either draft",async()
   const css=fs.readFileSync(require.resolve("../style.css"),"utf8");
   assert.match(css,/#titleCaseDialog\s*\{\s*height:min\(700px/);
   assert.match(css,/#titleCaseDialog > section:not\(\[hidden\]\)\s*\{[^}]*overflow-y:auto/);
+});
+
+test("Header clears after replacing a used source but preserves a fresh header for a new source",async()=>{
+  const s=setup("smart"),n=s.nodes;s.context.URL=URL;
+  n.headerInput.value="Old topic";await n.headerInput.fire("input");
+  n.contentInput.value=source;await n.contentInput.fire("input");
+  await s.eval("generateDls()");assert.equal(s.requests[0].header,"Old topic");
+  n.contentInput.value="New manual material about a different business.";await n.contentInput.fire("input");
+  assert.equal(n.headerInput.value,"");
+  n.headerInput.value="New topic";await n.headerInput.fire("input");
+  s.context.navigator.clipboard.readText=async()=>"https://example.com/new";
+  await n.pasteContentBtn.fire("click");
+  assert.equal(n.headerInput.value,"New topic");
+  assert.equal(n.websiteUrl.value,"https://example.com/new");
+  await s.eval("generateDls()");
+  assert.equal(s.requests.at(-1).header,"New topic");
+  n.websiteUrl.value="https://example.com/another";await n.websiteUrl.fire("input");
+  assert.equal(n.headerInput.value,"");
+  await s.eval("generateDls()");assert.match(n.statusMsg.textContent,/header/i);
+  n.headerInput.value="Fresh URL header";await n.headerInput.fire("input");
+  await n.clearHeaderBtn.fire("click");assert.equal(n.headerInput.value,"");
+  assert.equal(n.websiteUrl.value,"https://example.com/another");
+  assert.equal(n.clearHeaderBtn.disabled,true);
+});
+
+test("Repeated clipboard replacements clear old headers, same source and fresh edits retain them",async()=>{
+  const s=setup(),n=s.nodes;s.context.URL=URL;
+  n.headerInput.value="Topic";await n.headerInput.fire("input");
+  s.context.navigator.clipboard.readText=async()=>source;
+  await n.pasteContentBtn.fire("click");assert.equal(n.headerInput.value,"Topic");
+  await n.pasteContentBtn.fire("click");assert.equal(n.headerInput.value,"Topic");
+  s.context.navigator.clipboard.readText=async()=>"A new source with a different subject.";
+  await n.pasteContentBtn.fire("click");assert.equal(n.headerInput.value,"");
+  n.headerInput.value="Another topic";await n.headerInput.fire("input");
+  n.contentInput.value="A different manual source that the user pasted.";await n.contentInput.fire("input",{inputType:"insertFromPaste"});
+  assert.equal(n.headerInput.value,"Another topic");
+  n.contentInput.value="Replacement text from native paste.";await n.contentInput.fire("input",{inputType:"insertFromPaste"});
+  assert.equal(n.headerInput.value,"");
+  assert.equal(s.requests.length,0);
+  const html=fs.readFileSync(require.resolve("../index.html"),"utf8");
+  assert.match(html,/<div id="headerDetails" class="field header-field">/);
+  assert.doesNotMatch(html,/<details id="headerDetails"/);
+});
+
+test("Typing over an entire previous clipboard source clears its paired header",async()=>{
+  const s=setup(),n=s.nodes;
+  n.headerInput.value="Previous topic";await n.headerInput.fire("input");
+  s.context.navigator.clipboard.readText=async()=>source;await n.pasteContentBtn.fire("click");
+  n.contentInput.selectionStart=0;n.contentInput.selectionEnd=n.contentInput.value.length;
+  await n.contentInput.fire("beforeinput");
+  n.contentInput.value="N";await n.contentInput.fire("input",{inputType:"insertText"});
+  assert.equal(n.headerInput.value,"");
+  assert.equal(s.requests.length,0);
 });

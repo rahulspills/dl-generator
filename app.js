@@ -94,25 +94,35 @@ const els = {
 };
 
 let inputMode = "manual";
-let manualHeaderWasOpen=false;
+let headerBinding=null;
 const urlField=document.getElementById("websiteUrl");
 let urlPreviewKey=null;
+// A header is fresh after a deliberate edit. Bind it to a pasted source or
+// generation attempt, then discard it when that source is replaced.
+function sourceIdentity(){return JSON.stringify([inputMode,(inputMode==="url"?urlField.value:els.content.value).trim()]);}
+function resetHeader(){els.header.value="";headerBinding=null;}
+function bindHeaderToSource(committed=false){
+  if(els.header.value.trim())headerBinding={header:els.header.value.trim(),key:sourceIdentity(),committed};
+}
+function handleSourceChange(replacement=false){
+  const changed=headerBinding&&headerBinding.key!==sourceIdentity();
+  if(changed&&headerBinding.header===els.header.value.trim()&&
+     (headerBinding.committed||replacement||!(inputMode==="url"?urlField.value:els.content.value).trim()))resetHeader();
+  if(replacement&&els.header.value.trim()&&(!headerBinding||changed))bindHeaderToSource(false);
+  updateContentCharCount();updateControls();
+}
 function sourceInputReady(){return inputMode==="url" ? Boolean(urlField.value.trim()&&els.header.value.trim()) : els.content.value.trim().length>=20;}
 function setInputMode(mode){
   if(isBusy||pairCopyInProgress||editingIndex!==-1)return;
   const priorMode=inputMode;
-  const headerDetails=document.getElementById("headerDetails");
   inputMode=mode==="url"?"url":"manual";
   const linked=inputMode==="url";
-  if(priorMode==="manual"&&linked)manualHeaderWasOpen=Boolean(headerDetails.open);
   document.body.setAttribute("data-input-mode",inputMode);
   for(const [id,active] of [["manualContentMode",!linked],["linkContentMode",linked]]){
     const button=document.getElementById(id);button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));
   }
-  if(linked)headerDetails.open=true;
-  else if(priorMode==="url")headerDetails.open=manualHeaderWasOpen;
   if(priorMode!==inputMode)document.getElementById("generatorForm").scrollTop=0;
-  document.getElementById("headerSummaryText").textContent=linked?"Header (required)":"Add header (optional)";
+  document.getElementById("headerSummaryText").textContent=linked?"Header (required)":"Header (optional)";
   els.header.required=linked;
   document.getElementById("sourceFieldLabel").textContent=linked?"Website link":"Website content";
   document.getElementById("sourceFieldLabel").setAttribute("for",linked?"websiteUrl":"contentInput");
@@ -922,6 +932,7 @@ function updateControls() {
   els.retryBatchBtn.disabled = locked || !sourceInputReady();
   for(const id of ["manualContentMode","linkContentMode","websiteUrl"]) document.getElementById(id).disabled=locked;
   els.clearBtn.disabled = locked;
+  document.getElementById("clearHeaderBtn").disabled=locked||!els.header.value;
   els.copyAllBtn.disabled = locked || !allDls.length;
   [...els.presetCountButtons,els.customCountBtn,els.customCountInput,els.customMinusBtn,
     els.customPlusBtn,els.customApplyBtn].forEach(button=>button.disabled = locked);
@@ -1667,6 +1678,7 @@ async function generateDls({ retry = false } = {}) {
   if (content.length>16000 || header.length>500) {
     setStatus("Please shorten your content or header.","error"); return;
   }
+  bindHeaderToSource(true);
   setBusy(true);
   if (!allDls.length) renderLoadingSkeleton();
   setStatus(url ? "Reading website and generating DLs…" : retry ? "Retrying generation..." : "Generating...", "info");
@@ -1733,10 +1745,8 @@ function clearCurrentContent() {
   allDlIds = [];
   allDlSources = [];
   els.content.value = "";
-  els.header.value = "";
+  resetHeader();
   urlField.value="";
-  manualHeaderWasOpen=false;
-  document.getElementById("headerDetails").open = inputMode==="url";
   updateContentCharCount();
   showWarnings([]);
   setStatus("Cleared.", "success");
@@ -1749,12 +1759,23 @@ function updateContentCharCount() {
   els.retryBatchBtn.disabled=isBusy||pairCopyInProgress||editingIndex!==-1||!sourceInputReady();
   invalidateSourceReview();
 }
-els.content.addEventListener("input",updateContentCharCount);
-els.header.addEventListener("input",()=>{invalidateSourceReview();updateControls();});
-urlField.addEventListener("input",()=>{invalidateSourceReview();updateControls();});
+for(const field of [els.content,urlField]){
+  let wholeFieldSelected=false;
+  field.addEventListener("beforeinput",()=>{
+    wholeFieldSelected=field.value.length>0&&field.selectionStart===0&&field.selectionEnd===field.value.length;
+  });
+  field.addEventListener("input",event=>{
+    const replacement=wholeFieldSelected||["insertFromPaste","insertReplacementText"].includes(event.inputType);
+    wholeFieldSelected=false;handleSourceChange(replacement);
+  });
+}
+els.header.addEventListener("input",()=>{headerBinding=null;invalidateSourceReview();updateControls();});
+document.getElementById("clearHeaderBtn").addEventListener("click",()=>{
+  if(isBusy||pairCopyInProgress||editingIndex!==-1)return;
+  resetHeader();invalidateSourceReview();updateControls();els.header.focus({preventScroll:true});
+});
 document.getElementById("manualContentMode").addEventListener("click",()=>setInputMode("manual"));
 document.getElementById("linkContentMode").addEventListener("click",()=>setInputMode("url"));
-document.getElementById("headerSummaryText").addEventListener("click",event=>{if(inputMode==="url")event.preventDefault();});
 function isStandaloneWebsiteLink(value){
   const v=String(value||"").trim();
   if(!/^https?:\/\/[^\s]+$/i.test(v)||v.length>2048)return false;
@@ -1768,7 +1789,7 @@ function smartPasteSource(pasted){
   field.value=linked?pasted.trim():pasted;
   field.focus();
   if(!linked&&typeof field.setSelectionRange==="function")field.setSelectionRange(pasted.length,pasted.length);
-  updateContentCharCount();updateControls();
+  handleSourceChange(true);
   setStatus(linked?"Website link pasted · Enter your header if needed.":"Website content replaced from clipboard.","success");
   return true;
 }

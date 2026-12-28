@@ -2892,3 +2892,42 @@ body:not([data-motion="off"]) #titleCaseDialog .workbench-tools-tabs button:not(
   #titleCaseDialog .title-case-head { margin-bottom:10px; }
   #titleCaseDialog .workbench-tools-tabs { margin-bottom:10px; }
 }
+
+
+/* Header always visible, including Focus Mode. Clear it without affecting source or DLs. */
+body.focus-mode .controls-panel #headerDetails { display:block; }
+.controls-panel #headerDetails > label {
+  display:block;
+  font-size:12px;
+  font-weight:700;
+  margin:0 0 5px;
+  color:var(--text);
+}
+.controls-panel .header-input-wrap { position:relative; min-width:0; }
+.controls-panel .header-input-wrap #headerInput { padding-right:40px; }
+.controls-panel .header-clear {
+  position:absolute;
+  right:5px;
+  top:50%;
+  transform:translateY(-50%);
+  display:grid;
+  place-items:center;
+  width:28px;
+  min-width:28px;
+  height:28px;
+  min-height:28px;
+  padding:5px;
+  border:1px solid transparent;
+  border-radius:7px;
+  background:transparent;
+  color:var(--ui-muted);
+  box-shadow:none;
+}
+.controls-panel .header-clear svg {
+  width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;
+}
+.controls-panel .header-clear:disabled { visibility:hidden; }
+body:not([data-motion="off"]) .controls-panel .header-clear:not(:disabled):is(:hover,:active) {
+  translate:none;scale:1;transform:translateY(-50%);box-shadow:none;
+}
+.controls-panel .header-clear:hover:not(:disabled) { background:var(--ui-control-hover);border-color:var(--ui-stroke);color:var(--text); }
