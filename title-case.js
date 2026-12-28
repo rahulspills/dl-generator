@@ -53,7 +53,7 @@ if (typeof document !== "undefined") {
 
     open.addEventListener("click", () => {
       dialog.showModal();
-      input.focus();
+      input.focus({preventScroll:true});
     });
     close.addEventListener("click", () => dialog.close());
     dialog.addEventListener("close", () => open.focus());

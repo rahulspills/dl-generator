@@ -1237,14 +1237,18 @@ function manualReport(message,type="") {
   manualTools.status.textContent=message;
   manualTools.status.dataset.status=type;
 }
-function openTool(which) {
+function openTool(which, focusInput = true) {
   if (pairCopyInProgress) return;
   const split=which==="split";
+  const panel=split?manualTools.splitPanel:manualTools.casePanel;
+  const changed=panel.hidden;
   manualTools.casePanel.hidden=split;manualTools.splitPanel.hidden=!split;
   manualTools.caseTab.setAttribute("aria-pressed",String(!split));
   manualTools.splitTab.setAttribute("aria-pressed",String(split));
-  if (split) manualTools.input.focus();
-  else document.getElementById("titleCaseInput").focus();
+  if (changed) panel.scrollTop=0;
+  // Tab switches keep the tab focused; opening/transferring may focus the editor.
+  // Avoid browser scroll jumps or a mobile keyboard opening on every switch.
+  if (focusInput) (split?manualTools.input:document.getElementById("titleCaseInput")).focus({preventScroll:true});
 }
 function renderManualSplit() {
   const text=manualTools.input.value;
@@ -1281,8 +1285,8 @@ function renderManualSplit() {
   manualReport("Valid split · exact original spelling preserved.","success");
 }
 function resetManualSplit() {manualChoice=0;manualCopyState={copied:new Set()};renderManualSplit();}
-manualTools.caseTab.addEventListener("click",()=>openTool("case"));
-manualTools.splitTab.addEventListener("click",()=>openTool("split"));
+manualTools.caseTab.addEventListener("click",()=>openTool("case",false));
+manualTools.splitTab.addEventListener("click",()=>openTool("split",false));
 document.getElementById("titleCaseOpen").addEventListener("click",()=>openTool("case"));
 document.getElementById("sendToSplitter").addEventListener("click",()=>{
   if(pairCopyInProgress)return;

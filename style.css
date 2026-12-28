@@ -2831,3 +2831,64 @@ body:not([data-theme="pastel"]) .controls-panel .generator-dock .status.info {
   .controls-panel .generator-dock .status-row { min-height:0; }
   .controls-panel .generator-dock { margin-top:7px; }
 }
+
+
+/* Stable Tools modal — fixed shell, matched text areas, independently scrolling tools. */
+#titleCaseDialog {
+  height:min(700px, calc(100dvh - 28px));
+  max-height:calc(100dvh - 28px);
+  overflow:hidden;
+}
+#titleCaseDialog[open] {
+  display:flex;
+  flex-direction:column;
+}
+#titleCaseDialog > .title-case-head,
+#titleCaseDialog > .workbench-tools-tabs {
+  flex:0 0 auto;
+  min-width:0;
+}
+#titleCaseDialog > section:not([hidden]) {
+  flex:1 1 0;
+  min-height:0;
+  min-width:0;
+  overflow-y:auto;
+  overflow-x:hidden;
+  scrollbar-width:thin;
+  scrollbar-gutter:stable;
+  overscroll-behavior-y:contain;
+  padding:2px 4px 6px 1px;
+}
+#titleCaseDialog :is(#titleCaseInput,#manualSplitInput) {
+  display:block;
+  height:clamp(115px, 23dvh, 215px);
+  min-height:100px;
+  resize:vertical;
+  line-height:1.5;
+  font-size:15px;
+}
+#titleCaseDialog .title-case-field > label {
+  margin-bottom:6px;
+}
+#titleCaseDialog .workbench-tools-tabs button {
+  flex:1 1 0;
+  min-width:0;
+}
+body:not([data-motion="off"]) #titleCaseDialog[open] > section:not([hidden]) {
+  animation:none;
+}
+body:not([data-motion="off"]) #titleCaseDialog .workbench-tools-tabs button:not(:disabled):is(:hover,:active) {
+  translate:none;
+  scale:1;
+  box-shadow:none;
+}
+@media(max-width:600px){
+  #titleCaseDialog {
+    width:calc(100% - 20px);
+    height:min(700px, calc(100dvh - 20px));
+    max-height:calc(100dvh - 20px);
+    padding:12px;
+  }
+  #titleCaseDialog .title-case-head { margin-bottom:10px; }
+  #titleCaseDialog .workbench-tools-tabs { margin-bottom:10px; }
+}

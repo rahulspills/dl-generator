@@ -890,3 +890,31 @@ test("Generator source scroll and stable action dock are separate, with accessib
   assert.match(css,/\.generator-dock \.status\.success\s*\{\s*background:#e7f7ee/);
   assert.match(css,/body:not\(\[data-theme="pastel"\]\) \.controls-panel \.generator-dock \.status\.success/);
 });
+
+test("Tools switch without moving editor focus or dropping either draft",async()=>{
+  const s=setup("smart"),n=s.nodes;
+  let focusCalls=0;
+  n.titleCaseInput.focus=()=>{focusCalls++;};
+  n.manualSplitInput.focus=()=>{focusCalls++;};
+  n.titleCaseInput.value="AI and iPhone";
+  n.manualSplitInput.value="We offer iPhone support and AI training for local businesses.";
+  await n.manualSplitInput.fire("input");
+  for(let i=0;i<10;i++){
+    await n.toolsSplitTab.fire("click");
+    assert.equal(n.toolsSplitPanel.hidden,false);
+    assert.equal(n.toolsCasePanel.hidden,true);
+    await n.toolsCaseTab.fire("click");
+    assert.equal(n.toolsCasePanel.hidden,false);
+    assert.equal(n.toolsSplitPanel.hidden,true);
+  }
+  assert.equal(focusCalls,0);
+  assert.equal(n.titleCaseInput.value,"AI and iPhone");
+  assert.equal(n.manualSplitInput.value,"We offer iPhone support and AI training for local businesses.");
+  assert.equal(s.requests.length,0);
+  await n.sendToSplitter.fire("click");
+  assert.equal(focusCalls,1);
+  assert.equal(n.manualSplitInput.value,"AI and iPhone");
+  const css=fs.readFileSync(require.resolve("../style.css"),"utf8");
+  assert.match(css,/#titleCaseDialog\s*\{\s*height:min\(700px/);
+  assert.match(css,/#titleCaseDialog > section:not\(\[hidden\]\)\s*\{[^}]*overflow-y:auto/);
+});
