@@ -68,6 +68,7 @@ const pendingDiscovery = new Map();
 const clients = new Map();
 const providerBudgets = new Map();
 let activeRequests = 0;
+let nvidiaDaily = {used:0,end:0};
 
 function positiveLimit(name, fallback) {
   const value = Number(process.env[name]);
@@ -120,6 +121,12 @@ function consumeProviderBudget(provider) {
   // Per warm instance; provider-side quotas remain the final authority.
   if (state.used >= providerMinuteLimit(provider))
     throw Object.assign(new Error("Local provider budget reached"),{code:"local_budget",retryAfter:retrySeconds(state.end)});
+  if (provider==="nvidia") {
+    if(now>=nvidiaDaily.end)nvidiaDaily={used:0,end:now+86400000};
+    if(nvidiaDaily.used>=Math.min(10,positiveLimit("DL_NVIDIA_CALLS_PER_DAY",10)))
+      throw Object.assign(new Error("Local NVIDIA daily evaluation budget reached"),{code:"local_budget",retryAfter:retrySeconds(nvidiaDaily.end)});
+    nvidiaDaily.used++;
+  }
   state.used++;
 }
 function coolProvider(provider,error,phase) {
