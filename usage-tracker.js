@@ -1,7 +1,7 @@
 // Browser-only usage ledger: seven local calendar days; no source text or API keys.
 (function(root){
   const KEY="dlApiUsageV1";
-  const providers=["gemini","groq","cloudflare","other"];
+  const providers=["gemini","groq","cloudflare","nvidia","other"];
   const num=v=>Number.isSafeInteger(v)&&v>=0?v:null;
   function day(at=Date.now()){
     const d=new Date(at);

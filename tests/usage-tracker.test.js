@@ -13,3 +13,7 @@ test("local date separation, deduplication, partial metadata and quota snapshot"
   assert.deepEqual(t.load("broken"),{});
   assert.equal(t.add(ledger,{version:1,id:"b",attempts:[attempt(now,{provider:"not-real"})]},now),false);
 });
+
+test("NVIDIA evaluation usage is kept separately",()=>{
+ const ledger={},now=Date.now();assert.equal(t.add(ledger,{version:1,id:"nvidia-test",attempts:[{at:now,provider:"nvidia",outcome:"success",inputTokens:20,outputTokens:10,totalTokens:30}]},now),true);assert.equal(ledger[t.day(now)].providers.nvidia.total,30);
+});

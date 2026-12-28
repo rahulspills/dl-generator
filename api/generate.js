@@ -16,6 +16,14 @@ const { reserveSharedQuota } = require("../shared-quota.js");
 const urlReader = require("../url-source.js");
 const {createUsage}=require("../provider-usage.js");
 
+// NVIDIA's hosted trial is for internal evaluation only, never Auto or production copy.
+const NVIDIA_MODEL="nvidia/nemotron-3.5-super-vl-120b-a12b";
+const NVIDIA_BASE="https://integrate.api.nvidia.com/v1";
+function nvidiaKey() {
+  const model=String(process.env.NVIDIA_MODEL||"").trim();
+  const base=String(process.env.NVIDIA_BASE_URL||"").trim().replace(/\/+$/,"");
+  return model===NVIDIA_MODEL && base===NVIDIA_BASE ? String(process.env.NVIDIA_API_KEY||"").trim() : "";
+}
 const CF_MODELS=["@cf/openai/gpt-oss-20b","@cf/google/gemma-4-26b-a4b-it"];
 function cloudflareKey() {
   return process.env.DL_CLOUDFLARE_FREE_PLAN==="1" && /^[a-f0-9]{32}$/i.test(process.env.CLOUDFLARE_ACCOUNT_ID||"")
@@ -66,7 +74,7 @@ function positiveLimit(name, fallback) {
   return Number.isSafeInteger(value) && value > 0 ? value : fallback;
 }
 function providerMinuteLimit(provider) {
-  return positiveLimit("DL_"+provider.toUpperCase()+"_CALLS_PER_MINUTE",provider==="cloudflare"?8:30);
+  return positiveLimit("DL_"+provider.toUpperCase()+"_CALLS_PER_MINUTE",provider==="nvidia"?2:provider==="cloudflare"?8:30);
 }
 function retrySeconds(until) {
   return Math.max(1, Math.ceil((until - Date.now()) / 1000));
@@ -622,6 +630,7 @@ async function discover(provider, key, deadline) {
 async function discoverUncached(provider, key, deadline) {
   const cached = discoveryCache.get(provider);
   if (cached && cached.expires > Date.now()) return cached;
+  if (provider === "nvidia") return {models:[NVIDIA_MODEL],base:NVIDIA_BASE,expires:Date.now()+DISCOVERY_TTL_MS};
   if (provider === "cloudflare") return {models:[...CF_MODELS],expires:Date.now()+DISCOVERY_TTL_MS};
   if (provider === "gemini") {
     const models = [];
@@ -671,12 +680,22 @@ async function callProvider(provider, key, base, model, prompt, deadline, reques
   consumeProviderBudget(provider);
   const quota = await reserveSharedQuota("provider:"+provider, [
     [60, providerMinuteLimit(provider)],
-    ...(process.env["DL_"+provider.toUpperCase()+"_CALLS_PER_DAY"] ? [[86400,positiveLimit("DL_"+provider.toUpperCase()+"_CALLS_PER_DAY",1000)]] : [])
+    ...(provider==="nvidia" ? [[86400,Math.min(10,positiveLimit("DL_NVIDIA_CALLS_PER_DAY",10))]] : process.env["DL_"+provider.toUpperCase()+"_CALLS_PER_DAY"] ? [[86400,positiveLimit("DL_"+provider.toUpperCase()+"_CALLS_PER_DAY",1000)]] : [])
   ]);
   if (!quota.allowed) throw Object.assign(new Error("Shared provider budget reached"), {code:"local_budget",retryAfter:quota.retryAfter});
   const publicProvider=provider==="llama"?(new URL(base).hostname==="api.groq.com"?"groq":"other"):provider;
   const trackedFetch=(url,options,deadline,limit)=>fetchJson(url,options,deadline,limit,usage.tracker(publicProvider,model));
   const system = "Write accurate, distinct, source-grounded DLs. Follow the exact format and character limits; return requested metadata lines followed by plain DL lines only.";
+  if(provider==="nvidia"){
+    const data=await trackedFetch(NVIDIA_BASE+"/chat/completions",{
+      method:"POST",redirect:"error",cache:"no-store",
+      headers:{"Content-Type":"application/json","Accept":"application/json",Authorization:"Bearer "+key},
+      body:JSON.stringify({model:NVIDIA_MODEL,messages:[{role:"system",content:system},{role:"user",content:prompt}],temperature:0.3,top_p:0.95,max_tokens:1600,chat_template_kwargs:{enable_thinking:false},stream:false})
+    },deadline,25000);
+    const choice=data.choices?.[0];
+    if(typeof choice?.message?.content!=="string"||!choice.message.content.trim())throw Object.assign(new Error("Empty NVIDIA answer"),{code:"upstream"});
+    return choice.message.content;
+  }
   if(provider==="cloudflare"){
     const base="https://api.cloudflare.com/client/v4/accounts/"+process.env.CLOUDFLARE_ACCOUNT_ID+"/ai";
     const messages=[{role:"system",content:system},{role:"user",content:prompt}];
@@ -810,8 +829,10 @@ module.exports = async function handler(req, res) {
       (body.replace != null && (typeof body.replace !== "string" || body.replace.length > 65)))
     return res.status(413).json({error:"Input or previous DL history is too large or invalid."});
   const mode = body.mode == null ? "auto" : body.mode;
-  if (!["auto","gemini","groq","cloudflare"].includes(mode))
-    return res.status(400).json({error:"Choose Auto, Gemini, Groq or Cloudflare. Refresh the page if needed."});
+  if (!["auto","gemini","groq","cloudflare","nvidia"].includes(mode))
+    return res.status(400).json({error:"Choose Auto, Gemini, Groq, Cloudflare or NVIDIA (evaluation). Refresh the page if needed."});
+  if (mode==="nvidia" && (body.nvidiaEvaluation!==true || body.url!=null))
+    return res.status(400).json({error:"NVIDIA is for internal evaluation only. Use non-confidential sample text in Manual Content and confirm the evaluation notice.",code:"nvidia_evaluation_required"});
   const header = cleanText(body.header);
   const content = cleanText(body.content || "");
   let sourceContent = body.content || "", urlSource = null;
@@ -831,7 +852,7 @@ module.exports = async function handler(req, res) {
     if (count !== 1 || body.replace.length < 60) return res.status(400).json({error:"Regenerate one 60–65 character DL at a time."});
     if (!previous.includes(cleanText(body.replace))) previous.push(cleanText(body.replace));
   }
-  const keys = { llama: getLlamaKey(), gemini: getGeminiKey(), cloudflare:cloudflareKey() };
+  const keys = { llama: getLlamaKey(), gemini: getGeminiKey(), cloudflare:cloudflareKey(), nvidia:nvidiaKey() };
   const providers = (mode === "auto"
     ? [lastWorkingProvider, lastWorkingProvider === "gemini" ? "llama" : "gemini","cloudflare"]
     : [mode === "groq" ? "llama" : mode]).filter(p => keys[p]);
@@ -839,6 +860,7 @@ module.exports = async function handler(req, res) {
     try { return new URL(base).origin === "https://api.groq.com"; } catch { return false; }
   })) return res.status(503).json({error:"Groq is not configured. Choose Auto or Gemini."});
   if (mode === "cloudflare" && !keys.cloudflare) return res.status(503).json({error:"Cloudflare is not configured for Workers Free. Check the three Vercel variables and redeploy.",code:"cloudflare_not_configured"});
+  if (mode==="nvidia" && !keys.nvidia) return res.status(503).json({error:"NVIDIA evaluation is not configured. Verify NVIDIA_API_KEY, NVIDIA_MODEL and NVIDIA_BASE_URL in Vercel.",code:"nvidia_not_configured"});
   if (!providers.length) return res.status(503).json({error:mode === "auto" ? "No AI provider is configured. Please contact the site owner." : "The selected AI provider is not configured."});
   const release = admit(req,res);
   if (typeof release !== "function") return;
@@ -901,7 +923,7 @@ module.exports = async function handler(req, res) {
         });
       let cursor = 0;
       const attempted = new Set();
-      const maxCalls = provider==="cloudflare"?3:provider === "llama" ? MAX_LLAMA_CALLS : MAX_GEMINI_CALLS;
+      const maxCalls = provider==="nvidia"?1:provider==="cloudflare"?3:provider === "llama" ? MAX_LLAMA_CALLS : MAX_GEMINI_CALLS;
       const callCeiling=keys.cloudflare && remainingProviders ? MAX_TOTAL_CALLS-remainingProviders : MAX_TOTAL_CALLS;
       for (let attempt = 0; attempt < maxCalls && calls < callCeiling && Date.now() < providerDeadline && models.length; attempt++) {
         // A third Cloudflare call is allowed only for progress, a targeted length repair, or an untried fallback.
@@ -940,7 +962,7 @@ module.exports = async function handler(req, res) {
           nearMisses=newNearMisses;
           // Repair clear bare catalogs locally only after a successful AI response with
           // explicit source review. This avoids wasting scarce calls on exact formatting.
-          if (!linkMode && accepted.length < count && review !== null && review.length === 0) {
+          if (provider!=="nvidia" && !linkMode && accepted.length < count && review !== null && review.length === 0) {
             const repair = catalogRecovery(sourceContent,header);
             if (repair.length) {
               const priorCount=accepted.length;
@@ -1010,6 +1032,13 @@ module.exports = async function handler(req, res) {
       warnings:[`Generated ${accepted.length} of ${count} valid DLs. Use Retry generation to request more lines.`,
         ...(quotaOnly?["Free API limit reached. Please try again later."]:[]),
         ...(local?["Website request protection paused further API attempts. Your valid DLs are kept."]:[])]});
+    if (mode==="nvidia" && local) return limited(res,"NVIDIA evaluation is temporarily paused by request protection.",localWaits.length?retrySeconds(Math.min(...localWaits)):60,"provider_throttle",usage.payload);
+    if (mode==="nvidia" && quotaOnly) return limited(res,"NVIDIA evaluation quota reached. Wait before retrying; no fallback was used.",quotaWaits.length?retrySeconds(Math.min(...quotaWaits)):60,"provider_quota",usage.payload);
+    if (mode==="nvidia" && failures.includes("billing")) return reply(503,{error:"NVIDIA requires payment or additional access. Evaluation stopped; no paid fallback was used.",code:"provider_billing"});
+    if (mode==="nvidia" && failures.includes("auth")) return reply(503,{error:"NVIDIA rejected the evaluation credentials. Check the key and model access in NVIDIA's API catalog.",code:"provider_auth"});
+    if (mode==="nvidia" && invalid) return reply(422,{error:"NVIDIA returned no DLs that passed the existing writing and split rules. No automatic retry was made.",code:"provider_validation",sourceReview});
+    if (mode==="nvidia" && failures.includes("timeout")) return reply(503,{error:"NVIDIA evaluation timed out. No automatic retry was made.",code:"provider_timeout"});
+    if (mode==="nvidia") return reply(503,{error:"NVIDIA evaluation is unavailable or returned an unexpected response. No automatic retry was made.",code:"provider_unavailable"});
     if (mode==="cloudflare" && local) return limited(res,"Cloudflare is temporarily paused by this website's request protection. Try Auto or wait a moment.",localWaits.length?retrySeconds(Math.min(...localWaits)):60,"provider_throttle",usage.payload);
     if (local && !invalid) return limited(res,"The website is temporarily slowing requests. Please try again shortly.",
       localWaits.length ? retrySeconds(Math.min(...localWaits)) : 60,"site_throttle",usage.payload);

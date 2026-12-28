@@ -338,8 +338,8 @@ function renderApiUsage(){
   document.getElementById("apiUsageSummary").textContent=fmt(total)+(total===1?" call today":" calls today");
   document.getElementById("apiUsageDay").textContent=date+" · Local day";
   grid.innerHTML="";
-  const names={gemini:"Gemini",groq:"Groq",cloudflare:"Cloudflare",other:"Other provider"};
-  const links={gemini:"https://aistudio.google.com/rate-limit",groq:"https://console.groq.com/usage",cloudflare:"https://dash.cloudflare.com/"};
+  const names={gemini:"Gemini",groq:"Groq",cloudflare:"Cloudflare",nvidia:"NVIDIA · Evaluation",other:"Other provider"};
+  const links={gemini:"https://aistudio.google.com/rate-limit",groq:"https://console.groq.com/usage",cloudflare:"https://dash.cloudflare.com/",nvidia:"https://build.nvidia.com/"};
   const node=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
   for(const provider of usageEngine.providers){
     const s=summaries[provider]||usageEngine.empty();
@@ -1025,10 +1025,10 @@ function dlFormatError(line, index = -1) {
 }
 function selectedModelMode() {
   const mode = els.modelMode.value;
-  return ["auto","gemini","groq","cloudflare"].includes(mode) ? mode : "auto";
+  return ["auto","gemini","groq","cloudflare","nvidia"].includes(mode) ? mode : "auto";
 }
 function providerLabel(provider) {
-  return String(provider || "").split(" + ").map(p=>p==="gemini"?"Gemini":p==="llama"?"Groq":p==="cloudflare"?"Cloudflare":p==="local"?"Local catalog repair":"").filter(Boolean).join(" + ");
+  return String(provider || "").split(" + ").map(p=>p==="gemini"?"Gemini":p==="llama"?"Groq":p==="cloudflare"?"Cloudflare":p==="nvidia"?"NVIDIA (evaluation)":p==="local"?"Local catalog repair":"").filter(Boolean).join(" + ");
 }
 function canGenerate() {
   if (isBusy || pairCopyInProgress || editingIndex !== -1) return false;
@@ -1044,13 +1044,18 @@ function canGenerate() {
   return true;
 }
 async function requestDls(payload) {
+  const mode=selectedModelMode();
+  if(mode==="nvidia"){
+    if(payload.url) throw new Error("NVIDIA evaluation uses Manual Content with non-confidential samples only.");
+    if(!window.confirm("NVIDIA free API — internal testing and evaluation only. Confirm this is non-confidential sample text and the output will not be used for production work. One request; no paid fallback.")) throw new Error("NVIDIA evaluation cancelled. No request sent.");
+  }
   applySourceReview(payload,null,true);
   const controller = new AbortController();
   const timer = setTimeout(()=>controller.abort(),payload.url?46000:36000);
   try {
     const response = await fetch("/api/generate", {
       method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({...payload,mode:selectedModelMode(),smartSplit:outputMode === "smart"}), signal:controller.signal
+      body:JSON.stringify({...payload,mode,smartSplit:outputMode === "smart",...(mode==="nvidia"?{nvidiaEvaluation:true}:{})}), signal:controller.signal
     });
     const data = await response.json().catch(()=>({}));
     recordApiUsage(data.apiUsage);

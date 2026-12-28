@@ -15,17 +15,18 @@ const lines = [
 "Our local support services connect residents with useful guides"
 ].map(s=>s.slice(0,65).trim());
 assert.ok(lines.every(s=>s.length>=60 && s.length<=65),JSON.stringify(lines.map(s=>[s,s.length])));
-function setup({llama=true,gemini=true,scenario,discoveryFailure,extraGemini=false,manyGemini=false,groq=false,selectedModel=true,baseOverride="",cloudflare=false}){
+function setup({llama=true,gemini=true,scenario,discoveryFailure,extraGemini=false,manyGemini=false,groq=false,selectedModel=true,baseOverride="",cloudflare=false,nvidia=false}){
   delete require.cache[path];
-  for(const k of ['LLMA_API_KEY','LLAMA_API_KEY','GEMINI_API_KEY','LLAMA_MODEL','LLMA_MODEL','LLAMA_BASE_URL','LLMA_BASE_URL','LLAMA_API_BASE_URL','GEMINI_MODEL','DL_REQUESTS_PER_MINUTE','DL_REQUESTS_PER_HOUR','DL_GEMINI_CALLS_PER_MINUTE','DL_LLAMA_CALLS_PER_MINUTE','DL_CLOUDFLARE_FREE_PLAN','DL_CLOUDFLARE_CALLS_PER_MINUTE','DL_CLOUDFLARE_CALLS_PER_DAY','CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN']) delete process.env[k];
+  for(const k of ['LLMA_API_KEY','LLAMA_API_KEY','GEMINI_API_KEY','LLAMA_MODEL','LLMA_MODEL','LLAMA_BASE_URL','LLMA_BASE_URL','LLAMA_API_BASE_URL','GEMINI_MODEL','DL_REQUESTS_PER_MINUTE','DL_REQUESTS_PER_HOUR','DL_GEMINI_CALLS_PER_MINUTE','DL_LLAMA_CALLS_PER_MINUTE','DL_CLOUDFLARE_FREE_PLAN','DL_CLOUDFLARE_CALLS_PER_MINUTE','DL_CLOUDFLARE_CALLS_PER_DAY','CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN','NVIDIA_API_KEY','NVIDIA_MODEL','NVIDIA_BASE_URL','DL_NVIDIA_CALLS_PER_MINUTE','DL_NVIDIA_CALLS_PER_DAY']) delete process.env[k];
   if(llama) {process.env.LLAMA_API_KEY='gsk_mock';}
   if(groq) process.env.LLAMA_MODEL='openai/gpt-oss-20b';
   if(baseOverride) process.env.LLAMA_BASE_URL=baseOverride;
   if(gemini) process.env.GEMINI_API_KEY='mock';
   if(cloudflare){process.env.DL_CLOUDFLARE_FREE_PLAN='1';process.env.CLOUDFLARE_ACCOUNT_ID='a'.repeat(32);process.env.CLOUDFLARE_API_TOKEN='cf_mock';}
+  if(nvidia){process.env.NVIDIA_API_KEY='nvapi_mock';process.env.NVIDIA_MODEL='nvidia/nemotron-3.5-super-vl-120b-a12b';process.env.NVIDIA_BASE_URL='https://integrate.api.nvidia.com/v1';}
   const calls=[];
   global.fetch=async(url,opts={})=>{
-    url=String(url); const provider=url.includes("googleapis")?"gemini":url.includes("api.cloudflare.com")?"cloudflare":"llama";
+    url=String(url); const provider=url.includes("googleapis")?"gemini":url.includes("api.cloudflare.com")?"cloudflare":url.includes("integrate.api.nvidia.com")?"nvidia":"llama";
     const discovery=!opts.method;
     calls.push({provider, discovery, url, body:opts.body});
     if(discovery && discoveryFailure?.(provider)) return new Response("",{status:discoveryFailure(provider)});
@@ -558,4 +559,42 @@ test("local quota blocks do not count as provider requests",async()=>{
   process.env.DL_GEMINI_CALLS_PER_MINUTE="1";
   assert.equal((await run(1)).body.apiUsage.attempts.length,1);
   const r=await run(1);assert.equal(r.status,429);assert.deepEqual(r.body.apiUsage.attempts,[]);
+});
+
+
+test("NVIDIA evaluation requires explicit consent and excludes website mode",async()=>{
+  const {run,calls}=setup({nvidia:true,scenario:()=>lines[0]});
+  for(const body of [{mode:"nvidia",content:source,count:1},{mode:"nvidia",nvidiaEvaluation:true,url:"https://example.com",header:"Sample",count:1}]){
+    const r=await run(1,[],{body});assert.equal(r.status,400);assert.equal(r.body.code,"nvidia_evaluation_required");
+  }
+  assert.equal(calls.length,0);
+});
+test("NVIDIA only calls the pinned endpoint and model; uses shared validation and usage",async()=>{
+  const {run,calls}=setup({nvidia:true,scenario:({provider,body})=>{
+    assert.equal(provider,"nvidia");assert.equal(body.model,"nvidia/nemotron-3.5-super-vl-120b-a12b");
+    assert.equal(body.chat_template_kwargs.enable_thinking,false);assert.equal(body.stream,false);
+    return "Too short\n"+lines[0];
+  }});
+  const r=await run(1,[],{body:{mode:"nvidia",nvidiaEvaluation:true,content:source,count:1}});
+  assert.equal(r.status,200);assert.deepEqual(r.body.dls,[lines[0]]);assert.equal(r.body.provider,"nvidia");
+  assert.equal(calls.length,1);assert.equal(calls[0].url,"https://integrate.api.nvidia.com/v1/chat/completions");
+  assert.equal(r.body.apiUsage.attempts[0].provider,"nvidia");
+});
+test("NVIDIA invalid output, billing and auth do not retry or fall back",async()=>{
+  for(const [response,expected] of [["Too short","provider_validation"],[402,"provider_billing"],[401,"provider_auth"],[429,"provider_quota"]]){
+    const {run,calls}=setup({nvidia:true,scenario:()=>response});
+    const r=await run(1,[],{body:{mode:"nvidia",nvidiaEvaluation:true,content:source,count:1}});
+    assert.equal(r.body.code,expected);assert.equal(calls.length,1);
+  }
+});
+test("Auto never calls NVIDIA, even after every normal provider fails",async()=>{
+  const {run,calls}=setup({nvidia:true,cloudflare:true,scenario:()=>503});
+  assert.equal((await run(1)).status,503);
+  assert.ok(calls.length);assert.ok(calls.every(c=>c.provider!=="nvidia"));
+});
+test("NVIDIA rejects unexpected endpoint without sending its secret",async()=>{
+  const {run,calls}=setup({nvidia:true,scenario:()=>lines[0]});
+  process.env.NVIDIA_BASE_URL="https://example.com/v1";
+  const r=await run(1,[],{body:{mode:"nvidia",nvidiaEvaluation:true,content:source,count:1}});
+  assert.equal(r.body.code,"nvidia_not_configured");assert.equal(calls.length,0);
 });

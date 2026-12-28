@@ -1008,3 +1008,9 @@ test("Fluid motion preferences keep saved values and use Balanced on a new insta
   const restored=setup("normal",null,{"dlThemeStudioV1":s.storage.get("dlThemeStudioV1")});
   assert.equal(restored.document.body.dataset.motion,"performance");
 });
+
+test("NVIDIA requires confirmation and stays out of saved defaults",async()=>{
+ const s=setup();s.nodes.contentInput.value=source;s.nodes.modelMode.value="nvidia";
+ s.context.window.confirm=()=>false;await s.eval("generateDls()");assert.equal(s.requests.length,0);
+ s.context.window.confirm=()=>true;await s.eval("generateDls()");assert.equal(s.requests.length,1);assert.equal(s.requests[0].mode,"nvidia");assert.equal(s.requests[0].nvidiaEvaluation,true);
+});
