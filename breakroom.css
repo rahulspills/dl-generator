@@ -107,7 +107,7 @@
 .hub-footer .clock-date { font-size:10px; white-space:nowrap; }
 .hub-footer .fun-link { min-height:32px;white-space:nowrap; box-shadow:none; }
 @media(min-width:1000px) {
-  .workbench { grid-template-columns:minmax(238px,.72fr) minmax(400px,1.65fr) minmax(235px,.74fr); grid-template-rows:minmax(0,1fr); }
+  .workbench { grid-template-columns:minmax(238px,.72fr) minmax(400px,1.65fr) minmax(235px,.74fr); grid-template-rows:49px minmax(0,1fr); }
   .work-hub .breakroom { gap:7px; }
   .work-hub .br-timer-shell { padding:8px; }
   .work-hub .br-tile { min-height:53px;display:grid;grid-template-columns:24px minmax(0,1fr);grid-template-rows:auto auto;align-items:center;gap:2px 4px;padding:7px 5px;border-radius:9px; }

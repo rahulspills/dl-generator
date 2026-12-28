@@ -833,3 +833,8 @@ test("generation defaults and timer preference persist without changing existing
   assert.equal(next.nodes.timerDisplay.textContent,"00:03:00");
   assert.equal(JSON.parse(next.storage.get("dlHistoryV2"))[0].id,"old");assert.equal(next.requests.length,0);assert.equal(s.requests.length,0);
 });
+
+test("desktop toolbar row remains compact in the later-loaded Breakroom stylesheet",()=>{
+  const css=fs.readFileSync(require.resolve("../breakroom.css"),"utf8");
+  assert.match(css,/\.workbench\s*\{[^}]*grid-template-rows:\s*49px minmax\(0,1fr\)/);
+});
