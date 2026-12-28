@@ -40,7 +40,7 @@
   document.querySelectorAll("[data-copilot-question]").forEach(b=>b.addEventListener("click",()=>{input.value=b.dataset.copilotQuestion;input.focus();}));
   function localCheck(){
     if(busy)return;
-    const line=input.value.trim().startsWith("We ")||input.value.trim().startsWith("Our ")?input.value.trim():context.target;
+    const line=input.value.split(/\r?\n/).map(x=>x.trim().replace(/(?:\s*\\)+$/,"").trim()).find(x=>/^(we|our)\s/i.test(x))||context.target;
     if(!line){append("error","Paste a DL starting with We or Our, or open Review on a result first.");return;}
     append("user",line);
     const issue=bridge.check(line,context);

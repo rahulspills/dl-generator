@@ -614,3 +614,16 @@ test("Copilot rejects evaluation-only NVIDIA and oversized questions before call
  }
  assert.equal(calls.length,0);
 });
+
+
+test("Copilot recognizes pasted Title Case DL with an informal review question",async()=>{
+ const target="We Offer Parking Spaces Based on Apartment Occupancy Guidelines.";
+ const {run,calls}=setup({scenario:({body})=>{
+  const prompt=body.contents[0].parts[0].text;
+  assert.ok(prompt.includes("in-scope writing review"));
+  assert.ok(prompt.includes('"target":"'+target+'"'));
+  return JSON.stringify({answer:"Your question is outside my scope as I only handle DL writing.",suggestions:[]});
+ }});
+ const r=await run(1,[],{body:{task:"copilot",mode:"gemini",question:target+"\n\nis this ok ?",content:"",header:"",target:"",lines:[],history:[],smartSplit:false}});
+ assert.equal(r.status,200);assert.match(r.body.answer,/Local review: 64 characters/);assert.doesNotMatch(r.body.answer,/outside my scope/);assert.equal(calls.filter(x=>!x.discovery).length,1);
+});
