@@ -861,3 +861,18 @@ test("repeated mode changes preserve the optional header preference, drafts and 
   assert.equal(n.headerInput.value,"Example header");assert.equal(n.contentInput.value,"Manual content draft");assert.equal(n.websiteUrl.value,"https://example.test/page");
   assert.equal(s.requests.length,0);
 });
+
+test("Pearl Light replaces Pastel without changing the saved theme identifier",async()=>{
+  const s=setup();
+  s.eval('applyTheme("pastel")');
+  assert.equal(s.document.body.dataset.theme,"pastel");
+  assert.equal(s.storage.get("dlThemePreset"),"pastel");
+  assert.equal(s.nodes.themeAccent.value,"#16756b");
+  assert.match(fs.readFileSync(require("node:path").join(__dirname,"../index.html"),"utf8"),/data-theme-preset="pastel"[^>]*>.*<span>Pearl Light<\/span>/);
+  s.eval('applyTheme("graphite")');
+  assert.equal(s.nodes.themeToggleBtn.attrs.title,"Switch to Pearl Light");
+  await s.nodes.themeToggleBtn.fire("click");
+  assert.equal(s.document.body.dataset.theme,"pastel");
+  assert.equal(JSON.parse(s.storage.get("dlThemeStudioV1")).lastDark,"graphite");
+  assert.equal(s.requests.length,0);
+});

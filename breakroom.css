@@ -124,3 +124,37 @@
 .br-tile { background:var(--tile);border-color:#ffffff30;color:white; }
 .br-tile:hover:not(:disabled) { background:color-mix(in srgb,var(--tile) 86%,white);color:white;border-color:#ffffff80;transform:none; }
 .br-timer-shell .br-start:hover:not(:disabled) { background:#a4f4d3;color:#173b35; }
+
+/* Pearl Light: keep arcade color cues, but integrate the timer with light surfaces. */
+body[data-theme="pastel"] .br-timer-shell {
+  background:#edf2f5;
+  color:var(--text);
+  border-color:#d3dde5;
+  box-shadow:none;
+}
+body[data-theme="pastel"] .br-timer-label,
+body[data-theme="pastel"] .br-timer-shell .timer-card summary,
+body[data-theme="pastel"] .br-timer-shell .timer-card summary::before,
+body[data-theme="pastel"] .br-timer-shell .timer-card .timer-inputs label { color:var(--ui-muted); }
+body[data-theme="pastel"] .br-timer-shell .timer-card summary .timer-display { color:var(--accent); }
+body[data-theme="pastel"] .br-timer-shell .timer-card .timer-progress { background:#cbd5df; }
+body[data-theme="pastel"] .br-timer-shell .timer-card .timer-progress span { background:var(--accent); }
+body[data-theme="pastel"] .br-timer-shell :is(.br-start,.br-icon,.timer-actions button,.preset-row button) {
+  background:#fff;
+  color:var(--text);
+  border:1px solid var(--ui-stroke);
+}
+body[data-theme="pastel"] .br-timer-shell :is(.br-start,.br-icon,.timer-actions button,.preset-row button):hover:not(:disabled) {
+  background:var(--ui-control-hover);
+  color:var(--text);
+  border-color:var(--ui-selection);
+}
+body[data-theme="pastel"] .br-timer-shell .timer-card .timer-actions button.primary-btn {
+  background:var(--ui-primary);
+  color:var(--ui-on-primary);
+}
+body[data-theme="pastel"] .br-timer-shell .timer-card .timer-inputs input {
+  background:#fff;
+  color:var(--text);
+  border:1px solid var(--field-border);
+}

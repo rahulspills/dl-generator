@@ -213,7 +213,7 @@ let historyVisible = HISTORY_PAGE;
 
 const THEME_NAMES = ["pastel","dark","ruby","ocean","midnight","graphite","emerald","aurora","system"];
 const DARK_THEME_NAMES = THEME_NAMES.filter(name=>name!=="pastel"&&name!=="system");
-const DEFAULT_ACCENTS = {pastel:"#126c60",dark:"#f3a7b7",ruby:"#ffc78d",ocean:"#a9e8fb",midnight:"#a9baff",graphite:"#e4e4e7",emerald:"#65dfb5",aurora:"#bfadff"};
+const DEFAULT_ACCENTS = {pastel:"#16756b",dark:"#f3a7b7",ruby:"#ffc78d",ocean:"#a9e8fb",midnight:"#a9baff",graphite:"#e4e4e7",emerald:"#65dfb5",aurora:"#bfadff"};
 const THEME_OPTIONS_KEY = "dlThemeStudioV1";
 const systemTheme = window.matchMedia?.("(prefers-color-scheme: dark)");
 const themeControls = {
@@ -278,7 +278,7 @@ function applyTheme(preset, save = true) {
   }
   els.themeIcon.innerHTML=darkish?ICON_SUN:ICON_MOON;
   els.themeToggleBtn.setAttribute("aria-pressed",String(darkish));
-  const nextLabel=darkish?"Switch to Pastel Mode":"Switch to your dark theme";
+  const nextLabel=darkish?"Switch to Pearl Light":"Switch to your dark theme";
   els.themeToggleBtn.setAttribute("aria-label",nextLabel);
   els.themeToggleBtn.setAttribute("title",nextLabel);
   els.themePresetButtons.forEach(button=>{
