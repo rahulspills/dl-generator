@@ -2708,3 +2708,126 @@ body.focus-mode[data-input-mode="url"] .header-field{display:block}
 }
 /* Keep the source switch still even while its form changes; hover feedback stays in place. */
 body:not([data-motion="off"]) :is(.source-mode,.workspace-toolbar) button:not(:disabled):hover{translate:none}
+
+
+/* Stable generator deck — independently scroll source fields, keep actions anchored. */
+.controls-panel .generator-dock {
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  min-width:0;
+}
+.controls-panel .generator-dock > * { flex-shrink:0; min-width:0; }
+.controls-panel .generator-dock .status-row {
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:5px;
+  margin:0;
+  padding:0;
+  min-height:66px;
+  width:100%;
+}
+.controls-panel .generator-dock .status {
+  display:grid;
+  grid-template-columns:18px minmax(0,1fr);
+  align-items:start;
+  gap:7px;
+  width:100%;
+  padding:9px 10px;
+  border:1px solid var(--ui-stroke);
+  border-radius:9px;
+  color:var(--text);
+  background:var(--ui-card);
+  font-size:12px;
+  font-weight:600;
+  line-height:1.45;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.controls-panel .generator-dock .status:empty { display:none; }
+.controls-panel .generator-dock .status::before {
+  content:"i";
+  display:grid;
+  place-items:center;
+  border:1px solid currentColor;
+  border-radius:50%;
+  width:16px;
+  height:16px;
+  line-height:1;
+  font-size:11px;
+  font-weight:800;
+}
+.controls-panel .generator-dock .status.success {
+  background:#e7f7ee;
+  color:#145c39;
+  border-color:#8ac7a4;
+}
+.controls-panel .generator-dock .status.success::before { content:"✓"; }
+.controls-panel .generator-dock .status.error {
+  background:#fff0f1;
+  color:#9b2438;
+  border-color:#e1a0a9;
+}
+.controls-panel .generator-dock .status.error::before { content:"!"; }
+.controls-panel .generator-dock .status.info {
+  background:#e9f2fc;
+  color:#244d7c;
+  border-color:#9bb8d9;
+}
+body:not([data-theme="pastel"]) .controls-panel .generator-dock .status.success {
+  color:#bbf7d0;
+  background:#183b2d;
+  border-color:#4a986c;
+}
+body:not([data-theme="pastel"]) .controls-panel .generator-dock .status.error {
+  color:#fecdd3;
+  background:#40202c;
+  border-color:#a95b69;
+}
+body:not([data-theme="pastel"]) .controls-panel .generator-dock .status.info {
+  color:#d7e9ff;
+  background:#1c344e;
+  border-color:#6385ad;
+}
+.controls-panel .generator-dock .warning {
+  width:100%;
+  max-height:none;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+@media(min-width:1000px){
+  .workspace-shell .controls-panel .generator-dock {
+    flex:0 0 auto;
+    padding-top:9px;
+    border-top:1px solid var(--ui-stroke);
+    max-height:65%;
+    overflow-y:auto;
+    overflow-x:hidden;
+    scrollbar-width:thin;
+    scrollbar-gutter:stable;
+    padding-right:2px;
+  }
+  .workspace-shell .controls-panel #generatorForm{
+    display:flex;
+    flex:1 1 auto;
+    min-height:0;
+    padding-bottom:8px;
+  }
+  body[data-input-mode="manual"] .controls-panel #generatorForm .content-field{
+    display:flex;
+    flex:1 0 auto;
+    flex-direction:column;
+    min-height:0;
+  }
+  body[data-input-mode="manual"] .controls-panel .content-field textarea{
+    flex:1 1 110px;
+    min-height:110px;
+    height:auto;
+    resize:none;
+  }
+}
+@media(max-width:999px){
+  .controls-panel .generator-dock .status-row { min-height:0; }
+  .controls-panel .generator-dock { margin-top:7px; }
+}

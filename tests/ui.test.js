@@ -876,3 +876,17 @@ test("Pearl Light replaces Pastel without changing the saved theme identifier",a
   assert.equal(JSON.parse(s.storage.get("dlThemeStudioV1")).lastDark,"graphite");
   assert.equal(s.requests.length,0);
 });
+
+test("Generator source scroll and stable action dock are separate, with accessible status",()=>{
+  const html=fs.readFileSync(require.resolve("../index.html"),"utf8");
+  const css=fs.readFileSync(require.resolve("../style.css"),"utf8");
+  const sourceEnd=html.indexOf('<div class="generator-dock"');
+  assert.ok(html.indexOf('id="contentInput"')<sourceEnd);
+  for(const id of ["modelMode","generateBtn","retryBatchBtn","statusMsg","warningBox"]){
+    assert.ok(html.indexOf('id="'+id+'"')>sourceEnd);
+  }
+  assert.match(html,/<div id="statusMsg" class="status" role="status" aria-live="polite">/);
+  assert.match(css,/generator-dock\s*\{\s*flex:0 0 auto/);
+  assert.match(css,/\.generator-dock \.status\.success\s*\{\s*background:#e7f7ee/);
+  assert.match(css,/body:not\(\[data-theme="pastel"\]\) \.controls-panel \.generator-dock \.status\.success/);
+});
