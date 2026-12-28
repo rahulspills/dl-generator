@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="workbench-fluid.css?v=4" />
     <link rel="stylesheet" href="copilot.css?v=1" />
     <link rel="stylesheet" href="adaptive-sidebar.css?v=3" />
+  <link rel="stylesheet" href="discover.css?v=1">
 </head>
 
 <body>
@@ -29,7 +30,7 @@
           <button id="copilotOpen" class="nav-item" type="button" aria-label="Copilot" title="Copilot" aria-haspopup="dialog" aria-controls="copilotDialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg><span class="nav-label">Copilot</span></button>
           <button id="titleCaseOpen" class="nav-item" type="button" aria-label="Tools" title="Tools" aria-haspopup="dialog" aria-controls="titleCaseDialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg><span class="nav-label">Tools</span></button>
           <button id="historyOpen" class="nav-item" type="button" aria-label="History" title="History" aria-haspopup="dialog" aria-controls="historyDialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 2.7 6.4M3 5v7h7m2-5v5l3 2"/></svg><span class="nav-label">History</span></button>
-          <button id="hubToggle" class="nav-item" type="button" aria-label="Breakroom" title="Breakroom" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 9h2a3 3 0 0 1 0 6h-2M7 3v2m5-2v2"/></svg><span class="nav-label">Breakroom</span></button>
+          <button id="hubToggle" class="nav-item" type="button" aria-label="Side panel" title="Side panel" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 9h2a3 3 0 0 1 0 6h-2M7 3v2m5-2v2"/></svg><span class="nav-label">Side panel</span></button>
         </div>
         <div class="nav-group nav-bottom">
           <div class="nav-separator"></div>
@@ -247,13 +248,24 @@
       <div class="results-footer"><span>60–65 characters · 20–35 per box</span></div>
     </section>
 
-    <aside class="panel tools-column work-hub" aria-label="DL Breakroom">
-      <div class="side-head">
-        <h2>DL Breakroom</h2>
-      </div>
+    <aside class="panel tools-column work-hub" aria-label="Side panel">
+      
       <div class="hub-scroll">
       <div id="breakroomHome">
-        <section id="breakroomRoot" class="breakroom" aria-label="Breakroom activities">
+        <section id="breakroomRoot" class="breakroom" aria-label="Discover, Copilot and Notes">
+          <div class="dx-tabs" role="group" aria-label="Panel">
+            <button data-view="Discover">Discover</button><button data-view="Copilot">Copilot</button><button data-view="Notes">Notes</button>
+            <button id="breakExpand" title="Expand panel" aria-label="Expand panel">⛶</button>
+          </div>
+          <div id="dxBody">
+            <section id="dxDiscover">
+              <div class="dx-row"><select id="dxFilter" aria-label="Choose a topic"><option>For you</option><option>Saved</option><option>Space</option><option>Technology</option><option>Trivia</option><option>History</option><option>Geography</option><option>Numbers</option></select><span id="dxStatus"></span></div>
+              <div id="dxFeed" tabindex="0" aria-label="Discovery cards"></div>
+              <div class="dx-row"><button id="dxNext">✦ Surprise me</button><button id="dxSave" aria-label="Save card" title="Save card">♡</button></div>
+            </section>
+            <section id="dxCopilot" hidden><div id="dxReview"></div><button id="dxAsk">Open Copilot</button></section>
+            <section id="dxNotes" hidden><textarea id="dxMemo" maxlength="20000" placeholder="Keep a phrase, reminder or link…" aria-label="Quick notes"></textarea><small id="dxStorage"></small></section>
+          </div>
           <div class="br-timer-shell">
             <div class="br-timer-label"><span>Break timer</span><button id="breakroomMute" class="br-icon" type="button" title="Toggle timer sound" aria-pressed="false" aria-label="Mute timer sound">🔊</button></div>
       <!-- TIMER -->
@@ -313,28 +325,6 @@
             </div>
             <p id="breakNotice" class="br-notice" role="status" aria-live="polite" hidden>Break complete — back to work!</p>
           </div>
-          <div class="br-toolbar">
-            <button id="breakSurprise" class="br-surprise" type="button">✦ Surprise me</button>
-            <button id="breakExpand" class="br-icon" type="button" aria-label="Expand Breakroom" title="Expand Breakroom" aria-haspopup="dialog">⛶</button>
-          </div>
-          <nav id="breakMenu" class="br-menu" aria-label="Choose an activity">
-            <button type="button" data-br-mode="target" class="br-tile br-neon"><span aria-hidden="true">◎</span><strong>Target Rush</strong><small>Reflexes</small></button>
-            <button type="button" data-br-mode="pattern" class="br-tile br-violet"><span aria-hidden="true">◈</span><strong>Pattern Vault</strong><small>Memory</small></button>
-            <button type="button" data-br-mode="number" class="br-tile br-amber"><span aria-hidden="true">÷</span><strong>Number Dash</strong><small>Maths</small></button>
-            <button type="button" data-br-mode="word" class="br-tile br-blue"><span aria-hidden="true">Aa</span><strong>Word Cipher</strong><small>Decode</small></button>
-            <button type="button" data-br-mode="typing" class="br-tile br-rose"><span aria-hidden="true">⌨</span><strong>Type Sprint</strong><small>Speed</small></button>
-            <button type="button" data-br-mode="quiz" class="br-tile br-teal"><span aria-hidden="true">?</span><strong>Quiz Rush</strong><small>Trivia</small></button>
-            <button type="button" data-br-mode="mystery" class="br-tile br-violet"><span aria-hidden="true">✧</span><strong>Mystery Files</strong><small>Logic</small></button>
-            <button type="button" data-br-mode="world" class="br-tile br-blue"><span aria-hidden="true">◎</span><strong>World Trail</strong><small>Geography</small></button>
-            <button type="button" data-br-mode="space" class="br-tile br-neon"><span aria-hidden="true">✷</span><strong>Space Window</strong><small>Discover</small></button>
-            <button type="button" data-br-mode="scores" class="br-tile br-amber"><span aria-hidden="true">★</span><strong>High Scores</strong><small>Your records</small></button>
-          </nav>
-          <section id="breakStage" class="br-stage" aria-label="Activity" hidden>
-            <div class="br-stage-head"><button id="breakBack" type="button" class="br-icon" aria-label="Back to activities">←</button><h3 id="breakActivityTitle">Activity</h3><button id="breakNewRound" type="button" class="br-icon" aria-label="New round" title="New round">↻</button></div>
-            <div id="breakActivity" class="br-activity"></div>
-            <p id="breakFeedback" class="br-feedback" role="status" aria-live="polite"></p>
-          </section>
-          <button id="breakReturn" type="button" class="br-return">Return to DLs</button>
         </section>
       </div>
       </div>
@@ -369,7 +359,7 @@
       <button type="button" data-command="historyOpen">History <span>Saved DLs</span></button>
       <button type="button" data-command="apiUsageOpen">API Usage <span>Provider usage</span></button>
       <button type="button" data-command="themePanelToggle">Settings <span>Appearance · themes</span></button>
-      <button type="button" data-command="hubToggle">Toggle Breakroom <span>Workspace</span></button>
+      <button type="button" data-command="hubToggle">Toggle side panel <span>Workspace</span></button>
       <button type="button" data-command="focusBtn">Toggle Focus Mode <span>Workspace</span></button>
       <button type="button" data-command="themeToggleBtn">Switch light / dark theme <span>Appearance</span></button>
       <button type="button" data-command="infoBtn">How DLs are generated <span>Help</span></button>
@@ -383,7 +373,7 @@
         <button id="settingsTabGeneration" class="settings-tab" type="button" aria-pressed="false" aria-controls="settingsGeneration">Generation</button>
         <button id="settingsTabWriting" class="settings-tab" type="button" aria-pressed="false" aria-controls="settingsWriting">Writing rules</button>
         <button id="settingsTabShortcuts" class="settings-tab" type="button" aria-pressed="false" aria-controls="settingsShortcuts">Shortcuts</button>
-        <button id="settingsTabBreakroom" class="settings-tab" type="button" aria-pressed="false" aria-controls="settingsBreakroom">Breakroom</button>
+        <button id="settingsTabBreakroom" class="settings-tab" type="button" aria-pressed="false" aria-controls="settingsBreakroom">Side panel</button>
       </nav>
       <div class="settings-content">
         <section id="settingsAppearance" class="settings-page" aria-label="Appearance">
@@ -415,7 +405,7 @@
             <select id="themeMotion"><option value="full">Expressive</option><option value="gentle">Balanced</option><option value="performance">Performance</option><option value="off">Off</option></select>
           </div>
           <div class="theme-option-row fluid-width-setting"><label for="generatorWidth">Generator width</label><select id="generatorWidth"><option value="compact">Compact</option><option value="standard" selected>Standard</option><option value="wide">Wide</option></select></div>
-          <p class="settings-help">Desktop width preference. Breakroom can be hidden separately from Focus Mode.</p>
+          <p class="settings-help">Desktop width preference. The side panel can be hidden separately from Focus Mode.</p>
         </section>
         </section>
         <section id="settingsGeneration" class="settings-page" aria-label="Generation" hidden>
@@ -450,11 +440,12 @@
           <span>Commands <kbd>Ctrl+K</kbd></span>
         </div>
         </section>
-        <section id="settingsBreakroom" class="settings-page" aria-label="Breakroom" hidden>
-          <h3>Breakroom preferences</h3>
+        <section id="settingsBreakroom" class="settings-page" aria-label="Side panel" hidden>
+          <h3>Side panel preferences</h3>
           <div class="settings-field"><label for="defaultBreakDuration">Default timer on opening</label><select id="defaultBreakDuration"><option value="130">2m 10s</option><option value="180">3 minutes</option></select></div>
           <label class="case-setting-toggle"><input id="settingsMute" type="checkbox"> Mute timer sound</label>
-          <p class="settings-help">The timer presets and activities stay available in the Breakroom.</p>
+          <label class="case-setting-toggle"><input type="checkbox" id="dxAuto"> Open Copilot after generation and Discover after Copy Both</label>
+          <p class="settings-help">Notes and saved cards stay in this browser. Switching panels never sends an AI request.</p>
         </section>
       </div>
     </div>
@@ -474,7 +465,7 @@
         </div>
 
 
-  <dialog id="breakroomDialog" class="breakroom-dialog" aria-label="Expanded DL Breakroom">
+  <dialog id="breakroomDialog" class="breakroom-dialog" aria-label="Expanded Side panel">
     <div id="breakroomExpandedContent"></div>
   </dialog>
 
@@ -580,10 +571,10 @@
   <script src="case-reminders.js?v=2"></script>
   <script src="dl-writing-rules.js?v=intelligence-2"></script>
   <script src="usage-tracker.js?v=nvidia-evaluation-1"></script>
-  <script src="app.js?v=copilot-1"></script>
-  <script src="workbench-fluid.js?v=4"></script>
+  <script src="app.js?v=discover1"></script>
+  <script src="workbench-fluid.js?v=5"></script>
   <script src="copilot.js?v=2"></script>
-  <script src="breakroom.js?v=2"></script>
+  <script src="discover.js?v=1"></script>
   <script src="adaptive-sidebar.js?v=3"></script>
 </body>
 </html>

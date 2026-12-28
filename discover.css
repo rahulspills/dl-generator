@@ -1,0 +1,41 @@
+#breakroomRoot{display:flex;flex-direction:column;gap:9px;min-width:0}
+.dx-tabs,.dx-row,.dx-meta{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+#breakroomRoot .dx-tabs{position:sticky;top:0;z-index:2;background:var(--solid-panel);border-radius:11px;padding:3px;gap:1px;flex-wrap:nowrap}
+#breakroomRoot :is(.dx-tabs,#dxBody) button,#dxBody select{box-shadow:none;border-radius:8px;color:var(--text);background:var(--ui-control);border:1px solid var(--ui-stroke);font:600 12px/1.35 system-ui;padding:7px;min-width:0;min-height:31px;white-space:normal;transition:background-color .15s}
+#breakroomRoot .dx-tabs button{flex:auto;background:transparent;border-color:transparent;padding:6px 2px;font-size:clamp(10px,.82vw,13px)}
+#breakroomRoot .dx-tabs #breakExpand{font-size:16px;flex:0 0 24px}
+#breakroomRoot :is(.dx-tabs,#dxBody) button:hover{background:var(--ui-control-hover)}
+#breakroomRoot .dx-tabs button[aria-pressed=true],#dxBody #dxNext,#dxBody #dxAsk{color:var(--copy-both-ink);background:var(--ui-selection)}
+#dxBody #dxNext{flex:1}
+#dxBody #dxSave{font-size:20px;line-height:1;padding:5px 11px}
+#dxBody select{width:auto;max-width:100%;padding:5px 20px 5px 6px}
+#dxBody small,#dxStatus,.dx-meta{font-size:11px;color:var(--ui-muted)}
+#dxFeed,#dxCopilot,#dxMemo{height:clamp(200px,calc(100dvh - 390px),510px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;position:relative;overflow-anchor:none;scroll-snap-type:y proximity;margin:7px 0;border-radius:13px;background:var(--ui-box)}
+#dxFeed>p,#dxCopilot,#dxMemo{padding:13px}
+#dxMemo{width:100%;resize:none;line-height:1.6;color:var(--text);border:1px solid var(--ui-stroke)}
+.dx-card{--accent:#6297f5;min-height:100%;scroll-snap-align:start;display:flex;flex-direction:column;align-items:stretch;gap:10px;background:radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--accent) 24%,transparent),transparent 70%);padding:14px;overflow-wrap:anywhere;border:1px solid var(--ui-stroke);border-radius:13px}
+.dx-card[data-topic=History]{--accent:#db9758}.dx-card[data-topic=Geography]{--accent:#21bb9d}.dx-card[data-topic=Trivia]{--accent:#ae7ee5}
+#dxBody .dx-card>small{font-weight:750;text-transform:uppercase;letter-spacing:1.2px}
+.dx-card h3{font-size:clamp(16px,1.15vw,20px);letter-spacing:-.035em;line-height:1.3;margin:0}
+.dx-card p,#dxReview p{font-size:13px;line-height:1.55;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.dx-card p:empty{display:none}
+.dx-card .dx-meta{margin-top:auto;gap:6px}
+.dx-meta a{color:var(--text);text-underline-offset:3px}
+#dxBody .dx-card .dx-row button{font-size:11px;padding:4px 6px;background:transparent}
+.dx-flag{text-align:center;font-size:46px;line-height:1.2}
+.dx-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#dxBody button.dx-correct{background:#a7eccb;color:#073c2c;opacity:1}
+#dxReview{display:grid;gap:13px;margin-bottom:16px}
+#breakroomRoot .br-timer-shell{padding:7px 10px}
+#breakroomRoot .br-timer-label{float:right}
+#breakroomRoot .br-timer-label span{display:none}
+#breakroomRoot .timer-card summary{min-height:32px;padding:3px 6px 3px 0}
+#breakroomRoot .timer-display{font-size:17px}
+#breakroomRoot .br-break-buttons{clear:both}
+#breakroomDialog #breakroomRoot{max-width:610px;margin:auto}
+#breakroomDialog :is(#dxFeed,#dxCopilot,#dxMemo){height:52dvh}
+#breakroomDialog .dx-card{padding:clamp(15px,4vw,36px);gap:16px;justify-content:center}
+#breakroomDialog .dx-card h3{font-size:24px}
+#breakroomDialog .dx-card p{font-size:16px}
+#breakroomDialog .br-timer-shell{display:block}
+@media(max-width:999px){#dxFeed,#dxCopilot,#dxMemo{height:310px}}

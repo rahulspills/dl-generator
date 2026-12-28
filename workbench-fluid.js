@@ -15,7 +15,7 @@
     body.classList.toggle("fluid-hub-hidden", collapsed);
     body.dataset.fluidWidth = size;
     toggle.setAttribute("aria-pressed", String(collapsed));
-    toggle.title = collapsed ? "Show Breakroom" : "Hide Breakroom";
+    toggle.title = collapsed ? "Show side panel" : "Hide side panel";
     toggle.setAttribute("aria-label", toggle.title);
     width.value = size;
     if (save) { try { localStorage.setItem(key, JSON.stringify({collapsed,size})); } catch {} }

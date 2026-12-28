@@ -1218,6 +1218,7 @@ function splitCopyButton(value, key, state, ariaLabel, both = false, report = se
         state.copied.add(key);
         (state.pairFeedbackUntil ||= new Map()).set(key,Date.now()+1800);
         update();
+        window.DLPanel?.copied();
         report("Both boxes copied separately. Box 1 is latest; open clipboard history for Box 2.","success");
       } catch {
         report(box2Copied
@@ -1711,6 +1712,7 @@ async function generateDls({ retry = false } = {}) {
     allDlIds = [...ids,...retainedIds];
     allDlSources = [...sources,...retainedSources];
     renderResults(true);
+    window.DLPanel?.generated();
     showWarnings(data.warnings);
     const partial = data.partial || dls.length+keep<count;
     const provider = providerLabel(data.provider);
@@ -2178,6 +2180,7 @@ renderResults();
 
 // Narrow integration surface for the independent Copilot panel. No automatic generation.
 window.DLCopilotBridge={
+  ids:()=>allDlIds.slice(0,10),
   snapshot(id){
     const i=allDlIds.indexOf(id),origin=i>=0?allDlSources[i]:null;
     return {id:i>=0?id:null,target:i>=0?allDls[i]:"",header:origin?.header??els.header.value,content:origin?.content??(inputMode==="manual"?els.content.value:""),lines:allDls.slice(0,10),smartSplit:outputMode==="smart"};
