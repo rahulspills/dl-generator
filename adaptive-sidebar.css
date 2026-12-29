@@ -49,6 +49,20 @@ body[data-sidebar] .workspace-toolbar h1{white-space:normal}
  body[data-sidebar][data-sidebar-mobile="open"] .nav-item{justify-content:flex-start;padding:9px 10px}
 }
 @media(prefers-reduced-motion:no-preference){
- body[data-sidebar]:not([data-motion="off"]) .workspace-shell{transition:grid-template-columns 170ms ease,column-gap 170ms ease}
- body:is([data-motion="full"],[data-motion="gentle"]) .nav-item{transition:background-color 140ms,border-color 140ms,color 140ms}
+ body[data-sidebar]:not([data-motion="off"]) .workspace-shell{transition:grid-template-columns 240ms cubic-bezier(.22,1,.36,1),column-gap 240ms cubic-bezier(.22,1,.36,1)}
+ body:is([data-motion="full"],[data-motion="gentle"]) .nav-item{transition:background-color 180ms cubic-bezier(.22,1,.36,1),border-color 180ms cubic-bezier(.22,1,.36,1),color 180ms cubic-bezier(.22,1,.36,1),scale 180ms cubic-bezier(.22,1,.36,1)}
+}
+
+/* Fade labels in after expansion; slide the mobile rail in without moving the workbench. */
+@media(prefers-reduced-motion:no-preference){
+ body:is([data-motion="full"],[data-motion="gentle"])[data-sidebar="expanded"] .nav-label{
+  animation:nav-label-in 220ms cubic-bezier(.22,1,.36,1) both;
+ }
+ @media(max-width:799px){
+  body:is([data-motion="full"],[data-motion="gentle"])[data-sidebar-mobile="open"] .adaptive-sidebar{
+   animation:nav-mobile-in 250ms cubic-bezier(.22,1,.36,1) both;
+  }
+ }
+ @keyframes nav-label-in{from{opacity:0;transform:translateX(-4px)}to{opacity:1;transform:translateX(0)}}
+ @keyframes nav-mobile-in{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}
 }

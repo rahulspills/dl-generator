@@ -6,6 +6,17 @@ body[data-theme="glass"] .split-box { border-radius:10px; }
 body[data-theme="glass"] :is(.workspace-toolbar,.panel) { box-shadow:0 5px 22px rgb(35 63 76 / .09),inset 0 1px rgb(255 255 255 / .65); }
 body[data-theme="glass"][data-surface="liquid"] :is(.workspace-toolbar,.panel) { backdrop-filter:blur(14px); }
 .workspace-toolbar .top-actions { gap:5px; }
+/* Header utilities are ink-only at rest, across every theme. */
+body[data-sidebar] .workspace-toolbar :is(.icon-btn,#sidebarReveal) {
+  background:transparent; color:var(--text); border-color:transparent; box-shadow:none;
+  border-radius:9px;
+}
+body[data-sidebar] .workspace-toolbar :is(.icon-btn,#sidebarReveal):not(:disabled):hover {
+  background:color-mix(in srgb,var(--text) 7%,transparent); border-color:transparent; box-shadow:none;
+}
+body[data-sidebar] .workspace-toolbar :is(.icon-btn,#sidebarReveal):focus-visible {
+  outline:2px solid var(--ui-selection); outline-offset:2px;
+}
 .workspace-toolbar #hubToggle[aria-pressed="true"] { border-color:var(--ui-selection); color:var(--text); }
 body.fluid-hub-hidden .workbench > .work-hub { display:none; }
 body[data-fluid-width="compact"] { --fluid-generator: .61fr; }
@@ -37,24 +48,27 @@ body .split-box:has(.split-copy.split-copied) { outline:1px solid var(--success)
 .fluid-command .settings-help { margin-bottom:0; }
 :where(button,input,select,textarea,a):focus-visible { outline:2px solid var(--ui-selection); outline-offset:2px; }
 @media(prefers-reduced-motion:no-preference) {
-  body:not([data-motion="off"]) :is(button,.fun-link,select,input,textarea,.split-box,.br-tile,.panel) { transition-duration:120ms,120ms,120ms,120ms,100ms,100ms,150ms; }
+  body:not([data-motion="off"]) :is(button,.fun-link,select,input,textarea,.split-box,.br-tile,.panel) { transition-duration:200ms,180ms,180ms,200ms,180ms,180ms,200ms; transition-timing-function:cubic-bezier(.22,1,.36,1); }
   body:not([data-motion="off"]) :is(button,.fun-link):not(:disabled):hover { translate:none; }
+  body:not([data-motion="off"])[data-sidebar] .workspace-toolbar :is(.icon-btn,#sidebarReveal) {
+    transition:background-color 180ms cubic-bezier(.22,1,.36,1),color 180ms cubic-bezier(.22,1,.36,1),scale 180ms cubic-bezier(.22,1,.36,1);
+  }
   body:not([data-motion="off"]) :is(button,.fun-link):not(:disabled):active { scale:.98; }
-  body[data-motion="full"] :is(button,.fun-link):not(:disabled):active { scale:.97; }
-  body:not([data-motion="off"]) .dl-row.motion-enter { animation:fluid-result 180ms ease-out both; }
+  body[data-motion="full"] :is(button,.fun-link):not(:disabled):active { scale:.98; }
+  body:not([data-motion="off"]) .dl-row.motion-enter { animation:fluid-result 240ms cubic-bezier(.22,1,.36,1) both; }
   body[data-motion="gentle"] .dl-row.motion-enter { animation-delay:0ms!important; }
   body:not([data-motion="off"]) #titleCaseDialog[open] > section:not([hidden]),
-  body:not([data-motion="off"]) .settings-page:not([hidden]) { animation:fluid-fade 150ms ease-out both; }
-  body:not([data-motion="off"]) dialog[open] { animation:fluid-dialog 200ms cubic-bezier(.2,.8,.2,1) both; }
-  body:not([data-motion="off"]) dialog[open]::backdrop { animation:fluid-fade 180ms ease-out both; }
+  body:not([data-motion="off"]) .settings-page:not([hidden]) { animation:fluid-fade 200ms cubic-bezier(.22,1,.36,1) both; }
+  body:not([data-motion="off"]) dialog[open] { animation:fluid-dialog 260ms cubic-bezier(.22,1,.36,1) both; }
+  body:not([data-motion="off"]) dialog[open]::backdrop { animation:fluid-fade 210ms cubic-bezier(.22,1,.36,1) both; }
   body:not([data-motion="off"]).theme-changing .panel { animation:fluid-fade 250ms ease-out; }
-  body:not([data-motion="off"]) .split-copied svg { animation:fluid-check 250ms ease-out; }
+  body:not([data-motion="off"]) .split-copied svg { animation:fluid-check 260ms cubic-bezier(.22,1,.36,1); }
   body:not([data-motion="off"]) .split-copy.copy-both.split-copied { animation:fluid-copy 250ms ease-out; }
-  body:not([data-motion="off"]) .source-mode .count-btn { transition:background-color 160ms ease,color 160ms ease,border-color 160ms ease; }
-  body:not([data-motion="off"]) .settings-tab { transition:background-color 160ms ease,color 160ms ease,border-color 160ms ease; }
-  @keyframes fluid-result { from { opacity:.5; translate:0 4px; } to { opacity:1; translate:0 0; } }
-  @keyframes fluid-fade { from { opacity:.55; } to { opacity:1; } }
-  @keyframes fluid-dialog { from { opacity:0; scale:.985; } to { opacity:1; scale:1; } }
+  body:not([data-motion="off"]) .source-mode .count-btn { transition:background-color 200ms cubic-bezier(.22,1,.36,1),color 200ms cubic-bezier(.22,1,.36,1),border-color 200ms cubic-bezier(.22,1,.36,1); }
+  body:not([data-motion="off"]) .settings-tab { transition:background-color 200ms cubic-bezier(.22,1,.36,1),color 200ms cubic-bezier(.22,1,.36,1),border-color 200ms cubic-bezier(.22,1,.36,1); }
+  @keyframes fluid-result { from { opacity:.65; translate:0 5px; } to { opacity:1; translate:0 0; } }
+  @keyframes fluid-fade { from { opacity:.75; } to { opacity:1; } }
+  @keyframes fluid-dialog { from { opacity:0; scale:.99; } to { opacity:1; scale:1; } }
   @keyframes fluid-check { from { opacity:.5; scale:.85; } to { opacity:1; scale:1; } }
   @keyframes fluid-copy { from { box-shadow:0 0 0 3px color-mix(in srgb,var(--success) 35%,transparent); } to { box-shadow:0 0 0 0 transparent; } }
 }
@@ -71,7 +85,7 @@ body[data-motion="performance"].generation-active #generateBtn::after { display:
   .source-mode::before { content:""; position:absolute; z-index:-1; inset:3px auto 3px 3px; width:calc(50% - 4.5px); border-radius:9px; background:var(--ui-control-hover); border:1px solid var(--ui-selection); box-sizing:border-box; pointer-events:none; }
   .source-mode:has(#linkContentMode[aria-pressed="true"])::before { translate:calc(100% + 3px) 0; }
   .source-mode .count-btn.active { background:transparent!important; color:var(--text)!important; border-color:transparent!important; box-shadow:none!important; }
-  @media(prefers-reduced-motion:no-preference) { body:is([data-motion="full"],[data-motion="gentle"]) .source-mode::before { transition:translate 160ms cubic-bezier(.2,.8,.2,1); } }
+  @media(prefers-reduced-motion:no-preference) { body:is([data-motion="full"],[data-motion="gentle"]) .source-mode::before { transition:translate 230ms cubic-bezier(.22,1,.36,1); } }
 }
 /* Keep the small results toolbar steady when requests begin/end. */
 @media(min-width:1250px) { .fluid-request { display:inline; visibility:hidden; min-width:65px; } body.generation-active .fluid-request { visibility:visible; } }
