@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="workbench-fluid.css?v=5" />
     <link rel="stylesheet" href="copilot.css?v=1" />
     <link rel="stylesheet" href="adaptive-sidebar.css?v=4" />
-  <link rel="stylesheet" href="discover.css?v=3">
+  <link rel="stylesheet" href="discover.css?v=4">
   <link rel="preload" href="assets/fonts/Inter-400Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="typography.css?v=1">
 </head>
@@ -256,7 +256,9 @@
       <div id="breakroomHome">
         <section id="breakroomRoot" class="breakroom" aria-label="Discover, Copilot and Notes">
           <div class="dx-tabs" role="group" aria-label="Panel">
-            <button data-view="Discover">Discover</button><button data-view="Copilot">Copilot</button><button data-view="Notes">Notes</button>
+            <button type="button" data-view="Discover" aria-controls="dxDiscover" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg><span>Discover</span></button>
+            <button type="button" data-view="Copilot" aria-controls="dxCopilot" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/></svg><span>Copilot</span></button>
+            <button type="button" data-view="Notes" aria-controls="dxNotes" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>Notes</span></button>
             <button id="breakExpand" title="Expand panel" aria-label="Expand panel">⛶</button>
           </div>
           <div id="dxBody">
