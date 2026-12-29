@@ -1044,3 +1044,20 @@ test("sidebar reserves its width, ignores hover and restores the saved mode",()=
   get("sidebarReveal").click();
   assert.equal(get("body").dataset.sidebar,"compact");
 });
+
+
+test("IST dual clocks display the same instant and handle midnight and noon",()=>{
+  const s=setup(),n=s.nodes;
+  for(const [iso,expected24,expected12] of [
+    ["2026-12-28T18:30:00Z","00:00:00",/12:00:00\s*am/i],
+    ["2026-12-29T06:30:00Z","12:00:00",/12:00:00\s*pm/i],
+    ["2026-12-29T08:45:09Z","14:15:09",/02:15:09\s*pm/i]
+  ]){
+    s.eval("updateClock(new Date("+JSON.stringify(iso)+"))");
+    assert.equal(n.clockTime24.textContent,expected24);
+    assert.equal(n.clockTime24.attrs.datetime,expected24);
+    assert.match(n.clockTime.textContent,expected12);
+    assert.match(n.clockDate.textContent,/29 Dec,? 2026 IST/);
+  }
+  assert.equal(s.requests.length,0);
+});

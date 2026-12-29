@@ -69,46 +69,40 @@
 @media(max-width:999px){#dxFeed,#dxCopilot,#dxMemo{height:310px}}
 @media(prefers-reduced-motion:reduce){#breakroomRoot *{transition:none!important}}
 
-/* Discover switcher: equal-width navigation, independent expand control. */
+/* Slim editorial navigation: text-first, no filled pills or stacked icons. */
 #breakroomRoot .dx-tabs{
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 28px;
-  align-items:stretch;gap:3px;padding:3px 0 5px;
-  background:var(--solid-panel);border-radius:0;
-  border-bottom:1px solid var(--ui-stroke);
+  display:grid;grid-template-columns:1.15fr 1fr .82fr 25px;
+  align-items:center;gap:2px;padding:0 0 2px;
+  background:transparent;border-radius:0;border-bottom:1px solid var(--ui-stroke);
 }
 #breakroomRoot .dx-tabs button[data-view]{
-  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:4px;min-width:0;min-height:46px;padding:5px 1px 7px;
-  border:1px solid transparent;border-radius:9px;
-  font-size:11px;font-weight:650;line-height:1.15;letter-spacing:-.025em;
-  color:var(--ui-muted);background:transparent;box-shadow:none;white-space:nowrap;
-}
-#breakroomRoot .dx-tabs button[data-view] svg{
-  width:17px;height:17px;flex:none;fill:none;stroke:currentColor;
-  stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+  position:relative;display:flex;align-items:center;justify-content:center;
+  min-width:0;min-height:35px;padding:5px 1px 8px;
+  border:0;border-radius:5px;box-shadow:none;
+  font-size:11px;font-weight:600;line-height:1.2;letter-spacing:-.025em;
+  color:var(--ui-muted);background:transparent;white-space:nowrap;
 }
 #breakroomRoot .dx-tabs button[data-view]::after{
-  content:"";position:absolute;bottom:2px;left:calc(50% - 9px);width:18px;height:2px;
-  border-radius:2px;background:var(--ui-selection);opacity:0;transform:scaleX(.5);
+  content:"";position:absolute;bottom:0;left:14%;right:14%;height:2px;
+  border-radius:2px;background:var(--ui-selection);opacity:0;transform:scaleX(.45);
 }
 #breakroomRoot .dx-tabs button[data-view]:hover{
-  color:var(--text);background:color-mix(in srgb,var(--text) 6%,transparent);box-shadow:none;
+  color:var(--text);background:color-mix(in srgb,var(--text) 5%,transparent);box-shadow:none;
 }
 #breakroomRoot .dx-tabs button[data-view][aria-pressed="true"]{
-  color:var(--text);background:color-mix(in srgb,var(--ui-selection) 14%,transparent);
-  border-color:color-mix(in srgb,var(--ui-selection) 28%,transparent);
+  color:var(--text);background:transparent;font-weight:650;
 }
 #breakroomRoot .dx-tabs button[data-view][aria-pressed="true"]::after{opacity:1;transform:scaleX(1)}
 #breakroomRoot .dx-tabs #breakExpand{
-  align-self:center;width:28px;height:30px;min-height:30px;padding:0;
+  justify-self:end;width:25px;height:29px;min-height:29px;padding:0;
   font-size:16px;color:var(--ui-muted);background:transparent;border-color:transparent;box-shadow:none;
 }
 #breakroomRoot .dx-tabs #breakExpand:hover{color:var(--text);background:var(--ui-control-hover)}
 #breakroomRoot .dx-tabs button:focus-visible{outline:2px solid var(--ui-selection);outline-offset:1px}
-#breakroomDialog #breakroomRoot .dx-tabs button[data-view]{flex-direction:row;gap:8px;font-size:13px;min-height:42px}
+#breakroomDialog #breakroomRoot .dx-tabs button[data-view]{font-size:14px;min-height:40px}
 @media(prefers-reduced-motion:no-preference){
   body:is([data-motion="full"],[data-motion="gentle"]) #breakroomRoot .dx-tabs button{
-    transition:background-color 210ms cubic-bezier(.22,1,.36,1),color 210ms ease,border-color 210ms ease,scale 180ms cubic-bezier(.22,1,.36,1);
+    transition:background-color 200ms cubic-bezier(.22,1,.36,1),color 200ms ease,scale 180ms cubic-bezier(.22,1,.36,1);
   }
   body:is([data-motion="full"],[data-motion="gentle"]) #breakroomRoot .dx-tabs button[data-view]::after{
     transition:opacity 180ms ease,transform 220ms cubic-bezier(.22,1,.36,1);

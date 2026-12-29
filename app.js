@@ -79,6 +79,7 @@ const els = {
   historyClearBtn: document.getElementById("historyClearBtn"),
 
   clockTime: document.getElementById("clockTime"),
+  clockTime24: document.getElementById("clockTime24"),
   clockDate: document.getElementById("clockDate"),
 
   timerCard: document.getElementById("timerCard"),
@@ -1845,27 +1846,21 @@ document.addEventListener("keydown",handleWorkbenchShortcut);
 
 /* ---------------- IST Clock ---------------- */
 
-function updateClock() {
-  const now = new Date();
-
-  const time = new Intl.DateTimeFormat("en-IN", {
-    timeZone: "Asia/Kolkata",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: true
-  }).format(now);
-
-  const date = new Intl.DateTimeFormat("en-IN", {
-    timeZone: "Asia/Kolkata",
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-    year: "numeric"
-  }).format(now);
-
-  els.clockTime.textContent = time;
-  els.clockDate.textContent = `${date} IST`;
+const clock12Formatter = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true
+});
+const clock24Formatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+});
+const clockDateFormatter = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata", weekday: "short", day: "2-digit", month: "short", year: "numeric"
+});
+function updateClock(now = new Date()) {
+  els.clockTime.textContent = clock12Formatter.format(now);
+  const time24 = clock24Formatter.format(now);
+  els.clockTime24.textContent = time24;
+  els.clockTime24.setAttribute("datetime", time24);
+  els.clockDate.textContent = `${clockDateFormatter.format(now)} IST`;
   const today = getTodayKey();
   if (stats.date && stats.date !== today) { stats.date = today; stats.today = 0; saveStats(); renderDashboard(); }
 
