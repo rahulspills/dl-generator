@@ -10,7 +10,7 @@ let trail=[],cursor=-1,last="",page=0,lastFetch=0,lastExtra=0,cacheTime=Number(r
 const maxSeen=8000;
 function mark(c){const k=C.id(c);seen.delete(k);seen.add(k);if(seen.size>maxSeen)seen=new Set([...seen].slice(-maxSeen));write("dxSeen3",[...seen])}
 function topics(){return filter.value==="For you"?C.topics:[filter.value]}
-function unused(t){return pool.filter(c=>c.topic===t&&C.available(c,seen))}
+function unused(t){const cards=pool.filter(c=>c.topic===t&&C.available(c,seen)&&C.recentNews(c));return C.newsTopics.includes(t)?cards.sort((a,b)=>b.publishedAt-a.publishedAt):cards}
 function pickNext(){
  if(filter.value==="Saved")return saved.find(c=>!trail.some(x=>C.id(x)===C.id(c)));
  const opts=topics().filter(t=>["Numbers","Geography"].includes(t)||unused(t).length);
@@ -22,7 +22,7 @@ function pickNext(){
 function link(parent,label,url){const valid=C.approvedUrl(url);if(!valid)return;const a=node("a",label);a.href=valid;a.target="_blank";a.rel="noopener noreferrer";parent.append(a)}
 function draw(c){
  feed.replaceChildren();feed.scrollTop=0;
- if(!c){feed.append(node("p",filter.value==="Saved"?"Save a card with ♡ to revisit it here.":busy?"Finding more discoveries…":"No unseen cards here yet. Try another topic or load more."));controls();return}
+ if(!c){feed.append(node("p",filter.value==="Saved"?"Save a card with ♡ to revisit it here.":busy?"Finding more discoveries…":C.newsTopics.includes(filter.value)?"No new headlines available. Load more later.":"No unseen cards here yet. Try another topic or load more."));controls();return}
  const el=node("article");el.className="dx-card";el.dataset.topic=c.topic;el.append(node("small",c.topic));
  const src=C.approvedUrl(c.image,true);
  if(src){const img=node("img");img.className="dx-photo";img.alt=c.title;img.src=src;img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();el.append(img)}
@@ -35,6 +35,7 @@ function draw(c){
  }
  const footer=node("div");footer.className="dx-meta";
  link(footer,(c.source||"Source")+" ↗",c.url);
+ if(C.newsTopics.includes(c.topic)&&Number.isFinite(c.publishedAt))footer.append(node("small",new Intl.DateTimeFormat("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZone:"Asia/Kolkata"}).format(c.publishedAt)+" IST"));
  if(c.credit)footer.append(node("small",c.credit));
  if(["Trivia","History","Knowledge"].includes(c.topic)){const a=node("a","CC BY-SA 4.0");a.href="https://creativecommons.org/licenses/by-sa/4.0/";a.target="_blank";a.rel="noopener noreferrer";footer.append(a)}
  if(footer.childNodes.length)el.append(footer);
@@ -46,7 +47,7 @@ function controls(){
  const b=$("dxSave"),yes=current&&saved.some(c=>C.id(c)===C.id(current));
  b.disabled=!current;b.textContent=yes?"♥":"♡";b.title=yes?"Remove bookmark":"Save card";b.setAttribute("aria-label",b.title);
  $("dxPrev").disabled=cursor<=0;$("dxNext").disabled=busy&&!current;
- $("dxNext").textContent=filter.value==="Saved"?"Next saved":current?"✦ Surprise me":"Load more";
+ $("dxNext").textContent=filter.value==="Saved"?"Next saved":current?(C.newsTopics.includes(filter.value)?"Next headline":"✦ Surprise me"):"Load more";
 }
 function show(c){current=c;draw(c);if(c&&filter.value!=="Saved")mark(c)}
 function add(c){if(!c)return false;trail.push(c);if(trail.length>80)trail.shift();cursor=trail.length-1;show(c);return true}
@@ -91,9 +92,11 @@ async function refresh(extra=false){
   const data=await res.json();if(!res.ok||!Array.isArray(data.cards))throw Error();
   const incoming=C.merge(data.cards);sourceStates=data.states||{};
   // Keep older usable cards, even if a source fails. Preserve unseen cards first.
-  pool=C.merge(incoming,pool).sort((a,b)=>Number(!C.available(a,seen))-Number(!C.available(b,seen))).slice(0,1600);
+  pool=C.merge(incoming,pool).filter(c=>C.recentNews(c)).sort((a,b)=>Number(!C.available(a,seen))-Number(!C.available(b,seen))).slice(0,1600);
   cacheTime=Date.now();write("dxCache",{cards:pool,time:cacheTime});
-  status(incoming.length?(Object.values(sourceStates).includes("stale")?"Some sources delayed":"Updated"):"Offline mix");
+  const newsKeys=filter.value==="Telugu Movies"?["telugu"]:filter.value==="Cricket"?["cricket","cricketBbc"]:null;
+  const states=newsKeys?newsKeys.map(key=>sourceStates[key]):Object.values(sourceStates);
+  status(incoming.length?(states.includes("stale")?"Some sources delayed":"Updated"):"Offline mix");
   if(!current&&filter.value!=="Saved")reset();
   return !!incoming.length;
  }catch{cacheTime=Date.now()-780000;status(pool.length?"Cached · feed delayed":"Offline mix");return false}
