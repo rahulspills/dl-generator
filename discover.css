@@ -39,3 +39,32 @@
 #breakroomDialog .dx-card p{font-size:16px}
 #breakroomDialog .br-timer-shell{display:block}
 @media(max-width:999px){#dxFeed,#dxCopilot,#dxMemo{height:310px}}
+/* Discover 3: one card at a time, flexible viewport, pinned controls. */
+#dxFeed,#dxCopilot,#dxMemo{height:clamp(120px,calc(100dvh - 355px),490px);scroll-snap-type:none}
+#dxFeed{overscroll-behavior:contain;outline-offset:-2px}
+#dxFeed:focus-visible{outline:2px solid var(--ui-selection)}
+.dx-card{min-height:0;gap:9px;padding:12px;border-radius:11px}
+.dx-card .dx-meta{margin-top:3px;align-items:flex-start;justify-content:flex-start}
+.dx-card .dx-meta small{flex-basis:100%;overflow-wrap:anywhere}
+.dx-card .dx-row{margin-top:4px}
+.dx-photo{display:block;width:100%;aspect-ratio:16/10;max-height:210px;object-fit:cover;border-radius:9px;background:var(--ui-control)}
+#dxBody #dxPrev{font-size:19px;line-height:1;min-width:29px}
+#dxBody button:disabled{opacity:.5;cursor:default}
+#dxBody .dx-choices button{min-height:40px;overflow-wrap:anywhere}
+.dx-card[data-topic=Nature]{--accent:#29ad86}
+.dx-card[data-topic=Knowledge]{--accent:#cfb25e}
+#breakroomDialog #breakroomRoot{max-width:680px}
+#breakroomDialog .dx-card{padding:18px;gap:12px;justify-content:flex-start}
+#breakroomDialog .dx-photo{max-height:26dvh;aspect-ratio:16/9;object-fit:contain}
+@media(min-width:1221px) and (min-height:600px){
+ .work-hub>.hub-scroll{overflow:hidden;display:flex;flex-direction:column}
+ .work-hub .hub-scroll>#breakroomHome{min-height:0;flex:1;display:flex;flex-direction:column}
+ .work-hub #breakroomRoot{min-height:0;flex:1}
+ .work-hub #dxBody{min-height:0;flex:1;display:flex;flex-direction:column}
+ .work-hub #dxDiscover:not([hidden]),.work-hub #dxNotes:not([hidden]){display:flex;flex-direction:column;min-height:0;flex:1}
+ .work-hub :is(#dxFeed,#dxMemo,#dxCopilot){height:auto;min-height:0;flex:1;overflow:auto}
+ .work-hub .br-timer-shell{flex:none}
+ .work-hub .br-timer-shell .timer-card[open]{max-height:30dvh;overflow:auto}
+}
+@media(max-width:999px){#dxFeed,#dxCopilot,#dxMemo{height:310px}}
+@media(prefers-reduced-motion:reduce){#breakroomRoot *{transition:none!important}}

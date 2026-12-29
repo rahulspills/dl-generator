@@ -1,136 +1,111 @@
 (()=>{
 "use strict";
-const $=id=>document.getElementById(id),feed=$("dxFeed"),filter=$("dxFilter"),dialog=$("breakroomDialog"),root=$("breakroomRoot");
-const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
+const C=window.DiscoverCore,$=id=>document.getElementById(id),feed=$("dxFeed"),filter=$("dxFilter"),dialog=$("breakroomDialog"),root=$("breakroomRoot");
+const read=(key,fallback)=>{try{const v=JSON.parse(localStorage.getItem(key));return v!=null&&typeof v===typeof fallback&&Array.isArray(v)===Array.isArray(fallback)?v:fallback}catch{return fallback}};
 function write(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}}
-const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el};
-const pick=a=>a[Math.floor(Math.random()*a.length)];
-const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-const key=c=>[c.topic,c.title,c.topic==="History"?c.body:""].join("|").toLowerCase();
-let seen=read("dxSeen",[]),saved=read("dxSaved",[]),scores=read("dxTaste",{}),pool=[],last="",view="",busy=false,current,reviewId;
-const names=new Intl.DisplayNames(["en"],{type:"region"});
-const codes="IN JP CA US AU AT BE BR CN DE DK ES FI FR GB GR IE IT MX NL NO NZ PT PL SE CH ZA KR SG VN MY TH TR AE BD LK NP ID PH CL CO AR PE EG KE NG MA IS CZ HU RO HR UA IL JO QA SA OM BH KW PK BT MV MM KH LA MN KZ UZ GE AM ET GH TN UG TZ RW MG ZM CM SN NA BW FJ CU JM CR PA EC VE UY BO PY DO MT CY LV LT EE RS SK SI BG LU AL".split(" ");
-function local(topic){
-  if(topic==="Geography"){
-    const choices=shuffle(codes).slice(0,4),code=choices[0];
-    const flag=String.fromCodePoint(...[...code].map(x=>127397+x.charCodeAt(0)));
-    return {topic,title:"Which country flies this flag?",flag,answer:names.of(code),choices:choices.map(x=>names.of(x)),body:code};
-  }
-  const a=12+Math.floor(Math.random()*78),b=2+Math.floor(Math.random()*11),n=a*b;
-  return {topic:"Numbers",title:a+" × "+b+" = ?",answer:String(n),choices:[n,n+a,n-b,n+b].map(String)};
+const node=(tag,text="")=>{const el=document.createElement(tag);el.textContent=text;return el};
+const status=text=>{$("dxStatus").textContent=text};
+let seen=new Set(read("dxSeen3",read("dxSeen",[]).slice().reverse()).filter(x=>typeof x==="string")),saved=C.merge(read("dxSaved",[])),scores=read("dxTaste",{}),pool=C.merge(read("dxCache",{}).cards||[]),view="",busy=false,current,reviewId;
+let trail=[],cursor=-1,last="",page=0,lastFetch=0,lastExtra=0,cacheTime=Number(read("dxCache",{}).time)||0,sourceStates={};
+const maxSeen=8000;
+function mark(c){const k=C.id(c);seen.delete(k);seen.add(k);if(seen.size>maxSeen)seen=new Set([...seen].slice(-maxSeen));write("dxSeen3",[...seen])}
+function topics(){return filter.value==="For you"?C.topics:[filter.value]}
+function unused(t){return pool.filter(c=>c.topic===t&&C.available(c,seen))}
+function pickNext(){
+ if(filter.value==="Saved")return saved.find(c=>!trail.some(x=>C.id(x)===C.id(c)));
+ const opts=topics().filter(t=>["Numbers","Geography"].includes(t)||unused(t).length);
+ const weights=t=>Math.max(1,Math.min(7,4+(Number(scores[t])||0)));
+ const weighted=opts.flatMap(t=>Array(weights(t)).fill(t));
+ const ordered=[...new Set(C.shuffle(weighted))].sort((a,b)=>(a===last?1:0)-(b===last?1:0));
+ for(const t of ordered){const c=["Geography","Numbers"].includes(t)?C.local(t,seen):unused(t)[0];if(c){last=t;return c}}
 }
-const id=c=>key(c)+(c.flag||"");
-function take(){
-  const choice=filter.value;
-  if(choice==="Saved")return saved.find(c=>!shown.has(id(c)));
-  const topics=choice==="For you"?["Geography","Numbers","Trivia","History","Technology","Space"]:[choice];
-  const options=topics.filter(t=>["Numbers","Geography"].includes(t)||pool.some(c=>c.topic===t&&!seen.includes(id(c))));
-  const rotate=options.length>1?options.filter(t=>t!==last):options;
-  while(rotate.length){
-    const t=pick(rotate.flatMap(t=>Array(4+(scores[t]||0)).fill(t)));
-    for(let i=0;i<25;i++){
-      const c=["Numbers","Geography"].includes(t)?local(t):pool.find(c=>c.topic===t&&!seen.includes(id(c)));
-      if(c&&!seen.includes(id(c))){last=t;return c}
-    }
-    rotate.splice(rotate.indexOf(t),1);
-  }
+function link(parent,label,url){const valid=C.approvedUrl(url);if(!valid)return;const a=node("a",label);a.href=valid;a.target="_blank";a.rel="noopener noreferrer";parent.append(a)}
+function draw(c){
+ feed.replaceChildren();feed.scrollTop=0;
+ if(!c){feed.append(node("p",filter.value==="Saved"?"Save a card with ♡ to revisit it here.":busy?"Finding more discoveries…":"No unseen cards here yet. Try another topic or load more."));controls();return}
+ const el=node("article");el.className="dx-card";el.dataset.topic=c.topic;el.append(node("small",c.topic));
+ const src=C.approvedUrl(c.image,true);
+ if(src){const img=node("img");img.className="dx-photo";img.alt=c.title;img.src=src;img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();el.append(img)}
+ if(c.flag){const flag=node("div",c.flag);flag.className="dx-flag";el.append(flag)}
+ el.append(node("h3",c.title));if(c.body&&!c.flag)el.append(node("p",c.body));
+ if(c.choices){
+  const answers=node("div");answers.className="dx-choices";const note=node("p");note.setAttribute("role","status");
+  for(const option of C.shuffle(c.choices)){const b=node("button",option);answers.append(b);b.onclick=()=>{for(const item of answers.children){item.disabled=true;if(item.textContent===c.answer)item.classList.add("dx-correct")}note.textContent=option===c.answer?"Correct!":"Answer · "+c.answer;}}
+  el.append(answers,note)
+ }
+ const footer=node("div");footer.className="dx-meta";
+ link(footer,(c.source||"Source")+" ↗",c.url);
+ if(c.credit)footer.append(node("small",c.credit));
+ if(["Trivia","History","Knowledge"].includes(c.topic)){const a=node("a","CC BY-SA 4.0");a.href="https://creativecommons.org/licenses/by-sa/4.0/";a.target="_blank";a.rel="noopener noreferrer";footer.append(a)}
+ if(footer.childNodes.length)el.append(footer);
+ const rate=node("div");rate.className="dx-row";
+ for(const [label,delta] of [["More like this",1],["Less",-1]]){const b=node("button",label);rate.append(b);b.onclick=()=>{scores[c.topic]=Math.max(-3,Math.min(3,(Number(scores[c.topic])||0)+delta));write("dxTaste",scores);rate.replaceChildren(node("small","Preference updated"))}}
+ el.append(rate);feed.append(el);controls()
 }
-function link(parent,label,url){
-  const a=node("a",label);a.href=url;a.target="_blank";a.rel="noopener noreferrer";parent.append(a);
+function controls(){
+ const b=$("dxSave"),yes=current&&saved.some(c=>C.id(c)===C.id(current));
+ b.disabled=!current;b.textContent=yes?"♥":"♡";b.title=yes?"Remove bookmark":"Save card";b.setAttribute("aria-label",b.title);
+ $("dxPrev").disabled=cursor<=0;$("dxNext").disabled=busy&&!current;
+ $("dxNext").textContent=filter.value==="Saved"?"Next saved":current?"✦ Surprise me":"Load more";
 }
-function card(c){
-  const el=node("article","");el.className="dx-card";el.dataset.topic=c.topic;
-  const label=node("small",c.topic);el.append(label);
-  if(c.flag){const flag=node("div",c.flag);flag.className="dx-flag";el.append(flag)}
-  el.append(node("h3",c.title));
-  if(c.body&&!c.flag)el.append(node("p",c.body));
-  if(c.choices){
-    const answers=node("div","");answers.className="dx-choices";
-    const note=node("p","");note.setAttribute("role","status");
-    for(const option of shuffle(c.choices)){
-      const b=node("button",option);answers.append(b);
-      b.onclick=()=>{for(const item of answers.children){item.disabled=true;if(item.textContent===c.answer)item.classList.add("dx-correct")}
-        note.textContent=option===c.answer?"Correct!":"Answer · "+c.answer};
-    }
-    el.append(answers,note);
-  }
-  const footer=node("div","");footer.className="dx-meta";
-  if(/^https:\/\/(images\.nasa\.gov|news\.ycombinator\.com|en\.wikipedia\.org|opentdb\.com)\//.test(c.url)){
-    link(footer,c.source+" ↗",c.url);
-    if(["Trivia","History"].includes(c.topic))link(footer,"CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0/");
-  }
-  const rate=node("div","");rate.className="dx-row";
-  for(const [label,delta] of [["More like this",1],["Less",-1]]){
-    const b=node("button",label);rate.append(b);
-    b.onclick=()=>{scores[c.topic]=Math.max(-3,Math.min(4,(scores[c.topic]||0)+delta));write("dxTaste",scores);rate.replaceChildren(node("small","Preference updated"))};
-  }
-  el.append(footer,rate);return el;
+function show(c){current=c;draw(c);if(c&&filter.value!=="Saved")mark(c)}
+function add(c){if(!c)return false;trail.push(c);if(trail.length>80)trail.shift();cursor=trail.length-1;show(c);return true}
+function reset(){trail=[];cursor=-1;current=null;if(!add(pickNext()))draw(null)}
+function prev(){if(cursor>0)show(trail[--cursor])}
+async function next(){
+ if(cursor<trail.length-1){show(trail[++cursor]);return}
+ if(add(pickNext())){if(filter.value==="For you"&&pool.filter(c=>C.available(c,seen)).length<15)refresh(true);return}
+ if(filter.value==="Saved"){status("End of saved cards");return}
+ if(busy)return;
+ const before=current;await refresh(true);if(current!==before)return;if(!add(pickNext())){status("No more unseen cards in this batch");controls()}
 }
-let shown=new Set(),cards=[];
-function activate(i){
-  const c=cards[i];if(!c||current===c)return;
-  current=c;seen=[id(c),...seen.filter(k=>k!==id(c))].slice(0,600);write("dxSeen",seen);
-  saveLabel();
-}
-function saveLabel(){
-  const b=$("dxSave"),yes=current&&saved.some(c=>id(c)===id(current));
-  b.disabled=!current;b.textContent=yes?"♥":"♡";b.title=yes?"Remove bookmark":"Save card";b.setAttribute("aria-label",b.title);
-}
-function append(){
-  const c=take();if(!c)return false;
-  shown.add(id(c));cards.push(c);feed.append(card(c));activate(cards.length-1);
-  if(cards.length>24){const first=feed.firstElementChild;const height=first.offsetHeight;first.remove();cards.shift();feed.scrollTop-=height}
-  return true;
-}
-function reset(){
-  cards=[];shown.clear();current=null;feed.replaceChildren();feed.scrollTop=0;
-  if(!append()){
-    feed.append(node("p",filter.value==="Saved"?"Tap ♡ on a card to save it here.":busy?"Finding stories…":"No fresh cards here yet. Try For you."));
-    saveLabel();
-  }
-}
-function next(){
-  if(!current){reset();return}
-  const i=cards.indexOf(current);
-  if(i>=0&&i<cards.length-1)activate(i+1);
-  else if(!append()){if(filter.value==="Saved"&&saved.length)reset();else $("dxStatus").textContent="End of batch";return}
-  const el=feed.children[cards.indexOf(current)];feed.scrollTop=el.offsetTop;
-}
-feed.onscroll=()=>{let i=0;while(i+1<cards.length&&feed.children[i+1].offsetTop<=feed.scrollTop+feed.clientHeight*.45)i++;activate(i)};
 let lock=0;
-feed.onwheel=e=>{
-  if(e.deltaY<=0||feed.scrollTop+feed.clientHeight<feed.scrollHeight-2||!current)return;
-  e.preventDefault();if(Date.now()>lock){lock=Date.now()+800;next()}
-};
-let startY;
-feed.ontouchstart=e=>{startY=feed.scrollTop+feed.clientHeight>=feed.scrollHeight-2?e.touches[0].clientY:null};
-feed.ontouchend=e=>{if(startY!=null&&startY-e.changedTouches[0].clientY>55&&current)next()};
-$("dxNext").onclick=next;filter.onchange=reset;
+feed.addEventListener("wheel",e=>{if(!current||e.ctrlKey)return;
+ const down=e.deltaY>0,edge=down?feed.scrollTop+feed.clientHeight>=feed.scrollHeight-3:feed.scrollTop<=1;
+ if(!edge||Math.abs(e.deltaY)<12)return;
+ if(down||cursor>0){e.preventDefault();if(Date.now()>lock){lock=Date.now()+750;down?next():prev()}}
+},{passive:false});
+let touch;
+feed.addEventListener("touchstart",e=>{touch={y:e.touches[0].clientY,top:feed.scrollTop<=1,bottom:feed.scrollTop+feed.clientHeight>=feed.scrollHeight-3}},{passive:true});
+feed.addEventListener("touchend",e=>{if(!touch)return;const d=touch.y-e.changedTouches[0].clientY;if(d>60&&touch.bottom)next();if(d< -60&&touch.top)prev();touch=null},{passive:true});
+feed.addEventListener("keydown",e=>{if(e.target!==feed)return;const down=["ArrowDown","PageDown","ArrowRight"].includes(e.key),up=["ArrowUp","PageUp","ArrowLeft"].includes(e.key);if(!down&&!up)return;
+ if(e.key==="ArrowRight"||e.key==="ArrowLeft"||(down?feed.scrollTop+feed.clientHeight>=feed.scrollHeight-3:feed.scrollTop<=1)){e.preventDefault();down?next():prev()}
+});
+$("dxPrev").onclick=prev;$("dxNext").onclick=next;filter.onchange=()=>{status("");reset();if(!current&&filter.value!=="Saved")refresh(true)};
 $("dxSave").onclick=()=>{
-  if(!current)return;
-  const rest=saved.filter(c=>id(c)!==id(current));
-  if(rest.length===saved.length)rest.unshift(current);
-  if(!write("dxSaved",rest)){$("dxStatus").textContent="Storage full";return}
-  saved=rest;if(filter.value==="Saved")reset();else saveLabel();
+ if(!current)return;const rest=saved.filter(c=>C.id(c)!==C.id(current));
+ if(rest.length===saved.length)rest.unshift(current);
+ if(!write("dxSaved",rest)){status("Storage full");return}saved=rest;
+ if(filter.value==="Saved")reset();else controls()
 };
-let cache=read("dxCache",{}),retryAt=0;
-pool=shuffle(cache.cards||[]);
-async function refresh(){
-  if(busy||document.hidden||view!=="Discover"||!root.getClientRects().length||Date.now()<retryAt)return;
-  if(Date.now()-cache.time<900000){$("dxStatus").textContent="Cached";return}
-  busy=true;$("dxStatus").textContent="Updating…";
-  try{
-    const res=await fetch("/api/discover",{signal:AbortSignal.timeout(8000)});
-    const data=await res.json();if(!res.ok||!data.cards?.length)throw Error();
-    pool=shuffle(data.cards);cache={cards:pool,time:Date.now()};write("dxCache",cache);
-    $("dxStatus").textContent="Updated";
-  }catch{retryAt=Date.now()+120000;$("dxStatus").textContent=pool.length?"Cached":"Offline mix"}
-  finally{busy=false;if(!current)reset()}
+async function refresh(extra=false){
+ if(busy||document.hidden||view!=="Discover"||["Saved","Geography","Numbers"].includes(filter.value)||!root.getClientRects().length)return false;
+ const now=Date.now();
+ if(extra&&now-lastExtra<60000){status("Try loading again in a moment");return false}
+ if(!extra&&now-cacheTime<900000){if(!lastFetch)status("Cached");return false}
+ if(now-lastFetch<5000)return false;
+ if(extra){lastExtra=now;page=(page+1)%8}else page=0;
+ lastFetch=now;busy=true;status("Updating…");controls();
+ try{
+  const res=await fetch("/api/discover?page="+page,{signal:AbortSignal.timeout(8500)});
+  const data=await res.json();if(!res.ok||!Array.isArray(data.cards))throw Error();
+  const incoming=C.merge(data.cards);sourceStates=data.states||{};
+  // Keep older usable cards, even if a source fails. Preserve unseen cards first.
+  pool=C.merge(incoming,pool).sort((a,b)=>Number(!C.available(a,seen))-Number(!C.available(b,seen))).slice(0,1600);
+  cacheTime=Date.now();write("dxCache",{cards:pool,time:cacheTime});
+  status(incoming.length?(Object.values(sourceStates).includes("stale")?"Some sources delayed":"Updated"):"Offline mix");
+  if(!current&&filter.value!=="Saved")reset();
+  return !!incoming.length;
+ }catch{cacheTime=Date.now()-780000;status(pool.length?"Cached · feed delayed":"Offline mix");return false}
+ finally{busy=false;controls();if(!current&&filter.value!=="Saved")reset()}
 }
-setInterval(refresh,60000);document.addEventListener("visibilitychange",refresh);
+setInterval(refresh,60000);document.addEventListener("visibilitychange",()=>refresh());
 const memo=$("dxMemo");memo.value=read("dxNotes","");
 $("dxStorage").textContent="Private to this browser";
 memo.oninput=()=>{$("dxStorage").textContent=write("dxNotes",memo.value)?"Saved on this device":"Unable to save on this device"};
+$("dxExport").onclick=()=>{const url=URL.createObjectURL(new Blob([memo.value],{type:"text/plain;charset=utf-8"}));const a=node("a");a.href=url;a.download="DL-Notes.txt";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$("dxImport").onclick=()=>$("dxFile").click();
+$("dxFile").onchange=async()=>{const input=$("dxFile"),file=input.files[0];if(!file)return;try{if(file.size>80000)throw Error();const text=await file.text(),joined=[memo.value,text].filter(Boolean).join("\n\n");if(joined.length>20000){$("dxStorage").textContent="Import exceeds 20,000 characters";return}memo.value=joined;memo.oninput()}catch{$("dxStorage").textContent="Could not import notes"}finally{input.value=""}};
 const bridge=window.DLCopilotBridge;
 function review(){
   const ids=bridge.ids(),box=$("dxReview");box.replaceChildren();

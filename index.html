@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="workbench-fluid.css?v=4" />
     <link rel="stylesheet" href="copilot.css?v=1" />
     <link rel="stylesheet" href="adaptive-sidebar.css?v=3" />
-  <link rel="stylesheet" href="discover.css?v=1">
+  <link rel="stylesheet" href="discover.css?v=3">
 </head>
 
 <body>
@@ -259,12 +259,12 @@
           </div>
           <div id="dxBody">
             <section id="dxDiscover">
-              <div class="dx-row"><select id="dxFilter" aria-label="Choose a topic"><option>For you</option><option>Saved</option><option>Space</option><option>Technology</option><option>Trivia</option><option>History</option><option>Geography</option><option>Numbers</option></select><span id="dxStatus"></span></div>
+              <div class="dx-row"><select id="dxFilter" aria-label="Choose a topic"><option>For you</option><option>Saved</option><option>Space</option><option>Nature</option><option>Knowledge</option><option>Technology</option><option>Trivia</option><option>History</option><option>Geography</option><option>Numbers</option></select><span id="dxStatus" role="status" aria-live="polite"></span></div>
               <div id="dxFeed" tabindex="0" aria-label="Discovery cards"></div>
-              <div class="dx-row"><button id="dxNext">✦ Surprise me</button><button id="dxSave" aria-label="Save card" title="Save card">♡</button></div>
+              <div class="dx-row"><button id="dxPrev" aria-label="Previous card" title="Previous card">‹</button><button id="dxNext">✦ Surprise me</button><button id="dxSave" aria-label="Save card" title="Save card">♡</button></div>
             </section>
             <section id="dxCopilot" hidden><div id="dxReview"></div><button id="dxAsk">Open Copilot</button></section>
-            <section id="dxNotes" hidden><textarea id="dxMemo" maxlength="20000" placeholder="Keep a phrase, reminder or link…" aria-label="Quick notes"></textarea><small id="dxStorage"></small></section>
+            <section id="dxNotes" hidden><textarea id="dxMemo" maxlength="20000" placeholder="Keep a phrase, reminder or link…" aria-label="Quick notes"></textarea><div class="dx-row"><small id="dxStorage"></small><button id="dxExport" type="button">Export</button><button id="dxImport" type="button">Import</button><input id="dxFile" type="file" accept=".txt,text/plain" hidden></div></section>
           </div>
           <div class="br-timer-shell">
             <div class="br-timer-label"><span>Break timer</span><button id="breakroomMute" class="br-icon" type="button" title="Toggle timer sound" aria-pressed="false" aria-label="Mute timer sound">🔊</button></div>
@@ -445,7 +445,7 @@
           <div class="settings-field"><label for="defaultBreakDuration">Default timer on opening</label><select id="defaultBreakDuration"><option value="130">2m 10s</option><option value="180">3 minutes</option></select></div>
           <label class="case-setting-toggle"><input id="settingsMute" type="checkbox"> Mute timer sound</label>
           <label class="case-setting-toggle"><input type="checkbox" id="dxAuto"> Open Copilot after generation and Discover after Copy Both</label>
-          <p class="settings-help">Notes and saved cards stay in this browser. Switching panels never sends an AI request.</p>
+          <p class="settings-help">Notes and saved cards stay in this browser. Discover uses a basic workplace content filter; external stories may still be unsuitable. Switching panels never sends an AI request.</p>
         </section>
       </div>
     </div>
@@ -574,7 +574,8 @@
   <script src="app.js?v=discover1"></script>
   <script src="workbench-fluid.js?v=5"></script>
   <script src="copilot.js?v=2"></script>
-  <script src="discover.js?v=1"></script>
+  <script src="discover-core.js?v=3"></script>
+  <script src="discover.js?v=3"></script>
   <script src="adaptive-sidebar.js?v=3"></script>
 </body>
 </html>

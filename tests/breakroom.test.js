@@ -36,8 +36,10 @@ class E {
 }
 function mount(){
   const nodes={};
-  const html=fs.readFileSync(require.resolve("../index.html"),"utf8");for(const [,id] of html.matchAll(/id="([^"]+)"/g))nodes[id]=new E();
-  const modes=[...html.matchAll(/data-br-mode="([^"]+)"/g)].map(m=>m[1]);
+  // The old arcade is retained as a dormant module; test it against its own fixture,
+  // not the Discover markup that replaced it in production.
+  for(const id of ["breakroomRoot","breakroomHome","breakroomDialog","breakroomExpandedContent","breakMenu","breakStage","breakActivity","breakFeedback","breakActivityTitle","breakNotice","breakroomMute","breakExpand","breakBack","breakReturn","breakNewRound","breakSurprise","settingsMute","contentInput"])nodes[id]=new E();
+  const modes=["target","pattern","number","word","typing","quiz","mystery","world","space","scores"];
   nodes.breakroomHome.appendChild(nodes.breakroomRoot);
   modes.forEach(mode=>{const b=new E("button");b.dataset.brMode=mode;nodes.breakroomRoot.appendChild(b);});
   const store=new Map(),requests=[];let fail=false;
