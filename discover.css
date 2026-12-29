@@ -1,11 +1,11 @@
 #breakroomRoot{display:flex;flex-direction:column;gap:9px;min-width:0}
 .dx-tabs,.dx-row,.dx-meta{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
 #breakroomRoot .dx-tabs{position:sticky;top:0;z-index:2;background:var(--solid-panel);border-radius:11px;padding:3px;gap:1px;flex-wrap:nowrap}
-#breakroomRoot :is(.dx-tabs,#dxBody) button,#dxBody select{box-shadow:none;border-radius:8px;color:var(--text);background:var(--ui-control);border:1px solid var(--ui-stroke);font:600 12px/1.35 system-ui;padding:7px;min-width:0;min-height:31px;white-space:normal;transition:background-color .15s}
+#breakroomRoot #dxBody button,#dxBody select{box-shadow:none;border-radius:8px;color:var(--text);background:var(--ui-control);border:1px solid var(--ui-stroke);font:600 12px/1.35 system-ui;padding:7px;min-width:0;min-height:31px;white-space:normal;transition:background-color .15s}
 #breakroomRoot .dx-tabs button{flex:auto;background:transparent;border-color:transparent;padding:6px 2px;font-size:clamp(10px,.82vw,13px)}
 #breakroomRoot .dx-tabs #breakExpand{font-size:16px;flex:0 0 24px}
-#breakroomRoot :is(.dx-tabs,#dxBody) button:hover{background:var(--ui-control-hover)}
-#breakroomRoot .dx-tabs button[aria-pressed=true],#dxBody #dxNext,#dxBody #dxAsk{color:var(--copy-both-ink);background:var(--ui-selection)}
+#breakroomRoot #dxBody button:hover{background:var(--ui-control-hover)}
+#dxBody #dxNext,#dxBody #dxAsk{color:var(--copy-both-ink);background:var(--ui-selection)}
 #dxBody #dxNext{flex:1}
 #dxBody #dxSave{font-size:20px;line-height:1;padding:5px 11px}
 #dxBody select{width:auto;max-width:100%;padding:5px 20px 5px 6px}
@@ -95,7 +95,7 @@
 #breakroomRoot .dx-tabs button[data-view][aria-pressed="true"]::after{opacity:1;transform:scaleX(1)}
 #breakroomRoot .dx-tabs #breakExpand{
   justify-self:end;width:25px;height:29px;min-height:29px;padding:0;
-  font-size:16px;color:var(--ui-muted);background:transparent;border-color:transparent;box-shadow:none;
+  font-size:16px;color:var(--ui-muted);background:transparent;border:0;border-radius:5px;box-shadow:none;
 }
 #breakroomRoot .dx-tabs #breakExpand:hover{color:var(--text);background:var(--ui-control-hover)}
 #breakroomRoot .dx-tabs button:focus-visible{outline:2px solid var(--ui-selection);outline-offset:1px}
