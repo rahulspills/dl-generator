@@ -638,3 +638,41 @@ test("Copilot handles incomplete JSON with an honest local review",async()=>{
  const r=await run(1,[],{body:{task:"copilot",mode:"gemini",question:"Is this OK?",content:source,header:"",target:lines[0],lines:[],history:[],smartSplit:false}});
  assert.equal(r.status,200);assert.equal(r.body.responseFormat,"local");assert.match(r.body.answer,/Local review/);assert.deepEqual(r.body.suggestions,[]);assert.equal(calls.filter(x=>!x.discovery).length,1);
 });
+
+test("Enhance Header is opt-in, rejects missing header before calling AI and preserves normal output",async()=>{
+  const {run,calls}=setup({scenario:()=>lines[0]});
+  assert.equal((await run(1,[],{body:{content:source,count:1,enhanceHeader:true}})).body.code,"header_required");
+  assert.equal((await run(1,[],{body:{content:source,count:1,enhanceHeader:"true"}})).body.code,"header_option");
+  assert.equal(calls.length,0);
+  const r=await run(1,[],{body:{header:"Training",content:source,count:1,enhanceHeader:false}});
+  assert.equal(r.status,200);assert.deepEqual(r.body.dls,[lines[0]]);
+  assert.doesNotMatch(calls.find(x=>!x.discovery).body,/ENHANCE HEADER:/);
+});
+test("Enhance Header verifies candidate evidence in one request for all supported providers",async()=>{
+  for(const mode of ["gemini","groq","cloudflare","nvidia"]){
+    const {run,calls}=setup({groq:true,cloudflare:true,nvidia:true,scenario:()=>["SOURCE_REVIEW: NONE","HEADER_MATCH: YES",lines[1],lines[2]+" || made up evidence",lines[0]+" || practical workshops",lines[1]+" || practical workshops"].join("\n")});
+    const r=await run(1,[],{body:{header:"Workshops",content:source,count:1,mode,enhanceHeader:true,...(mode==="nvidia"?{nvidiaEvaluation:true}:{})}});
+    assert.equal(r.status,200,mode+JSON.stringify(r.body));
+    assert.deepEqual(r.body.dls,[lines[1]]);
+    assert.equal(calls.filter(x=>!x.discovery).length,1);
+    assert.match(calls.find(x=>!x.discovery).body,/ENHANCE HEADER:/);
+    assert.match(calls.find(x=>!x.discovery).body,/every DL|Every DL/);
+  }
+});
+test("focused mode rejects header mismatch and unverified fallback, including link mode",async()=>{
+  const bad=setup({scenario:()=>["SOURCE_REVIEW: NONE","HEADER_MATCH: NO | TOPIC_MISMATCH",lines[0]+" || accessible training"].join("\n")});
+  const r=await bad.run(1,[],{body:{header:"Delivery",content:source,count:1,enhanceHeader:true}});
+  assert.equal(r.status,422);assert.equal(r.body.code,"header_topic_mismatch");
+  assert.equal(bad.calls.filter(c=>!c.discovery).length,1);
+  const missing=setup({scenario:()=>["SOURCE_REVIEW: NONE","HEADER_MATCH: YES",lines[0]].join("\n")});
+  const invalid=await missing.run(1,[],{body:{header:"Training",content:source,count:1,enhanceHeader:true}});
+  assert.equal(invalid.status,422);assert.equal(invalid.body.dls,undefined);
+  const reader=require("../url-source"),original=reader.getUrlSource;
+  reader.getUrlSource=async()=>({text:source});
+  try{
+    const ok=setup({scenario:()=>["SOURCE_REVIEW: NONE","HEADER_MATCH: YES",lines[1]+" || practical workshops"].join("\n")});
+    const result=await ok.run(1,[],{body:{header:"Workshops",url:"https://example.com/services",count:1,enhanceHeader:true}});
+    assert.equal(result.status,200);assert.deepEqual(result.body.dls,[lines[1]]);
+    assert.equal(ok.calls.filter(c=>!c.discovery).length,1);
+  }finally{reader.getUrlSource=original;}
+});

@@ -1061,3 +1061,26 @@ test("IST dual clocks display the same instant and handle midnight and noon",()=
   }
   assert.equal(s.requests.length,0);
 });
+
+test("Enhance Header is optional and locked during generation; retries preserve the right mode",async()=>{
+  const s=setup(),n=s.nodes;
+  n.contentInput.value=source;
+  await s.eval("generateDls()");
+  assert.equal(s.requests.at(-1).enhanceHeader,false);
+  n.enhanceHeader.checked=true;await n.enhanceHeader.fire("change");
+  assert.equal(n.headerInput.required,true);
+  await s.eval("generateDls()");assert.match(n.statusMsg.textContent,/Enter a header/);
+  assert.equal(s.requests.length,1);
+  n.headerInput.value="Workshops";await n.headerInput.fire("input");
+  await s.eval("generateDls({retry:true})");
+  assert.equal(s.requests.at(-1).enhanceHeader,true);
+  assert.deepEqual(s.requests.at(-1).previous,[]);
+  s.eval("setBusy(true)");assert.equal(n.enhanceHeader.disabled,true);s.eval("setBusy(false)");
+  n.enhanceHeader.checked=false;await n.enhanceHeader.fire("change");
+  assert.equal(n.headerInput.required,false);
+  await s.eval("regenerateDl(0,{textContent:''})");
+  assert.equal(s.requests.at(-1).enhanceHeader,true);
+  await s.eval("generateDls({retry:true})");
+  assert.equal(s.requests.at(-1).enhanceHeader,false);
+  assert.deepEqual(s.requests.at(-1).previous,[]);
+});

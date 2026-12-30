@@ -3008,3 +3008,10 @@ body[data-theme="glass"] .controls-panel .header-clear { box-shadow:none; }
   body[data-theme="glass"] { --panel-bg:var(--solid-panel);--input-bg:var(--solid-field);--ui-card:var(--solid-panel);--ui-box:var(--solid-field); }
   body[data-theme="glass"] :is(.panel,.workspace-toolbar,dialog) { backdrop-filter:none!important;-webkit-backdrop-filter:none!important; }
 }
+
+/* Optional header-focused writing mode, independent of source selection. */
+.controls-panel .header-enhance-row { display:flex;align-items:center;margin-top:7px; }
+.controls-panel .header-enhance-row label { display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--ui-muted);cursor:pointer;line-height:1.25;min-height:22px;margin:0; }
+.controls-panel .header-enhance-row input { width:15px;height:15px;min-width:15px;min-height:15px;padding:0;margin:0;accent-color:var(--ui-selection);box-shadow:none;cursor:pointer; }
+.controls-panel .header-enhance-row label:has(input:checked) { color:var(--text); }
+.controls-panel .header-enhance-row label:has(input:disabled) { opacity:.55;cursor:default; }

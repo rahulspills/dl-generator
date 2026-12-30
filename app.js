@@ -28,6 +28,7 @@ const ICON_SUN = `
 
 const els = {
   header: document.getElementById("headerInput"),
+  enhanceHeader: document.getElementById("enhanceHeader"),
   content: document.getElementById("contentInput"),
   modelMode: document.getElementById("modelMode"),
   outputMode: document.getElementById("outputMode"),
@@ -112,7 +113,7 @@ function handleSourceChange(replacement=false){
   if(replacement&&els.header.value.trim()&&(!headerBinding||changed))bindHeaderToSource(false);
   updateContentCharCount();updateControls();
 }
-function sourceInputReady(){return inputMode==="url" ? Boolean(urlField.value.trim()&&els.header.value.trim()) : els.content.value.trim().length>=20;}
+function sourceInputReady(){if(els.enhanceHeader.checked&&!els.header.value.trim())return false;return inputMode==="url" ? Boolean(urlField.value.trim()&&els.header.value.trim()) : els.content.value.trim().length>=20;}
 function setInputMode(mode){
   if(isBusy||pairCopyInProgress||editingIndex!==-1)return;
   const priorMode=inputMode;
@@ -928,6 +929,9 @@ function setBusy(value) {
 function updateControls() {
   const locked = isBusy || pairCopyInProgress || editingIndex !== -1;
   els.generateBtn.disabled = locked;
+  els.enhanceHeader.disabled = locked;
+  els.header.required=inputMode==="url"||els.enhanceHeader.checked===true;
+  document.getElementById("headerSummaryText").textContent=els.header.required?"Header (required)":"Header (optional)";
   document.getElementById("pasteContentBtn").disabled = locked;
   els.modelMode.disabled = locked;
   els.outputMode.disabled = locked;
@@ -1673,9 +1677,11 @@ function renderResults(animate = false, animatedIndex = -1) {
 async function generateDls({ retry = false } = {}) {
   if (!canGenerate()) return;
   const header = els.header.value.trim();
+  const enhanceHeader=els.enhanceHeader.checked===true;
+  if(enhanceHeader&&!header){setStatus("Enter a header to use Enhance Header.","error");els.header.focus();return;}
   const url=inputMode==="url"?urlField.value.trim():"";
   const content = inputMode==="url"?"":els.content.value.trim();
-  const sameSource = allDlSources.length>0 && allDlSources.every(src=>src.header===header&&(inputMode==="url"?src.url===url:!src.url&&src.content===content));
+  const sameSource = allDlSources.length>0 && allDlSources.every(src=>src.header===header&&Boolean(src.enhanceHeader)===enhanceHeader&&(inputMode==="url"?src.url===url:!src.url&&src.content===content));
   const previous = retry && sameSource ? allDls.slice(-500) : [];
   const count = selectedCount;
   const existingValid = retry && sameSource ? allDls.filter((dl,i)=>!dlFormatError(dl,i)).length : 0;
@@ -1699,11 +1705,11 @@ async function generateDls({ retry = false } = {}) {
   setStatus(url ? "Reading website and generating DLs…" : retry ? "Retrying generation..." : "Generating...", "info");
   showWarnings([]);
   try {
-    const data = await requestDls({header,content,count:requestedCount,previous,...(url?{url}:{})});
+    const data = await requestDls({header,content,enhanceHeader,count:requestedCount,previous,...(url?{url}:{})});
     const dls = data.dls.filter(line=>!previous.includes(line));
     if (!dls.length) throw new Error("No new valid DLs were returned.");
     const ids = recordGeneratedDls(dls);
-    const sources = dls.map(()=>({header,content:data.urlSource?.text||content,...(url?{url}:{})}));
+    const sources = dls.map(()=>({header,enhanceHeader,content:data.urlSource?.text||content,...(url?{url}:{})}));
     // Keep valid old candidates when a same-source retry returns only some replacements.
     const retain = retry && sameSource ? allDls.map((dl,i)=>i).filter(i=>!dlFormatError(allDls[i])).slice(0,Math.max(0,count-dls.length)) : [];
     const keep = retain.length;
@@ -1785,6 +1791,7 @@ for(const field of [els.content,urlField]){
     wholeFieldSelected=false;handleSourceChange(replacement);
   });
 }
+els.enhanceHeader.addEventListener("change",()=>{updateControls();});
 els.header.addEventListener("input",()=>{headerBinding=null;invalidateSourceReview();updateControls();});
 document.getElementById("clearHeaderBtn").addEventListener("click",()=>{
   if(isBusy||pairCopyInProgress||editingIndex!==-1)return;
