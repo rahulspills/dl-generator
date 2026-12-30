@@ -225,7 +225,7 @@ test("selection is absent in both output modes and legacy selections are left un
   assert.equal(s.requests.length,1);
 });
 
-test("Retry replaces the selected batch with new candidates, keeps prior results on failure",async()=>{
+test("Retry replaces the selected batch with new candidates, clears failed output but preserves history",async()=>{
   const s=setup("smart");s.nodes.contentInput.value=source;await s.eval("generateDls()");
   assert.equal(s.requests[0].count,3);
   await s.nodes.retryBatchBtn.fire("click");
@@ -233,9 +233,13 @@ test("Retry replaces the selected batch with new candidates, keeps prior results
   assert.deepEqual(s.requests[1].previous,lines.slice(0,3));
   assert.deepEqual(arr(s.eval("allDls")),lines.slice(3,6));
   assert.equal(s.nodes.dlList.children.length,3);
+  const history=s.storage.get("dlHistoryV2");
   s.mode("error");
   await s.nodes.retryBatchBtn.fire("click");
-  assert.deepEqual(arr(s.eval("allDls")),lines.slice(3,6));
+  assert.deepEqual(arr(s.eval("allDls")),[]);
+  assert.equal(s.nodes.dlList.children.length,0);assert.equal(s.nodes.copyAllBtn.disabled,true);
+  assert.match(s.nodes.emptyState.textContent,/No new DLs generated.*Provider unavailable/s);
+  assert.equal(s.storage.get("dlHistoryV2"),history);
   s.mode("normal");s.nodes.contentInput.value=source+" Changed.";
   await s.nodes.contentInput.fire("input");
   assert.equal(s.nodes.retryBatchBtn.disabled,true);
@@ -608,6 +612,8 @@ test("partial retry keeps old valid candidates and only records newly generated 
   assert.equal(s.nodes.dlList.children.length,3);
   assert.equal(JSON.parse(s.storage.get("dlHistoryV2")).length,5);
   assert.match(s.nodes.statusMsg.textContent,/Kept 2 previous DLs/);
+  assert.equal(s.nodes.dlList.descendants().filter(e=>e.textContent==="Retained · same source").length,2);
+  assert.match(s.nodes.resultContext.textContent,/2 valid DLs retained/);
   assert.equal(s.requests.length,2);
 });
 
@@ -1086,10 +1092,10 @@ test("Enhance Header is optional and locked during generation; retries preserve 
   assert.equal(s.requests.at(-1).enhanceHeader,true);
   assert.deepEqual(s.requests.at(-1).previous,[]);
   s.eval("setBusy(true)");assert.equal(n.enhanceHeader.disabled,true);s.eval("setBusy(false)");
-  n.enhanceHeader.checked=false;await n.enhanceHeader.fire("change");
-  assert.equal(n.headerInput.required,false);
   await s.eval("regenerateDl(0,{textContent:''})");
   assert.equal(s.requests.at(-1).enhanceHeader,true);
+  n.enhanceHeader.checked=false;await n.enhanceHeader.fire("change");
+  assert.equal(n.headerInput.required,false);assert.equal(n.dlList.children.length,0);
   assert.equal(n.retryBatchBtn.disabled,true);
   await s.eval("generateDls()");
   assert.equal(s.requests.at(-1).enhanceHeader,false);
@@ -1097,28 +1103,54 @@ test("Enhance Header is optional and locked during generation; retries preserve 
 });
 
 
-test("draft changes clear stale status, label previous results and require a new attempt",async()=>{
+test("draft changes discard visible results, preserve history and require a fresh attempt",async()=>{
   const s=setup("smart"),n=s.nodes;s.context.URL=URL;
   n.contentInput.value=source;await n.contentInput.fire("input");
-  assert.equal(n.retryBatchBtn.disabled,true);
-  await s.eval("generateDls()");
-  assert.equal(n.retryBatchBtn.disabled,false);assert.equal(n.resultContext.hidden,true);
-  const old=arr(s.eval("allDls"));
-  await n.linkContentMode.fire("click");
-  assert.equal(n.resultContext.hidden,false);assert.match(n.resultContext.textContent,/Previous results/);
+  await s.eval("generateDls()");assert.equal(n.retryBatchBtn.disabled,false);
+  const history=s.storage.get("dlHistoryV2");
+  await n.linkContentMode.fire("click");assert.equal(n.dlList.children.length,0);
+  assert.match(n.emptyState.textContent,/Input changed.*History/);assert.equal(n.copyAllBtn.disabled,true);
   assert.equal(n.statusMsg.textContent,"");assert.equal(n.retryBatchBtn.disabled,true);
-  assert.deepEqual(arr(s.eval("allDls")),old);
-  await n.manualContentMode.fire("click");assert.equal(n.resultContext.hidden,true);assert.equal(n.retryBatchBtn.disabled,false);
+  assert.equal(s.storage.get("dlHistoryV2"),history);
+  await n.manualContentMode.fire("click");assert.equal(n.dlList.children.length,0);assert.equal(n.retryBatchBtn.disabled,true);
   n.contentInput.value=source+" More services.";await n.contentInput.fire("input");
-  assert.equal(n.resultContext.hidden,false);assert.equal(n.retryBatchBtn.disabled,true);
   await s.eval("generateDls({retry:true})");assert.equal(s.requests.length,1);
   s.mode("error");await s.eval("generateDls()");
-  assert.equal(n.retryBatchBtn.disabled,false);assert.equal(n.resultContext.hidden,false);
-  assert.deepEqual(arr(s.eval("allDls")),old);
-  s.mode("normal");await n.retryBatchBtn.fire("click");assert.equal(n.resultContext.hidden,true);
+  assert.equal(n.retryBatchBtn.disabled,false);assert.equal(n.dlList.children.length,0);assert.equal(n.copyAllBtn.disabled,true);
+  assert.match(n.emptyState.textContent,/No new DLs generated.*Provider unavailable/s);
+  assert.equal(s.storage.get("dlHistoryV2"),history);
+  s.mode("normal");await n.retryBatchBtn.fire("click");assert.equal(n.emptyState.hidden,true);
   s.eval("setBusy(true)");assert.equal(n.headerInput.readOnly,true);assert.equal(n.contentInput.readOnly,true);
   s.eval("setBusy(false)");assert.equal(n.headerInput.readOnly,false);assert.equal(n.contentInput.readOnly,false);
   await n.clearBtn.fire("click");assert.equal(n.retryBatchBtn.disabled,true);assert.equal(n.resultContext.hidden,true);
+});
+
+test("new batch hides all old cards immediately, never restores them on failure, and allows a fresh retry",async()=>{
+  for(const mode of ["smart","normal"]){
+    const s=setup(mode),n=s.nodes;n.contentInput.value=source;await s.eval("generateDls()");
+    const previousHistory=s.storage.get("dlHistoryV2");
+    let finish;const originalFetch=s.context.fetch;
+    s.context.fetch=()=>new Promise(resolve=>{finish=resolve;});
+    const pending=s.eval("generateDls()");
+    assert.equal(s.eval("batchPending"),true);assert.equal(n.copyAllBtn.disabled,true);
+    assert.equal(n.resultCount.textContent,"Generating...");
+    assert.ok(n.dlList.children.every(el=>el.classList.contains("skeleton")));
+    assert.equal(s.context.window.DLCopilotBridge.ids().length,0);
+    await n.copyAllBtn.fire("click");assert.equal(s.clipboardWrites.length,0);
+    s.eval("renderResults()");assert.ok(n.dlList.children.every(el=>el.classList.contains("skeleton")));
+    finish(Response.json({error:"Provider unavailable."},{status:503}));await pending;
+    assert.equal(n.dlList.children.length,0);assert.equal(n.resultCount.textContent,"0 DLs");assert.equal(n.copyAllBtn.disabled,true);
+    assert.equal(n.emptyState.dataset.resultState,"error");assert.match(n.emptyState.textContent,/No new DLs generated.*Provider unavailable.*History/s);
+    assert.equal(s.storage.get("dlHistoryV2"),previousHistory);assert.equal(s.context.window.DLCopilotBridge.ids().length,0);
+    n.outputMode.value=mode==="smart"?"normal":"smart";await n.outputMode.fire("change");assert.equal(n.dlList.children.length,0);assert.equal(n.copyAllBtn.disabled,true);
+    s.context.fetch=originalFetch;await n.retryBatchBtn.fire("click");assert.equal(n.dlList.children.length,3);assert.equal(n.copyAllBtn.disabled,false);assert.equal(n.emptyState.hidden,true);
+  }
+});
+
+test("cooldown and input validation errors cannot leave old batch copyable",async()=>{
+  const s=setup("smart"),n=s.nodes;n.contentInput.value=source;await s.eval("generateDls()");
+  s.eval("retryUntil=Date.now()+60000");await s.eval("generateDls()");assert.equal(n.dlList.children.length,0);assert.equal(n.copyAllBtn.disabled,true);assert.match(n.emptyState.textContent,/Please wait/);
+  s.eval("retryUntil=0");await s.eval("generateDls()");n.contentInput.value="short";await s.eval("generateDls()");assert.equal(n.dlList.children.length,0);assert.equal(n.copyAllBtn.disabled,true);assert.match(n.emptyState.textContent,/at least 20 characters/);
 });
 
 test("single result has no suggestion or repeated split count; multiple results retain suggestions",async()=>{

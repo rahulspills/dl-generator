@@ -66,3 +66,7 @@
   body:is([data-motion="full"],[data-motion="gentle"]) #titleCaseDialog[open] > section:not([hidden]) {animation:refine-panel-in 120ms ease-out both;}
   @keyframes refine-panel-in {from{opacity:.8}to{opacity:1}}
 }
+
+/* Fresh-results safety: no stale cards or copy controls on unsuccessful batches. */
+.results-panel #emptyState[data-result-state="error"] {white-space:pre-line;line-height:1.6;text-align:center;overflow-wrap:anywhere;padding:20px;max-width:100%;border-style:solid;border-color:var(--danger);color:var(--danger);background:color-mix(in srgb,var(--ui-card) 95%,var(--danger) 5%);font-weight:650;}
+.results-panel .dl-retained {font-size:10px;background:var(--ui-control);color:var(--text);border:1px solid var(--ui-stroke);}

@@ -118,14 +118,23 @@ function retryReady(){return sourceInputReady()&&lastAttemptKey===draftKey();}
 function matchesDraft(src){return src.header===els.header.value.trim()&&Boolean(src.enhanceHeader)===(els.enhanceHeader.checked===true)&&(inputMode==="url"?src.url===urlField.value.trim():!src.url&&src.content===els.content.value.trim());}
 function refreshResultContext(){
   const notice=document.getElementById("resultContext");
-  const stale=allDlSources.length>0&&!allDlSources.every(matchesDraft);
-  const message=stale?"Previous results · Input changed. Generate again for the current source.":"";
+  const retained=allDlIds.filter(id=>retainedDlIds.has(id)).length;
+  const message=!batchPending&&!batchError&&retained?"Partial result · "+retained+" valid DL"+(retained===1?"":"s")+" retained from the same source (marked below).":"";
   if(notice.textContent!==message)notice.textContent=message;
-  notice.hidden=!stale;
+  notice.hidden=!message;
+}
+function resetCurrentDls(){
+  splitStates.clear();retainedDlIds.clear();
+  allDls=[];allDlIds=[];allDlSources=[];
 }
 function draftChanged(){
   const key=draftKey();
-  if(observedDraftKey!==null&&observedDraftKey!==key){setStatus("");showWarnings([]);}
+  if(observedDraftKey!==null&&observedDraftKey!==key){
+    const hadResults=allDls.length>0||Boolean(batchError)||Boolean(batchEmptyHint);
+    resetCurrentDls();lastAttemptKey=null;batchError="";
+    batchEmptyHint=hadResults?"Input changed. Generate new DLs for this source. Previous DLs are available in History.":"";
+    setStatus("");showWarnings([]);renderResults();
+  }
   observedDraftKey=key;
   refreshResultContext();
 }
@@ -166,6 +175,10 @@ let allDlIds = [];
 let allDlSources = [];
 let lastAttemptKey=null;
 let observedDraftKey=null;
+let batchPending=false;
+let batchError="";
+let batchEmptyHint="";
+const retainedDlIds=new Set();
 const splitStates = new Map();
 let isBusy = false;
 let pairCopyInProgress = false;
@@ -962,7 +975,7 @@ function updateControls() {
   for(const id of ["manualContentMode","linkContentMode","websiteUrl"]) document.getElementById(id).disabled=locked;
   els.clearBtn.disabled = locked;
   document.getElementById("clearHeaderBtn").disabled=locked||!els.header.value;
-  els.copyAllBtn.disabled = locked || !allDls.length;
+  els.copyAllBtn.disabled = locked || batchPending || Boolean(batchError) || !allDls.length;
   [...els.presetCountButtons,els.customCountBtn,els.customCountInput,els.customMinusBtn,
     els.customPlusBtn,els.customApplyBtn].forEach(button=>button.disabled = locked);
   els.dlList.querySelectorAll("[data-dl-mutate]").forEach(button=>button.disabled = locked);
@@ -1148,6 +1161,8 @@ function renderLoadingSkeleton() {
   els.emptyState.hidden = true;
   els.dlList.innerHTML = "";
   els.resultCount.textContent = "Generating...";
+  setCopyIcon(els.copyAllBtn,"Copy all original DLs");
+  els.copyAllBtn.disabled=true;
 
   setDenseOutput(selectedCount >= 6);
 
@@ -1550,6 +1565,9 @@ function createDlRow(dl, index, absoluteIndex, suggested = false) {
     }
   });
 
+  if (retainedDlIds.has(allDlIds[absoluteIndex])) {
+    const retained=document.createElement("span");retained.className="dl-count dl-retained";retained.textContent="Retained · same source";retained.title="This valid DL was kept from an earlier attempt for this exact source.";meta.appendChild(retained);
+  }
   if (suggested) {
     const hint = document.createElement("span");
     hint.className = "dl-count dl-suggested";
@@ -1669,7 +1687,10 @@ async function regenerateDl(index, button) {
 }
 
 function renderResults(animate = false, animatedIndex = -1) {
+  if(batchPending){renderLoadingSkeleton();updateControls();return;}
   els.dlList.innerHTML = "";
+  els.emptyState.dataset.resultState=batchError?"error":"idle";
+  els.emptyState.textContent=batchError?"No new DLs generated.\n"+batchError+"\nPrevious successful DLs are available in History.":batchEmptyHint||"Generated DLs will appear here.";
   const visibleDls = allDls.slice(-10);
   const offset = allDls.length-visibleDls.length;
   setDenseOutput(outputMode === "normal" && visibleDls.length >= 6);
@@ -1686,12 +1707,17 @@ function renderResults(animate = false, animatedIndex = -1) {
   updateControls();
 }
 
+function failBatch(message){
+  batchPending=false;batchError=message;batchEmptyHint="";resetCurrentDls();
+  renderResults();setStatus(message,"error");
+}
 async function generateDls({ retry = false } = {}) {
+  if(isBusy||pairCopyInProgress||editingIndex!==-1)return;
   if (retry&&!retryReady()) return;
-  if (!canGenerate()) return;
+  if (!canGenerate()){failBatch(els.status.textContent||"Generation temporarily unavailable.");return;}
   const header = els.header.value.trim();
   const enhanceHeader=els.enhanceHeader.checked===true;
-  if(enhanceHeader&&!header){setStatus("Enter a header to use Enhance Header.","error");els.header.focus();return;}
+  if(enhanceHeader&&!header){failBatch("Enter a header to use Enhance Header.");els.header.focus();return;}
   const url=inputMode==="url"?urlField.value.trim():"";
   const content = inputMode==="url"?"":els.content.value.trim();
   const sameSource = allDlSources.length>0 && allDlSources.every(src=>src.header===header&&Boolean(src.enhanceHeader)===enhanceHeader&&(inputMode==="url"?src.url===url:!src.url&&src.content===content));
@@ -1701,21 +1727,22 @@ async function generateDls({ retry = false } = {}) {
   const fillMissing = existingValid>0 && existingValid<count;
   const requestedCount=fillMissing?count-existingValid:count;
   if(inputMode==="url"){
-    if(!header){setStatus("Enter a header for Website Link mode.","error");els.header.focus();return;}
+    if(!header){failBatch("Enter a header for Website Link mode.");els.header.focus();return;}
     try {const parsed=new URL(url);if(!["https:","http:"].includes(parsed.protocol)||url.length>2048)throw Error();}
-    catch {setStatus("Enter a complete public website link (https:// or http://).","error");urlField.focus();return;}
+    catch {failBatch("Enter a complete public website link (https:// or http://).");urlField.focus();return;}
   }
   if (inputMode==="manual" && (!content || content.length < 20)) {
-    setStatus("Please add at least 20 characters of content before generating DLs.","error");
+    failBatch("Please add at least 20 characters of content before generating DLs.");
     return;
   }
   if (content.length>16000 || header.length>500) {
-    setStatus("Please shorten your content or header.","error"); return;
+    failBatch("Please shorten your content or header."); return;
   }
   bindHeaderToSource(true);
   lastAttemptKey=observedDraftKey=draftKey();
+  batchPending=true;batchError="";batchEmptyHint="";
   setBusy(true);
-  if (!allDls.length) renderLoadingSkeleton();
+  renderLoadingSkeleton();
   setStatus(url ? "Reading website and generating DLs…" : retry ? "Retrying generation..." : "Generating...", "info");
   showWarnings([]);
   try {
@@ -1728,7 +1755,8 @@ async function generateDls({ retry = false } = {}) {
     const retain = retry && sameSource ? allDls.map((dl,i)=>i).filter(i=>!dlFormatError(allDls[i])).slice(0,Math.max(0,count-dls.length)) : [];
     const keep = retain.length;
     const retainedDls = retain.map(i=>allDls[i]), retainedIds = retain.map(i=>allDlIds[i]), retainedSources = retain.map(i=>allDlSources[i]);
-    splitStates.clear();
+    splitStates.clear();retainedDlIds.clear();retainedIds.forEach(id=>retainedDlIds.add(id));
+    batchPending=false;
     allDls = [...dls,...retainedDls];
     allDlIds = [...ids,...retainedIds];
     allDlSources = [...sources,...retainedSources];
@@ -1739,8 +1767,7 @@ async function generateDls({ retry = false } = {}) {
     const provider = providerLabel(data.provider);
     setStatus(partial ? `Generated ${dls.length} valid DL${dls.length===1?"":"s"}${keep ? " · Kept "+keep+" previous DLs" : " (partial result)"}${provider ? " · "+provider : ""}.` : provider ? `Done · ${provider}.` : "Done.",partial?"info":"success");
   } catch(error) {
-    renderResults();
-    setStatus(error.message || "Something went wrong.","error");
+    failBatch(error.message || "Something went wrong.");
   } finally { setBusy(false); }
 }
 
@@ -1760,7 +1787,7 @@ els.generateBtn.addEventListener("click", () => {
 els.retryBatchBtn.addEventListener("click", () => generateDls({ retry: true }));
 
 els.copyAllBtn.addEventListener("click", async () => {
-  if (!allDls.length) return;
+  if (isBusy||batchPending||batchError||!allDls.length) return;
 
   try {
     await copyText(allDls.join("\n"));
@@ -1776,15 +1803,12 @@ els.copyAllBtn.addEventListener("click", async () => {
 
 function clearCurrentContent() {
   if (isBusy || pairCopyInProgress || editingIndex !== -1) return;
-  splitStates.clear();
-  allDls = [];
-  allDlIds = [];
-  allDlSources = [];
+  resetCurrentDls();batchError="";batchEmptyHint="";
   lastAttemptKey=null;
   els.content.value = "";
   resetHeader();
   urlField.value="";
-  draftChanged();updateContentCharCount();
+  draftChanged();batchEmptyHint="";updateContentCharCount();
   showWarnings([]);
   setStatus("Cleared.", "success");
   renderResults();
@@ -2197,10 +2221,10 @@ renderResults();
 
 // Narrow integration surface for the independent Copilot panel. No automatic generation.
 window.DLCopilotBridge={
-  ids:()=>allDlIds.slice(0,10),
+  ids:()=>batchPending||batchError?[]:allDlIds.slice(0,10),
   snapshot(id){
-    const i=allDlIds.indexOf(id),origin=i>=0?allDlSources[i]:null;
-    return {id:i>=0?id:null,target:i>=0?allDls[i]:"",header:origin?.header??els.header.value,content:origin?.content??(inputMode==="manual"?els.content.value:""),lines:allDls.slice(0,10),smartSplit:outputMode==="smart"};
+    const i=batchPending||batchError?-1:allDlIds.indexOf(id),origin=i>=0?allDlSources[i]:null;
+    return {id:i>=0?id:null,target:i>=0?allDls[i]:"",header:origin?.header??els.header.value,content:origin?.content??(inputMode==="manual"?els.content.value:""),lines:batchPending||batchError?[]:allDls.slice(0,10),smartSplit:outputMode==="smart"};
   },
   check(text,context){
     const i=context.id==null?-1:allDlIds.indexOf(context.id);
