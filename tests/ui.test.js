@@ -237,7 +237,10 @@ test("Retry replaces the selected batch with new candidates, keeps prior results
   await s.nodes.retryBatchBtn.fire("click");
   assert.deepEqual(arr(s.eval("allDls")),lines.slice(3,6));
   s.mode("normal");s.nodes.contentInput.value=source+" Changed.";
-  await s.nodes.retryBatchBtn.fire("click");
+  await s.nodes.contentInput.fire("input");
+  assert.equal(s.nodes.retryBatchBtn.disabled,true);
+  await s.nodes.retryBatchBtn.fire("click");assert.equal(s.requests.length,3);
+  await s.eval("generateDls()");
   assert.equal(s.requests.length,4);
   assert.deepEqual(s.requests[3].previous,[]);
   assert.deepEqual(arr(s.eval("allDls")),lines.slice(0,3));
@@ -367,6 +370,8 @@ test("Copy Both reports a partial clipboard failure without claiming success",as
   await both.fire("click");
   assert.equal(writes,2);assert.ok(!both.classList.contains("split-copied"));assert.equal(both.disabled,false);
   assert.match(s.nodes.statusMsg.textContent,/Box 2 copied.*Box 1 automatically/);
+  const feedback=s.nodes.dlList.children[0].descendants().find(e=>e.className==="card-copy-error");
+  assert.equal(feedback.hidden,false);assert.match(feedback.textContent,/Box 2 copied/);
   assert.equal(s.nodes.generateBtn.disabled,false);assert.equal(s.requests.length,1);
 });
 
@@ -444,8 +449,9 @@ test("compact breakdown retains both previews, accurate box count and single-row
   assert.equal(parts.join(" "),converted);
   assert.equal(original.length,converted.length);
   assert.ok(parts.every(p=>p.length>=20&&p.length<=35));
-  const badge=find("split-final-actions").children[0];
-  assert.equal(badge.textContent,converted.length+" chars");
+  assert.equal(find("split-final-actions"),undefined);
+  const badge=find("split-original-head").children[0].children[0];
+  assert.equal(badge.textContent,original.length+" chars");
   assert.match(badge.title,/excluding the separating space/);
   const actions=find("dl-actions");
   assert.deepEqual(actions.children.map(e=>e.textContent),["View Title Case","Adjust split (1/3)","Review"]);
@@ -589,7 +595,7 @@ test("paste failure leaves existing content unchanged; replacement never appends
   s.context.navigator.clipboard.readText=async()=>source;
   await s.nodes.pasteContentBtn.fire("click");
   assert.equal(s.nodes.contentInput.value,source);
-  assert.equal(s.nodes.retryBatchBtn.disabled,false);
+  assert.equal(s.nodes.retryBatchBtn.disabled,true);
   assert.equal(s.requests.length,0);
 });
 
@@ -1024,14 +1030,14 @@ test("sidebar reserves its width, ignores hover and restores the saved mode",()=
   assert.match(css,/--sidebar-width:48px/);
   assert.doesNotMatch(css,/data-peek|adaptive-sidebar:hover/);
   const storage=new Map();
-  function boot(){
+  function boot(narrow=false){
     const nodes=new Map();
     const get=id=>{
       if(!nodes.has(id))nodes.set(id,{dataset:{},classList:{contains:()=>false},setAttribute(){},querySelector(){return {}},addEventListener(name,fn){this[name]=fn},focus(){}});
       return nodes.get(id);
     };
     const document=Object.assign(get("doc"),{body:get("body"),getElementById:get});
-    vm.runInNewContext(script,{document,matchMedia:()=>get("media"),localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});
+    vm.runInNewContext(script,{document,matchMedia:q=>Object.assign(get(q),{matches:narrow&&q.includes("1430px")}),localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});
     return get;
   }
   const get=boot();
@@ -1039,6 +1045,9 @@ test("sidebar reserves its width, ignores hover and restores the saved mode",()=
   assert.equal(get("adaptiveSidebar").pointerenter,undefined);
   get("sidebarMode").click();
   assert.equal(boot()("body").dataset.sidebar,"expanded");
+  const narrow=boot(true);assert.equal(narrow("body").dataset.sidebar,"compact");
+  assert.equal(storage.get("dlSidebarV2"),"expanded");
+  narrow("sidebarMode").click();assert.equal(narrow("body").dataset.sidebar,"expanded");
   get("sidebarMode").click();
   assert.equal(get("body").dataset.sidebar,"hidden");
   get("sidebarReveal").click();
@@ -1072,7 +1081,8 @@ test("Enhance Header is optional and locked during generation; retries preserve 
   await s.eval("generateDls()");assert.match(n.statusMsg.textContent,/Enter a header/);
   assert.equal(s.requests.length,1);
   n.headerInput.value="Workshops";await n.headerInput.fire("input");
-  await s.eval("generateDls({retry:true})");
+  assert.equal(n.retryBatchBtn.disabled,true);
+  await s.eval("generateDls()");
   assert.equal(s.requests.at(-1).enhanceHeader,true);
   assert.deepEqual(s.requests.at(-1).previous,[]);
   s.eval("setBusy(true)");assert.equal(n.enhanceHeader.disabled,true);s.eval("setBusy(false)");
@@ -1080,7 +1090,41 @@ test("Enhance Header is optional and locked during generation; retries preserve 
   assert.equal(n.headerInput.required,false);
   await s.eval("regenerateDl(0,{textContent:''})");
   assert.equal(s.requests.at(-1).enhanceHeader,true);
-  await s.eval("generateDls({retry:true})");
+  assert.equal(n.retryBatchBtn.disabled,true);
+  await s.eval("generateDls()");
   assert.equal(s.requests.at(-1).enhanceHeader,false);
   assert.deepEqual(s.requests.at(-1).previous,[]);
+});
+
+
+test("draft changes clear stale status, label previous results and require a new attempt",async()=>{
+  const s=setup("smart"),n=s.nodes;s.context.URL=URL;
+  n.contentInput.value=source;await n.contentInput.fire("input");
+  assert.equal(n.retryBatchBtn.disabled,true);
+  await s.eval("generateDls()");
+  assert.equal(n.retryBatchBtn.disabled,false);assert.equal(n.resultContext.hidden,true);
+  const old=arr(s.eval("allDls"));
+  await n.linkContentMode.fire("click");
+  assert.equal(n.resultContext.hidden,false);assert.match(n.resultContext.textContent,/Previous results/);
+  assert.equal(n.statusMsg.textContent,"");assert.equal(n.retryBatchBtn.disabled,true);
+  assert.deepEqual(arr(s.eval("allDls")),old);
+  await n.manualContentMode.fire("click");assert.equal(n.resultContext.hidden,true);assert.equal(n.retryBatchBtn.disabled,false);
+  n.contentInput.value=source+" More services.";await n.contentInput.fire("input");
+  assert.equal(n.resultContext.hidden,false);assert.equal(n.retryBatchBtn.disabled,true);
+  await s.eval("generateDls({retry:true})");assert.equal(s.requests.length,1);
+  s.mode("error");await s.eval("generateDls()");
+  assert.equal(n.retryBatchBtn.disabled,false);assert.equal(n.resultContext.hidden,false);
+  assert.deepEqual(arr(s.eval("allDls")),old);
+  s.mode("normal");await n.retryBatchBtn.fire("click");assert.equal(n.resultContext.hidden,true);
+  s.eval("setBusy(true)");assert.equal(n.headerInput.readOnly,true);assert.equal(n.contentInput.readOnly,true);
+  s.eval("setBusy(false)");assert.equal(n.headerInput.readOnly,false);assert.equal(n.contentInput.readOnly,false);
+  await n.clearBtn.fire("click");assert.equal(n.retryBatchBtn.disabled,true);assert.equal(n.resultContext.hidden,true);
+});
+
+test("single result has no suggestion or repeated split count; multiple results retain suggestions",async()=>{
+  const s=setup("smart");s.nodes.contentInput.value=source;s.eval("selectedCount=1");await s.eval("generateDls()");
+  const nodes=s.nodes.dlList.descendants();assert.ok(!nodes.some(e=>e.textContent==="Suggested"));
+  assert.ok(nodes.some(e=>e.classList.contains("split-original-head")));
+  assert.ok(!nodes.some(e=>e.className==="split-stage-head split-final-head")||nodes.some(e=>e.className==="split-warning"));
+  s.eval("selectedCount=3");await s.eval("generateDls()");assert.ok(s.nodes.dlList.descendants().some(e=>e.textContent==="Suggested"));
 });

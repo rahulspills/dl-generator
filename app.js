@@ -111,7 +111,23 @@ function handleSourceChange(replacement=false){
   if(changed&&headerBinding.header===els.header.value.trim()&&
      (headerBinding.committed||replacement||!(inputMode==="url"?urlField.value:els.content.value).trim()))resetHeader();
   if(replacement&&els.header.value.trim()&&(!headerBinding||changed))bindHeaderToSource(false);
-  updateContentCharCount();updateControls();
+  draftChanged();updateContentCharCount();updateControls();
+}
+function draftKey(){return JSON.stringify([inputMode,els.header.value.trim(),(inputMode==="url"?urlField.value:els.content.value).trim(),els.enhanceHeader.checked===true]);}
+function retryReady(){return sourceInputReady()&&lastAttemptKey===draftKey();}
+function matchesDraft(src){return src.header===els.header.value.trim()&&Boolean(src.enhanceHeader)===(els.enhanceHeader.checked===true)&&(inputMode==="url"?src.url===urlField.value.trim():!src.url&&src.content===els.content.value.trim());}
+function refreshResultContext(){
+  const notice=document.getElementById("resultContext");
+  const stale=allDlSources.length>0&&!allDlSources.every(matchesDraft);
+  const message=stale?"Previous results · Input changed. Generate again for the current source.":"";
+  if(notice.textContent!==message)notice.textContent=message;
+  notice.hidden=!stale;
+}
+function draftChanged(){
+  const key=draftKey();
+  if(observedDraftKey!==null&&observedDraftKey!==key){setStatus("");showWarnings([]);}
+  observedDraftKey=key;
+  refreshResultContext();
 }
 function sourceInputReady(){if(els.enhanceHeader.checked&&!els.header.value.trim())return false;return inputMode==="url" ? Boolean(urlField.value.trim()&&els.header.value.trim()) : els.content.value.trim().length>=20;}
 function setInputMode(mode){
@@ -134,7 +150,7 @@ function setInputMode(mode){
   const paste=document.getElementById("pasteContentBtn");
   paste.title=linked?"Replace website link from clipboard":"Replace website content from clipboard";
   paste.setAttribute("aria-label",paste.title);
-  invalidateSourceReview();updateControls();
+  draftChanged();invalidateSourceReview();updateControls();
 }
 function showUrlSource(payload,source){
   if(!payload.url||!source||sourceReviewKey(payload.header,payload.content,payload.url)!==currentSourceReviewKey())return;
@@ -148,6 +164,8 @@ let isCustomCount = false;
 let allDls = [];
 let allDlIds = [];
 let allDlSources = [];
+let lastAttemptKey=null;
+let observedDraftKey=null;
 const splitStates = new Map();
 let isBusy = false;
 let pairCopyInProgress = false;
@@ -930,6 +948,8 @@ function updateControls() {
   const locked = isBusy || pairCopyInProgress || editingIndex !== -1;
   els.generateBtn.disabled = locked;
   els.enhanceHeader.disabled = locked;
+  els.header.readOnly = els.content.readOnly = locked;
+  refreshResultContext();
   els.header.required=inputMode==="url"||els.enhanceHeader.checked===true;
   document.getElementById("headerSummaryText").textContent=els.header.required?"Header (required)":"Header (optional)";
   document.getElementById("pasteContentBtn").disabled = locked;
@@ -937,7 +957,8 @@ function updateControls() {
   els.outputMode.disabled = locked;
   caseSettings.enabled.disabled=caseSettings.input.disabled=caseSettings.add.disabled=locked;
   defaultCount.disabled=defaultModel.disabled=defaultOutput.disabled=locked;
-  els.retryBatchBtn.disabled = locked || !sourceInputReady();
+  els.retryBatchBtn.disabled = locked || !retryReady();
+  els.retryBatchBtn.title=retryReady()?"Retry generation (Alt+R)":"Generate once for this input to enable retry";
   for(const id of ["manualContentMode","linkContentMode","websiteUrl"]) document.getElementById(id).disabled=locked;
   els.clearBtn.disabled = locked;
   document.getElementById("clearHeaderBtn").disabled=locked||!els.header.value;
@@ -1189,7 +1210,7 @@ function splitCopyButton(value, key, state, ariaLabel, both = false, report = se
       button.classList.add("copy-both");
       if (!copied) button.innerHTML = FILES_ICON;
       const label = document.createElement("span");
-      label.textContent = copied ? "Copied Both" : "Copy Both";
+      label.textContent = button.disabled && !copied && pairCopyInProgress ? "Copying…" : copied ? "Copied Both" : "Copy Both";
       button.appendChild(label);
       const expires = state.pairFeedbackUntil?.get(key);
       if (copied && expires) {
@@ -1233,7 +1254,7 @@ function splitCopyButton(value, key, state, ariaLabel, both = false, report = se
         pairCopyInProgress = false;
         button.disabled = false;
         button.setAttribute("aria-busy","false");
-        updateControls();
+        update();updateControls();
       }
       return;
     }
@@ -1371,19 +1392,8 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
   }
   toggle.addEventListener("click",()=>{state.previewOpen=!state.previewOpen;updatePreview();});
   updatePreview();
-  const finalHead = document.createElement("div");
-  finalHead.className = "split-stage-head split-final-head";
-  finalHead.textContent = "";
-  const badge = document.createElement("span");
-  badge.className = "dl-count " + (split ? "ok" : "warn");
-  badge.textContent = split ? title.length + " chars" : "Needs adjustment";
-  if (split) badge.title = title.length + " characters before splitting; " + (split.first.length + split.second.length) + " characters across both boxes, excluding the separating space.";
-  const finalActions = document.createElement("div");
-  finalActions.className = "split-final-actions";
-  finalActions.appendChild(badge);
-  // One count in the card header, individual limits remain on both boxes.
-  finalHead.appendChild(finalActions);
-  body.appendChild(finalHead);
+  // One visible count while collapsed; keep converted counts in the preview.
+  if (split) meta.children[0].title = dl.length + " original characters; " + title.length + " characters before splitting; " + (split.first.length + split.second.length) + " characters across both boxes, excluding the separating space.";
   if (!split) {
     const warning = document.createElement("p");
     warning.className = "split-warning";
@@ -1395,6 +1405,8 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
   }
   const boxes = document.createElement("div");
   boxes.className = "split-boxes with-pair-copy";
+  const copyError=document.createElement("p");copyError.className="card-copy-error";copyError.hidden=true;copyError.setAttribute("role","status");
+  const cardReport=(message,type)=>{copyError.hidden=type!=="error";copyError.textContent=type==="error"?message:"";setStatus(message,type);};
   [split.first, split.second].forEach((part, i) => {
     const box = document.createElement("div");
     box.className = "split-box";
@@ -1422,7 +1434,7 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
       }
       value.appendChild(document.createTextNode(part.slice(offset)));
     }
-    const copy = splitCopyButton(part,"box"+i+":"+split.boundary,state,"Copy box "+(i+1)+" of DL "+(index+1));
+    const copy = splitCopyButton(part,"box"+i+":"+split.boundary,state,"Copy box "+(i+1)+" of DL "+(index+1),false,cardReport);
     label.appendChild(copy);
     box.append(label,value);
     if (reminders.length) {
@@ -1443,9 +1455,9 @@ function renderSplitStages(body, text, meta, dl, index, absoluteIndex) {
   });
   const rail = document.createElement("div");
   rail.className = "split-action-rail";
-  rail.appendChild(splitCopyButton([split.first,split.second],"box-both:"+split.boundary,state,"Copy both split boxes of DL "+(index+1),true));
+  rail.appendChild(splitCopyButton([split.first,split.second],"box-both:"+split.boundary,state,"Copy both split boxes of DL "+(index+1),true,cardReport));
   boxes.appendChild(rail);
-  body.append(boxes,preview);
+  body.append(boxes,copyError,preview);
   if (options.length > 1) {
     const adjust = document.createElement("button");
     adjust.type = "button";
@@ -1665,7 +1677,7 @@ function renderResults(animate = false, animatedIndex = -1) {
   els.resultCount.textContent = visibleDls.length === allDls.length
     ? `${allDls.length} DL${allDls.length === 1 ? "" : "s"}`
     : `${visibleDls.length} shown / ${allDls.length} saved`;
-  const suggested = suggestedIndex(offset,allDls.length);
+  const suggested = visibleDls.length>1?suggestedIndex(offset,allDls.length):-1;
   visibleDls.forEach((dl,index)=>{
     const row=createDlRow(dl,index,offset+index,suggested===offset+index);
     if (animate || animatedIndex===offset+index) {row.classList.add("motion-enter");row.style.animationDelay=(animate?Math.min(index*45,180):0)+"ms";}
@@ -1675,6 +1687,7 @@ function renderResults(animate = false, animatedIndex = -1) {
 }
 
 async function generateDls({ retry = false } = {}) {
+  if (retry&&!retryReady()) return;
   if (!canGenerate()) return;
   const header = els.header.value.trim();
   const enhanceHeader=els.enhanceHeader.checked===true;
@@ -1700,6 +1713,7 @@ async function generateDls({ retry = false } = {}) {
     setStatus("Please shorten your content or header.","error"); return;
   }
   bindHeaderToSource(true);
+  lastAttemptKey=observedDraftKey=draftKey();
   setBusy(true);
   if (!allDls.length) renderLoadingSkeleton();
   setStatus(url ? "Reading website and generating DLs…" : retry ? "Retrying generation..." : "Generating...", "info");
@@ -1766,10 +1780,11 @@ function clearCurrentContent() {
   allDls = [];
   allDlIds = [];
   allDlSources = [];
+  lastAttemptKey=null;
   els.content.value = "";
   resetHeader();
   urlField.value="";
-  updateContentCharCount();
+  draftChanged();updateContentCharCount();
   showWarnings([]);
   setStatus("Cleared.", "success");
   renderResults();
@@ -1778,7 +1793,7 @@ function clearCurrentContent() {
 els.clearBtn.addEventListener("click",clearCurrentContent);
 function updateContentCharCount() {
   document.getElementById("contentCharCount").textContent = els.content.value.length.toLocaleString("en-IN") + " characters";
-  els.retryBatchBtn.disabled=isBusy||pairCopyInProgress||editingIndex!==-1||!sourceInputReady();
+  els.retryBatchBtn.disabled=isBusy||pairCopyInProgress||editingIndex!==-1||!retryReady();
   invalidateSourceReview();
 }
 for(const field of [els.content,urlField]){
@@ -1791,11 +1806,11 @@ for(const field of [els.content,urlField]){
     wholeFieldSelected=false;handleSourceChange(replacement);
   });
 }
-els.enhanceHeader.addEventListener("change",()=>{updateControls();});
-els.header.addEventListener("input",()=>{headerBinding=null;invalidateSourceReview();updateControls();});
+els.enhanceHeader.addEventListener("change",()=>{draftChanged();updateControls();});
+els.header.addEventListener("input",()=>{headerBinding=null;draftChanged();invalidateSourceReview();updateControls();});
 document.getElementById("clearHeaderBtn").addEventListener("click",()=>{
   if(isBusy||pairCopyInProgress||editingIndex!==-1)return;
-  resetHeader();invalidateSourceReview();updateControls();els.header.focus({preventScroll:true});
+  resetHeader();draftChanged();invalidateSourceReview();updateControls();els.header.focus({preventScroll:true});
 });
 document.getElementById("manualContentMode").addEventListener("click",()=>setInputMode("manual"));
 document.getElementById("linkContentMode").addEventListener("click",()=>setInputMode("url"));
@@ -1835,7 +1850,7 @@ document.getElementById("pasteContentBtn").addEventListener("click",async()=>{
     setStatus("Clipboard access unavailable. Select all in the content box (Ctrl+A), then use Ctrl+V.","info");
   }
 });
-updateContentCharCount();
+draftChanged();updateContentCharCount();
 async function handleWorkbenchShortcut(event) {
   if (event.repeat || event.isComposing || isBusy || pairCopyInProgress || editingIndex !== -1 ||
       document.getElementById("commandDialog")?.open || document.getElementById("copilotDialog")?.open || document.getElementById("titleCaseDialog")?.open || historyDialog.open || settingsDialog.open || apiUsageDialog.open || document.getElementById("breakroomDialog")?.open || event.target?.closest?.("#breakroomRoot") || !els.infoModal.hidden) return;
@@ -1847,7 +1862,7 @@ async function handleWorkbenchShortcut(event) {
   if (!["n","r"].includes(key)) return;
   event.preventDefault();
   if (key==="n") return clearCurrentContent();
-  if (key==="r" && sourceInputReady()) return generateDls({retry:true});
+  if (key==="r" && retryReady()) return generateDls({retry:true});
 }
 document.addEventListener("keydown",handleWorkbenchShortcut);
 

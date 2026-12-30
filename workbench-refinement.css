@@ -1,0 +1,68 @@
+/* Workbench Refinement 1.0 — compact, stable, accessible UI. Loaded last. */
+.controls-panel .source-mode .count-btn {white-space:nowrap;min-height:36px;font-size:11px;padding:5px 3px;line-height:1.2;}
+.controls-panel .model-control {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;}
+.controls-panel .model-control select {width:100%;max-width:100%;min-width:0;text-overflow:ellipsis;padding-inline:9px;}
+.controls-panel #modelMode:focus-visible {outline-offset:1px;}
+.controls-panel :is(#headerInput,#contentInput):read-only {cursor:default;background:color-mix(in srgb,var(--ui-box) 75%,var(--ui-card));}
+.controls-panel .header-enhance-row {min-height:27px;}
+/* Keep generation controls anchored; long warnings retain full text. */
+.controls-panel .generator-dock .status-row {min-height:43px;}
+.controls-panel .generator-dock .status {position:relative;font-size:12px;line-height:1.4;}
+.controls-panel .generator-dock .status::after {content:none!important;}
+.result-context {flex:0 0 auto;font-size:12px;line-height:1.4;font-weight:600;padding:8px 10px;margin:0 0 6px;border-radius:8px;border:1px solid var(--ui-stroke);background:var(--ui-control);color:var(--text);overflow-wrap:anywhere;}
+.result-context[hidden],.card-copy-error[hidden] {display:none!important;}
+.card-copy-error {font-size:12px;color:var(--danger,var(--text));background:var(--ui-control);border:1px solid var(--ui-stroke);border-radius:7px;padding:6px 8px;margin:0;line-height:1.4;overflow-wrap:anywhere;}
+/* The two boxes are the focal point. One visible count, compact action rail. */
+.results-panel .dl-list {gap:6px;}
+.results-panel .dl-row.smart-split-row {padding:8px 9px;gap:3px;}
+.smart-split-row:not(.editing) .dl-body {gap:5px;}
+.smart-split-row .split-boxes {gap:6px;}
+.smart-split-row .split-box {padding:7px 8px;min-width:0;}
+.smart-split-row .split-value {overflow-wrap:anywhere;font-size:14px;line-height:1.35;}
+.smart-split-row .dl-actions {min-height:28px;gap:4px;padding:0;}
+.smart-split-row .dl-actions .dl-action {min-height:28px;padding:4px 7px;}
+.smart-split-row .split-action-rail > :is(.edit-action,.retry-action) {min-height:28px;}
+.smart-split-row .split-action-rail > .copy-both {min-height:42px;}
+.smart-split-row .copy-both[aria-busy="true"] {opacity:.86;}
+.smart-split-row .split-action-rail > .copy-both.split-copied {border-color:var(--success);}
+@container(min-width:500px) {
+  .smart-split-row .split-boxes.with-pair-copy {grid-template-columns:repeat(2,minmax(0,1fr)) 76px;}
+  .smart-split-row .split-action-rail {grid-template-rows:minmax(42px,2fr) repeat(2,minmax(28px,1fr));}
+}
+/* Clearer side tabs without introducing a second navigation system. */
+#breakroomRoot .dx-tabs {grid-template-columns:1.15fr 1fr .85fr 28px;gap:3px;border-bottom:0;padding:3px;background:var(--ui-control);border:1px solid var(--ui-stroke);border-radius:10px;}
+#breakroomRoot .dx-tabs button[data-view] {min-height:33px;padding:5px 2px;font-size:11px;letter-spacing:-.02em;border-radius:7px;}
+#breakroomRoot .dx-tabs button[data-view][aria-pressed="true"] {background:var(--ui-selection);color:var(--copy-both-ink);font-weight:700;}
+#breakroomRoot .dx-tabs button[data-view]::after {display:none;}
+#breakroomRoot .dx-tabs #breakExpand {width:28px;min-height:30px;}
+/* Both tool pages share the same shorter shell; overflow remains local. */
+#titleCaseDialog {height:min(590px,calc(100dvh - 28px));}
+#titleCaseDialog :is(#titleCaseInput,#manualSplitInput) {height:clamp(112px,21dvh,180px);min-height:96px;}
+#titleCaseDialog .workbench-tools-tabs {margin-bottom:10px;}
+#titleCaseDialog > section:not([hidden]) {padding-bottom:4px;}
+#settingsDialog .settings-content {color:var(--text);}
+#settingsDialog .settings-page .theme-preview {min-height:72px;color:var(--text);background:var(--ui-card);font-size:12px;}
+#settingsDialog .settings-page .theme-preview.active {border-color:var(--ui-selection);box-shadow:inset 0 0 0 1px var(--ui-selection);background:var(--ui-control);color:var(--text);}
+#settingsDialog .settings-page .theme-swatch {height:34px;border:1px solid var(--ui-stroke);}
+#settingsDialog .settings-nav .settings-tab[aria-pressed="true"] {font-weight:750;}
+#settingsDialog .settings-page .settings-help {color:var(--text);opacity:.86;}
+@media(min-width:1000px) {
+  .controls-panel .generator-dock {gap:6px;}
+  .controls-panel .generator-dock .status-row {min-height:43px;}
+  body[data-sidebar="expanded"]:not(.focus-mode):not(.fluid-hub-hidden) .workspace-shell>.workbench {grid-template-columns:minmax(246px,var(--fluid-generator,.72fr)) minmax(0,1.65fr) minmax(220px,.74fr);}
+}
+@media(min-width:1000px) and (max-width:1220px) {
+  body[data-sidebar]:not([data-sidebar="hidden"]):not(.focus-mode):not(.fluid-hub-hidden) .workspace-shell>.workbench {grid-template-columns:minmax(240px,var(--fluid-generator,.72fr)) minmax(0,1.65fr);}
+}
+@media(max-width:600px) {
+  #titleCaseDialog {height:min(590px,calc(100dvh - 20px));}
+  .controls-panel .generator-dock .status-row {min-height:0;}
+  .smart-split-row .split-action-rail > :is(.edit-action,.retry-action,.copy-both) {min-height:40px;}
+  .smart-split-row .dl-actions .dl-action {min-height:36px;}
+  #breakroomRoot .dx-tabs button[data-view] {min-height:40px;font-size:12px;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  body:is([data-motion="full"],[data-motion="gentle"]) #breakroomRoot .dx-tabs button {transition:background-color 150ms ease,color 150ms ease;}
+  body:is([data-motion="full"],[data-motion="gentle"]) #titleCaseDialog[open] > section:not([hidden]) {animation:refine-panel-in 120ms ease-out both;}
+  @keyframes refine-panel-in {from{opacity:.8}to{opacity:1}}
+}
