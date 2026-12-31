@@ -37,8 +37,8 @@ the Rise Of Ai? an Important Question
 the Rise Of Ai! the World Is Changing
 
 a Well-Known Ai-Powered Text-To-Speech System
-State-Of-the-Art Technology And an End-To-End Solution
-One-Of-a-Kind Experience In the Real World
+State-Of-The-Art Technology And an End-To-End Solution
+One-Of-A-Kind Experience In the Real World
 a 2-In-1 Device With 5g And 4k Support
 
 Apple's Iphone, Mcdonald’s, Youtube, Github And Openai
@@ -46,7 +46,7 @@ Nasa, Isro, Chatgpt, Html, Css And Javascript
 Visit Google.com And Example.co.uk
 
 (A) [An] {The} "A" 'An' “The”
-Hello/the Hello-a Hello_an Hello.the
+Hello/the Hello-A Hello_an Hello.the
 the Café Serves a Résumé-Writing Student
 Hello   World    And   the   Universe`;
   assert.equal(convertTitleCase(input), expected);
@@ -60,6 +60,25 @@ test("matches the four unambiguous punctuation boundary samples", () => {
     ["hello a-world", "Hello A-World"],
     ["hello-world-a", "Hello-World-A"],
   ]) assert.equal(convertTitleCase(input), expected);
+});
+
+test("capitalizes every hyphenated segment, including minor words and Unicode hyphens", () => {
+  const samples = [
+    ["crop-top mini-coper ready-made", "Crop-Top Mini-Coper Ready-Made"],
+    ["state-of-the-art one-of-a-kind end-to-end", "State-Of-The-Art One-Of-A-Kind End-To-End"],
+    ["a ready-made top and the crop-top", "A Ready-Made Top And the Crop-Top"],
+    ["crop‐top mini‑coper ready‑made", "Crop‐Top Mini‑Coper Ready‑Made"],
+    ["a‑the‑an 2-in-1", "A‑The‑An 2-In-1"],
+  ];
+  for (const [input, expected] of samples) {
+    assert.equal(convertTitleCase(input), expected);
+    assert.equal(convertTitleCase(expected), expected);
+    assert.equal(convertTitleCase(input).length, input.length);
+  }
+  assert.equal(convertTitleCase("a ready-made top and the crop-top", false), "A Ready-Made Top And The Crop-Top");
+  const input = "AI-powered iPhone-ready state-of-the-art";
+  const { protectVerifiedCase } = require("../case-reminders.js");
+  assert.equal(protectVerifiedCase(convertTitleCase(input), input).text, "AI-Powered iPhone-Ready State-Of-The-Art");
 });
 
 test("reference uses whole-input boundaries and preserves surrounding whitespace", () => {

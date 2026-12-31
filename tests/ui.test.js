@@ -529,6 +529,25 @@ test("verified casing is applied before splitting, preserves original and valida
   assert.equal(s.storage.get("dlVerifiedCaseV1"),"false");
   assert.ok(!s.nodes.dlList.children[0].descendants().find(e=>e.classList.contains("copy-both")).classList.contains("split-copied"));
 });
+test("SmartSplit capitalizes hyphen components in preview and clipboard without changing original",async()=>{
+  const s=setup("smart");
+  const original="We offer ready-made iPhone-ready cases for on-the-go customers.";
+  s.nodes.contentInput.value=original;
+  await s.eval("generateDls()");
+  s.eval("allDls[0]="+JSON.stringify(original)+";renderResults();");
+  const row=s.nodes.dlList.children[0];
+  const find=cls=>row.descendants().find(e=>e.classList.contains(cls));
+  const values=row.descendants().filter(e=>e.classList.contains("split-value")).map(e=>e.textContent);
+  assert.equal(values.join(" "),"We Offer Ready-Made iPhone-Ready Cases For On-The-Go Customers.");
+  assert.equal(find("split-title").textContent,values.join(" "));
+  assert.ok(values.every(v=>v.length>=20&&v.length<=35));
+  assert.equal(values.join(" ").length,original.length);
+  await find("copy-both").fire("click");
+  assert.deepEqual(s.clipboardWrites.map(w=>w.text),[values[1],values[0]]);
+  assert.equal(find("dl-text").textContent,original);
+  assert.equal(s.eval("allDls[0]"),original);
+  assert.equal(s.requests.length,1);
+});
 test("personal case dictionary needs explicit input, persists, removes and leaves unknown cases review-only",async()=>{
   const s=setup("smart");s.nodes.contentInput.value="ShopClues offers customer support and services for local businesses.";
   await s.eval("generateDls()");

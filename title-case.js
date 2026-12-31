@@ -1,16 +1,17 @@
 // Title Case Studio: local-only text conversion, independent of DL generation.
-// Match the reference's observed Latin-word, minor-word and punctuation rules.
+// Preserve the reference minor-word and punctuation rules, except that every hyphenated component is title-cased.
 function convertTitleCase(text, keepMinor = true) {
-  return text.replace(/[A-Za-z0-9\u00C0-\u00FF][^\s-]*/g, (word, offset, input) => {
+  const hyphen = /[-\u2010\u2011]/;
+  return text.replace(/[A-Za-z0-9\u00C0-\u00FF][^\s\u2010\u2011-]*/g, (word, offset, input) => {
     const end = offset + word.length;
     const before = input[offset - 1];
     const after = input[end];
     const inMiddle = offset > 0 && end < input.length;
-    const followsBoundary = before === "-" || /\s/.test(before || "");
-    const startsHyphenatedWord = after === "-" && before !== "-";
+    const followsBoundary = /\s/.test(before || "");
+    const hyphenated = hyphen.test(before || "") || hyphen.test(after || "");
     const followsSlash = input[offset - 2] === "/";
     if (keepMinor && /^(a|an|the)$/i.test(word) && inMiddle &&
-        followsBoundary && !startsHyphenatedWord && !followsSlash) {
+        followsBoundary && !hyphenated && !followsSlash) {
       return word.toLowerCase();
     }
     const tail = word.slice(1);
